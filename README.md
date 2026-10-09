@@ -82,7 +82,7 @@ cd ENSF-607-608-Project
 
 ```bash
 cd backend
-cp .env.example .env                  # then fill in the dev connection URLs
+cp ../.env.example .env                  # then fill in the dev connection URLs
 uv sync
 uv run fastapi dev app/main.py        # API on http://localhost:8000, docs at /docs
 ```
