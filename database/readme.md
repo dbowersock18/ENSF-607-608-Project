@@ -3,6 +3,7 @@ mysql-connnector-python
 
 # Configuration File
 You must set up your JSON file in this format; note, do not push your settings to Github (.gitignore)
+```bash
 {
   "MySqlSettings": {
     "host": "localhost",
@@ -13,3 +14,4 @@ You must set up your JSON file in this format; note, do not push your settings t
     "sslMode": "Preferred"
   }
 }
+```
