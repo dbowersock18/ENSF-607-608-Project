@@ -1,261 +1,325 @@
-// Placeholder data for the UI layout. Shapes mirror what the API is expected to
-// return, so swapping these for real requests only touches the dashboard store.
+// Placeholder data for the UI layout. Field names follow the ENSF 608 entities
+// (Listing, Product, Inventory, Promotion, Order, Notification, Report) so swapping
+// these for API calls only touches the market store.
 
-export type WasteStream = 'recycled' | 'landfill' | 'composted'
+export type Category = 'Vegetables' | 'Fruit' | 'Dairy & eggs' | 'Bakery' | 'Preserves'
 
-export type GoalStatus = 'on-track' | 'at-risk' | 'off-track'
+export type OrderStatus = 'placed' | 'reserved' | 'completed' | 'cancelled' | 'payment-failed'
 
-export type EventSeverity = 'good' | 'warning' | 'critical'
+export type Severity = 'neutral' | 'good' | 'warning' | 'critical'
 
-export interface MonthlyWaste {
+export interface Listing {
+  listingId: number
+  title: string
+  description: string
+  productName: string
+  category: Category
+  price: number // per unit, CAD
+  unit: string
+  storeName: string
+  quantityAvailable: number
+  bestBefore: string // ISO date; produce past this date is disposed
+  discountPercent?: number // from Promotion.DiscountValue
+  createdAt: string // ISO datetime
+}
+
+export interface Order {
+  orderId: number
+  orderDate: string // ISO date
+  buyerName: string
+  storeName: string
+  items: string
+  totalAmount: number
+  status: OrderStatus
+  delivery: 'Pickup' | 'Delivery'
+}
+
+/** Kilograms of a seller's produce by outcome, per month. */
+export interface MonthlyProduce {
   month: string // ISO year-month, e.g. "2026-01"
-  recycled: number // kg
-  landfill: number // kg
-  composted: number // kg
+  sold: number // sold at full price
+  discounted: number // sold with a near-expiry promotion
+  disposed: number // expired before it sold (wastage)
+}
+
+export interface MonthlyOrders {
+  month: string
+  orders: number
+  revenue: number
+}
+
+export interface SellerRevenue {
+  storeName: string
+  revenue: number
+  orders: number
 }
 
 export interface CategoryWaste {
-  category: string
+  category: Category
   kg: number
 }
 
-export interface SiteWaste {
-  site: string
-  kg: number
-  diversionRate: number // 0-1
-}
-
-export interface Goal {
-  id: number
-  title: string
-  description: string
-  current: number
-  target: number
-  unit: string
-  deadline: string // ISO date
-  status: GoalStatus
-}
-
-export interface WasteEntry {
-  id: number
-  date: string // ISO date
-  site: string
-  stream: WasteStream
-  category: string
-  kg: number
-}
-
-export interface SystemEvent {
-  id: number
-  type: string
+export interface Notification {
+  notificationId: number
+  type: string // event that produced it, e.g. OrderPlaced
   message: string
   timestamp: string // ISO datetime
-  severity: EventSeverity
+  severity: Severity
 }
 
-export const STREAM_LABELS: Record<WasteStream, string> = {
-  recycled: 'Recycled',
-  landfill: 'Landfill',
-  composted: 'Composted',
-}
+export const CATEGORIES: Category[] = ['Vegetables', 'Fruit', 'Dairy & eggs', 'Bakery', 'Preserves']
 
-export const SITES = [
-  'Main Cafeteria',
-  'Engineering Building',
-  'Library',
-  'Residence Hall A',
-  'Athletics Centre',
-  'Admin Office',
+export const SELLER_STORE = 'Green Acres Farm'
+
+export const listings: Listing[] = [
+  {
+    listingId: 1,
+    title: 'Heirloom tomatoes',
+    description: 'Mixed varieties picked this week.',
+    productName: 'Tomatoes',
+    category: 'Vegetables',
+    price: 6.5,
+    unit: 'kg',
+    storeName: 'Green Acres Farm',
+    quantityAvailable: 14,
+    bestBefore: '2026-10-13',
+    discountPercent: 25,
+    createdAt: '2026-10-10T16:20:00',
+  },
+  {
+    listingId: 2,
+    title: 'Honeycrisp apples',
+    description: 'Crisp and sweet, great for snacking.',
+    productName: 'Apples',
+    category: 'Fruit',
+    price: 4.25,
+    unit: 'kg',
+    storeName: 'Prairie Orchard',
+    quantityAvailable: 40,
+    bestBefore: '2026-10-30',
+    createdAt: '2026-10-08T09:10:00',
+  },
+  {
+    listingId: 3,
+    title: 'Free-range eggs',
+    description: 'From pasture-raised hens.',
+    productName: 'Eggs',
+    category: 'Dairy & eggs',
+    price: 7,
+    unit: 'dozen',
+    storeName: 'Sunrise Hens',
+    quantityAvailable: 22,
+    bestBefore: '2026-10-24',
+    createdAt: '2026-10-10T18:45:00',
+  },
+  {
+    listingId: 4,
+    title: 'Sourdough loaf',
+    description: 'Baked this morning with local flour.',
+    productName: 'Sourdough',
+    category: 'Bakery',
+    price: 8,
+    unit: 'loaf',
+    storeName: 'Bow River Bakery',
+    quantityAvailable: 6,
+    bestBefore: '2026-10-12',
+    discountPercent: 30,
+    createdAt: '2026-10-11T07:30:00',
+  },
+  {
+    listingId: 5,
+    title: 'Rainbow carrots',
+    description: 'Bunches with tops, unwashed.',
+    productName: 'Carrots',
+    category: 'Vegetables',
+    price: 3.5,
+    unit: 'bunch',
+    storeName: 'Green Acres Farm',
+    quantityAvailable: 30,
+    bestBefore: '2026-10-25',
+    createdAt: '2026-10-09T11:00:00',
+  },
+  {
+    listingId: 6,
+    title: 'Saskatoon berry jam',
+    description: 'Small batch, low sugar.',
+    productName: 'Jam',
+    category: 'Preserves',
+    price: 9.5,
+    unit: 'jar',
+    storeName: 'Prairie Orchard',
+    quantityAvailable: 18,
+    bestBefore: '2027-06-01',
+    createdAt: '2026-10-05T14:00:00',
+  },
+  {
+    listingId: 7,
+    title: 'Baby spinach',
+    description: 'Tender leaves, triple washed.',
+    productName: 'Spinach',
+    category: 'Vegetables',
+    price: 5,
+    unit: 'bag',
+    storeName: 'Green Acres Farm',
+    quantityAvailable: 9,
+    bestBefore: '2026-10-12',
+    discountPercent: 40,
+    createdAt: '2026-10-10T08:15:00',
+  },
+  {
+    listingId: 8,
+    title: 'Plain yogurt',
+    description: 'Whole milk, cultured on the farm.',
+    productName: 'Yogurt',
+    category: 'Dairy & eggs',
+    price: 6,
+    unit: 'tub',
+    storeName: 'Sunrise Hens',
+    quantityAvailable: 12,
+    bestBefore: '2026-10-19',
+    createdAt: '2026-10-07T10:30:00',
+  },
 ]
 
-export const CATEGORIES = [
-  'Food scraps',
-  'Paper & cardboard',
-  'Plastics',
-  'Glass',
-  'Metals',
-  'E-waste',
-  'Other',
+export const orders: Order[] = [
+  {
+    orderId: 1048,
+    orderDate: '2026-10-11',
+    buyerName: 'Priya S.',
+    storeName: 'Green Acres Farm',
+    items: 'Tomatoes 2 kg, Spinach 1 bag',
+    totalAmount: 14.75,
+    status: 'placed',
+    delivery: 'Pickup',
+  },
+  {
+    orderId: 1047,
+    orderDate: '2026-10-10',
+    buyerName: 'Marcus L.',
+    storeName: 'Bow River Bakery',
+    items: 'Sourdough 2 loaves',
+    totalAmount: 11.2,
+    status: 'reserved',
+    delivery: 'Pickup',
+  },
+  {
+    orderId: 1046,
+    orderDate: '2026-10-10',
+    buyerName: 'Aisha K.',
+    storeName: 'Prairie Orchard',
+    items: 'Apples 3 kg, Jam 1 jar',
+    totalAmount: 22.25,
+    status: 'payment-failed',
+    delivery: 'Delivery',
+  },
+  {
+    orderId: 1045,
+    orderDate: '2026-10-09',
+    buyerName: 'Tom R.',
+    storeName: 'Sunrise Hens',
+    items: 'Eggs 2 dozen',
+    totalAmount: 14,
+    status: 'completed',
+    delivery: 'Pickup',
+  },
+  {
+    orderId: 1044,
+    orderDate: '2026-10-09',
+    buyerName: 'Priya S.',
+    storeName: 'Green Acres Farm',
+    items: 'Carrots 3 bunches',
+    totalAmount: 10.5,
+    status: 'completed',
+    delivery: 'Delivery',
+  },
+  {
+    orderId: 1043,
+    orderDate: '2026-10-08',
+    buyerName: 'Chen W.',
+    storeName: 'Prairie Orchard',
+    items: 'Apples 5 kg',
+    totalAmount: 21.25,
+    status: 'cancelled',
+    delivery: 'Pickup',
+  },
+  {
+    orderId: 1042,
+    orderDate: '2026-10-07',
+    buyerName: 'Marcus L.',
+    storeName: 'Sunrise Hens',
+    items: 'Yogurt 2 tubs',
+    totalAmount: 12,
+    status: 'completed',
+    delivery: 'Pickup',
+  },
 ]
 
-export const monthlyWaste: MonthlyWaste[] = [
-  { month: '2025-11', recycled: 1820, landfill: 3120, composted: 640 },
-  { month: '2025-12', recycled: 1690, landfill: 3240, composted: 610 },
-  { month: '2026-01', recycled: 1880, landfill: 3010, composted: 700 },
-  { month: '2026-02', recycled: 1950, landfill: 2890, composted: 760 },
-  { month: '2026-03', recycled: 2040, landfill: 2840, composted: 820 },
-  { month: '2026-04', recycled: 2110, landfill: 2700, composted: 880 },
-  { month: '2026-05', recycled: 2230, landfill: 2610, composted: 930 },
-  { month: '2026-06', recycled: 2080, landfill: 2450, composted: 870 },
-  { month: '2026-07', recycled: 2150, landfill: 2380, composted: 960 },
-  { month: '2026-08', recycled: 2320, landfill: 2350, composted: 1040 },
-  { month: '2026-09', recycled: 2480, landfill: 2260, composted: 1110 },
-  { month: '2026-10', recycled: 2590, landfill: 2190, composted: 1150 },
+export const sellerProduce: MonthlyProduce[] = [
+  { month: '2026-05', sold: 310, discounted: 20, disposed: 64 },
+  { month: '2026-06', sold: 420, discounted: 35, disposed: 58 },
+  { month: '2026-07', sold: 515, discounted: 48, disposed: 51 },
+  { month: '2026-08', sold: 560, discounted: 66, disposed: 40 },
+  { month: '2026-09', sold: 480, discounted: 72, disposed: 31 },
+  { month: '2026-10', sold: 455, discounted: 80, disposed: 24 },
+]
+
+export const sellerRevenue: number[] = [1680, 2290, 2810, 3120, 2760, 2650] // CAD, same months
+
+export const platformOrders: MonthlyOrders[] = [
+  { month: '2026-05', orders: 112, revenue: 3980 },
+  { month: '2026-06', orders: 168, revenue: 5870 },
+  { month: '2026-07', orders: 214, revenue: 7420 },
+  { month: '2026-08', orders: 241, revenue: 8310 },
+  { month: '2026-09', orders: 226, revenue: 7790 },
+  { month: '2026-10', orders: 98, revenue: 3410 }, // month to date
+]
+
+export const topSellers: SellerRevenue[] = [
+  { storeName: 'Green Acres Farm', revenue: 2650, orders: 71 },
+  { storeName: 'Prairie Orchard', revenue: 2140, orders: 58 },
+  { storeName: 'Sunrise Hens', revenue: 1720, orders: 64 },
+  { storeName: 'Bow River Bakery', revenue: 1290, orders: 49 },
+  { storeName: 'Foothills Dairy', revenue: 860, orders: 23 },
 ]
 
 export const wasteByCategory: CategoryWaste[] = [
-  { category: 'Food scraps', kg: 1310 },
-  { category: 'Paper & cardboard', kg: 1240 },
-  { category: 'Plastics', kg: 980 },
-  { category: 'Other', kg: 940 },
-  { category: 'Glass', kg: 620 },
-  { category: 'Metals', kg: 470 },
-  { category: 'E-waste', kg: 370 },
+  { category: 'Vegetables', kg: 46 },
+  { category: 'Bakery', kg: 31 },
+  { category: 'Fruit', kg: 22 },
+  { category: 'Dairy & eggs', kg: 12 },
+  { category: 'Preserves', kg: 2 },
 ]
 
-export const wasteBySite: SiteWaste[] = [
-  { site: 'Main Cafeteria', kg: 1920, diversionRate: 0.71 },
-  { site: 'Residence Hall A', kg: 1410, diversionRate: 0.48 },
-  { site: 'Engineering Building', kg: 1050, diversionRate: 0.62 },
-  { site: 'Athletics Centre', kg: 690, diversionRate: 0.44 },
-  { site: 'Library', kg: 480, diversionRate: 0.77 },
-  { site: 'Admin Office', kg: 380, diversionRate: 0.69 },
-]
-
-export const goals: Goal[] = [
+export const notifications: Notification[] = [
   {
-    id: 1,
-    title: 'Diversion rate',
-    description: 'Share of waste kept out of landfill through recycling and composting.',
-    current: 63,
-    target: 70,
-    unit: '%',
-    deadline: '2026-12-31',
-    status: 'on-track',
-  },
-  {
-    id: 2,
-    title: 'Food waste reduction',
-    description: 'Cut monthly food waste per site compared with the 2025 baseline.',
-    current: 18,
-    target: 50,
-    unit: '%',
-    deadline: '2030-12-31',
-    status: 'at-risk',
-  },
-  {
-    id: 3,
-    title: 'Single-use plastics',
-    description: 'Sites that have replaced single-use cutlery and containers.',
-    current: 2,
-    target: 6,
-    unit: 'sites',
-    deadline: '2026-12-31',
-    status: 'off-track',
-  },
-  {
-    id: 4,
-    title: 'E-waste collection points',
-    description: 'Buildings with a certified e-waste drop-off point.',
-    current: 5,
-    target: 6,
-    unit: 'sites',
-    deadline: '2027-03-31',
-    status: 'on-track',
-  },
-]
-
-export const wasteEntries: WasteEntry[] = [
-  {
-    id: 12,
-    date: '2026-10-09',
-    site: 'Main Cafeteria',
-    stream: 'composted',
-    category: 'Food scraps',
-    kg: 84,
-  },
-  {
-    id: 11,
-    date: '2026-10-09',
-    site: 'Library',
-    stream: 'recycled',
-    category: 'Paper & cardboard',
-    kg: 36,
-  },
-  {
-    id: 10,
-    date: '2026-10-08',
-    site: 'Residence Hall A',
-    stream: 'landfill',
-    category: 'Other',
-    kg: 112,
-  },
-  {
-    id: 9,
-    date: '2026-10-08',
-    site: 'Engineering Building',
-    stream: 'recycled',
-    category: 'E-waste',
-    kg: 22,
-  },
-  {
-    id: 8,
-    date: '2026-10-07',
-    site: 'Athletics Centre',
-    stream: 'recycled',
-    category: 'Plastics',
-    kg: 41,
-  },
-  {
-    id: 7,
-    date: '2026-10-07',
-    site: 'Main Cafeteria',
-    stream: 'landfill',
-    category: 'Plastics',
-    kg: 58,
-  },
-  {
-    id: 6,
-    date: '2026-10-06',
-    site: 'Admin Office',
-    stream: 'recycled',
-    category: 'Paper & cardboard',
-    kg: 27,
-  },
-  {
-    id: 5,
-    date: '2026-10-06',
-    site: 'Residence Hall A',
-    stream: 'recycled',
-    category: 'Glass',
-    kg: 33,
-  },
-]
-
-export const recentEvents: SystemEvent[] = [
-  {
-    id: 6,
-    type: 'WasteLogged',
-    message: 'Main Cafeteria logged 84 kg of food scraps for composting.',
-    timestamp: '2026-10-09T15:42:00',
+    notificationId: 9,
+    type: 'OrderPlaced',
+    message: 'Priya S. ordered 2 kg of tomatoes and 1 bag of spinach for pickup.',
+    timestamp: '2026-10-11T09:12:00',
     severity: 'good',
   },
   {
-    id: 5,
-    type: 'ThresholdExceeded',
-    message: 'Residence Hall A sent 112 kg to landfill, over its daily limit of 90 kg.',
-    timestamp: '2026-10-08T18:05:00',
+    notificationId: 8,
+    type: 'ListingDiscount',
+    message: 'Spinach is 40% off because it is 1 day from its best-before date.',
+    timestamp: '2026-10-11T07:00:00',
+    severity: 'neutral',
+  },
+  {
+    notificationId: 7,
+    type: 'PaymentFailed',
+    message: 'Payment for order #1046 failed. Reserved stock was returned to inventory.',
+    timestamp: '2026-10-10T17:40:00',
     severity: 'critical',
   },
   {
-    id: 2,
-    type: 'WasteLogged',
-    message: 'Engineering Building logged 22 kg of e-waste for recycling.',
-    timestamp: '2026-10-08T11:20:00',
-    severity: 'good',
-  },
-  {
-    id: 4,
-    type: 'GoalProgress',
-    message: 'Campus diversion rate reached 63%. The target is 70%.',
-    timestamp: '2026-10-08T09:00:00',
-    severity: 'good',
-  },
-  {
-    id: 3,
-    type: 'GoalAtRisk',
-    message: 'Food waste reduction is behind schedule for Q4.',
-    timestamp: '2026-10-07T09:00:00',
+    notificationId: 6,
+    type: 'ProduceDisposed',
+    message: '3 kg of lettuce passed its best-before date and was removed from inventory.',
+    timestamp: '2026-10-10T06:00:00',
     severity: 'warning',
   },
 ]
+
+// Fixed "today" so the sample best-before dates always look the same in demos.
+export const DEMO_TODAY = '2026-10-11'

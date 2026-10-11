@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import type { SystemEvent } from '@/data/mockData'
+import type { Notification } from '@/data/mockData'
 import { formatDate } from '@/utils/format'
 import StatusBadge from './StatusBadge.vue'
 
-// Feed of events published by the backend (e.g. WasteLogged, ThresholdExceeded).
-defineProps<{ events: SystemEvent[] }>()
+// Notifications created by event consumers (e.g. OrderPlaced, PaymentFailed).
+defineProps<{ notifications: Notification[] }>()
 
-const SEVERITY_LABEL = { good: 'Info', warning: 'Warning', critical: 'Alert' } as const
+const SEVERITY_LABEL = {
+  neutral: 'Update',
+  good: 'Info',
+  warning: 'Warning',
+  critical: 'Alert',
+} as const
 
 function time(iso: string) {
   return `${formatDate(iso)}, ${iso.slice(11, 16)}`
@@ -15,13 +20,13 @@ function time(iso: string) {
 
 <template>
   <ol class="feed">
-    <li v-for="e in events" :key="e.id">
+    <li v-for="n in notifications" :key="n.notificationId">
       <div class="meta">
-        <StatusBadge :status="e.severity" :label="SEVERITY_LABEL[e.severity]" />
-        <code>{{ e.type }}</code>
+        <StatusBadge :status="n.severity" :label="SEVERITY_LABEL[n.severity]" />
+        <code>{{ n.type }}</code>
       </div>
-      <p>{{ e.message }}</p>
-      <time :datetime="e.timestamp">{{ time(e.timestamp) }}</time>
+      <p>{{ n.message }}</p>
+      <time :datetime="n.timestamp">{{ time(n.timestamp) }}</time>
     </li>
   </ol>
 </template>
