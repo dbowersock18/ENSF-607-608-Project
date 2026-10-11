@@ -30,6 +30,10 @@ export function kg(value: number): string {
   return `${full(value)} kg`
 }
 
+export function money(value: number): string {
+  return `$${value.toFixed(2)}`
+}
+
 export function percent(value: number, digits = 0): string {
   return `${value.toFixed(digits)}%`
 }

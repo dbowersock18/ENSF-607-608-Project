@@ -2,9 +2,11 @@
 import { computed } from 'vue'
 
 // Status is always icon + label + color, never color alone.
-const props = defineProps<{ status: 'good' | 'warning' | 'critical'; label: string }>()
+const props = defineProps<{ status: 'neutral' | 'good' | 'warning' | 'critical'; label: string }>()
 
-const icon = computed(() => ({ good: '✓', warning: '!', critical: '✕' })[props.status])
+const icon = computed(
+  () => ({ neutral: '•', good: '✓', warning: '!', critical: '✕' })[props.status],
+)
 </script>
 
 <template>
@@ -34,6 +36,10 @@ const icon = computed(() => ({ good: '✓', warning: '!', critical: '✕' })[pro
   font-size: 10px;
   font-weight: 800;
   color: #fff;
+}
+
+.neutral .icon {
+  background: var(--text-muted);
 }
 
 .good .icon {

@@ -79,7 +79,7 @@ const tooltip = computed(() => {
         value: props.format(s.values[i] ?? 0),
         color: s.color,
       })),
-      { label: 'Total', value: props.format(col.total) },
+      ...(props.series.length > 1 ? [{ label: 'Total', value: props.format(col.total) }] : []),
     ],
   }
 })
