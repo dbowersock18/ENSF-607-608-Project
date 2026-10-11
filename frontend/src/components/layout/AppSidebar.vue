@@ -69,6 +69,9 @@ function applyTheme(value: 'light' | 'dark', persist = true) {
         <span class="sdg-num">12</span>
         <span>Responsible Consumption &amp; Production</span>
       </div>
+      <button type="button" class="btn test-button">
+        Test Button to add to test database (Dylan)
+      </button>
       <button
         type="button"
         class="theme-toggle"
@@ -172,6 +175,12 @@ nav {
   font-weight: 800;
 }
 
+.test-button {
+  justify-content: center;
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+
 .theme-toggle {
   border: 1px solid var(--border-strong);
   background: none;
@@ -215,7 +224,8 @@ nav {
     margin: 0 0 0 auto;
   }
 
-  .sdg {
+  .sdg,
+  .test-button {
     display: none;
   }
 }
