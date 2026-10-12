@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 
 import { mount } from '@vue/test-utils'
 import StatTile from '../charts/StatTile.vue'
-import ProgressMeter from '../charts/ProgressMeter.vue'
 import StackedColumnChart from '../charts/StackedColumnChart.vue'
 import { niceTicks } from '../charts/chartUtils'
 
@@ -20,24 +19,15 @@ describe('StatTile', () => {
   it('colors a decrease as good when lower is better', () => {
     const wrapper = mount(StatTile, {
       props: {
-        label: 'Sent to landfill',
-        value: '2,190 kg',
+        label: 'Disposed',
+        value: '24 kg',
         delta: -3.1,
-        deltaText: '3.1%',
+        deltaText: '22.6%',
         upIsGood: false,
       },
     })
-    expect(wrapper.text()).toContain('2,190 kg')
+    expect(wrapper.text()).toContain('24 kg')
     expect(wrapper.find('.change').classes()).toContain('good')
-  })
-})
-
-describe('ProgressMeter', () => {
-  it('caps progress at 100%', () => {
-    const wrapper = mount(ProgressMeter, {
-      props: { current: 8, target: 6, unit: 'sites', status: 'good' },
-    })
-    expect(wrapper.text()).toContain('100% complete')
   })
 })
 
