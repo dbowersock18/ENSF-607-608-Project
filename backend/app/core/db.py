@@ -1,9 +1,29 @@
 # Database connection
-import os
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, make_url, text
 
-# Read the database connection URL.
-database_url = os.environ["DATABASE_URL"]
+from app.core.config import settings
 
-# Create a database engine.
-engine = create_engine(database_url, pool_pre_ping=True)
+
+def create_db_engine(database_url):
+    # Hosted MySQL (e.g. Aiven) adds "?ssl-mode=REQUIRED" to the URL.
+    # PyMySQL does not understand that option, so remove it and turn on SSL ourselves.
+    url = make_url(database_url)
+    ssl_mode = url.query.get("ssl-mode", "").upper()
+    url = url.difference_update_query(["ssl-mode"])
+
+    connect_args = {}
+    if ssl_mode and ssl_mode != "DISABLED":
+        # Encrypt the connection. Like MySQL's REQUIRED mode, the server certificate is not verified.
+        connect_args["ssl"] = {"check_hostname": False, "verify_mode": False}
+
+    return create_engine(url, connect_args=connect_args, pool_pre_ping=True)
+
+
+# Create a database engine from the URL in backend/.env.
+engine = create_db_engine(settings.database_url)
+
+
+def check_connection():
+    # Run a trivial query to confirm the database is reachable.
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
