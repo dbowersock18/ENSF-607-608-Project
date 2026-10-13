@@ -1,6 +1,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes import listings
+
 app = FastAPI(title="ENSF 607/608 API")
 
 # Allow the Vite dev server to call the API
@@ -14,3 +16,5 @@ app.add_middleware(
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+app.include_router(listings.router)
