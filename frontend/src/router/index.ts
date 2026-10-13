@@ -1,23 +1,28 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import DashboardView from '../views/DashboardView.vue'
+import MarketplaceView from '../views/MarketplaceView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
       path: '/',
-      name: 'dashboard',
-      component: DashboardView,
+      name: 'marketplace',
+      component: MarketplaceView,
     },
     {
-      path: '/waste-log',
-      name: 'waste-log',
-      component: () => import('../views/WasteLogView.vue'),
+      path: '/orders',
+      name: 'orders',
+      component: () => import('../views/OrdersView.vue'),
     },
     {
-      path: '/goals',
-      name: 'goals',
-      component: () => import('../views/GoalsView.vue'),
+      path: '/seller',
+      name: 'seller',
+      component: () => import('../views/SellerDashboardView.vue'),
+    },
+    {
+      path: '/reports',
+      name: 'reports',
+      component: () => import('../views/ReportsView.vue'),
     },
     {
       path: '/about',

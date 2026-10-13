@@ -2,18 +2,44 @@
 import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
-const links = [
-  { to: '/', label: 'Dashboard', icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z' },
-  { to: '/waste-log', label: 'Waste log', icon: 'M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z' },
+// Grouped by the three user roles in the proposal: buyer, seller and account manager.
+const sections = [
   {
-    to: '/goals',
-    label: 'Goals',
-    icon: 'M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 16a6 6 0 1 1 6-6 6 6 0 0 1-6 6zm0-9a3 3 0 1 0 3 3 3 3 0 0 0-3-3z',
+    heading: 'Buy',
+    links: [
+      {
+        to: '/',
+        label: 'Marketplace',
+        icon: 'M4 4h16l-1.5 9h-13zM6 15h12v2H6zm1 4a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0zm7 0a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0z',
+      },
+      { to: '/orders', label: 'My orders', icon: 'M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z' },
+    ],
   },
   {
-    to: '/about',
-    label: 'About',
-    icon: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 10 10A10 10 0 0 0 12 2z',
+    heading: 'Sell',
+    links: [
+      {
+        to: '/seller',
+        label: 'Seller dashboard',
+        icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
+      },
+    ],
+  },
+  {
+    heading: 'Manage',
+    links: [
+      { to: '/reports', label: 'Reports', icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z' },
+    ],
+  },
+  {
+    heading: '',
+    links: [
+      {
+        to: '/about',
+        label: 'About',
+        icon: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 10 10A10 10 0 0 0 12 2z',
+      },
+    ],
   },
 ]
 
@@ -52,16 +78,19 @@ function applyTheme(value: 'light' | 'dark', persist = true) {
           d="M17 8C8 10 5.9 16.2 3.8 21.3l1.9.7 1-2.3c.5.2 1 .3 1.3.3C19 20 22 3 22 3c-1 2-8 2.3-13 3.3S2 11.5 2 13.5s1.8 3.8 1.8 3.8C7 8 17 8 17 8z"
         />
       </svg>
-      <span>EcoTrack</span>
+      <span>Farmers Market</span>
     </RouterLink>
 
     <nav aria-label="Main">
-      <RouterLink v-for="link in links" :key="link.to" :to="link.to" class="nav-link">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-          <path fill="currentColor" :d="link.icon" />
-        </svg>
-        {{ link.label }}
-      </RouterLink>
+      <template v-for="section in sections" :key="section.heading">
+        <span v-if="section.heading" class="nav-heading">{{ section.heading }}</span>
+        <RouterLink v-for="link in section.links" :key="link.to" :to="link.to" class="nav-link">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path fill="currentColor" :d="link.icon" />
+          </svg>
+          {{ link.label }}
+        </RouterLink>
+      </template>
     </nav>
 
     <div class="footer">
@@ -116,6 +145,15 @@ nav {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.nav-heading {
+  padding: 12px 10px 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 
 .nav-link {
@@ -225,6 +263,7 @@ nav {
   }
 
   .sdg,
+  .nav-heading,
   .test-button {
     display: none;
   }

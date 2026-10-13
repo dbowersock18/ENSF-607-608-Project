@@ -1,30 +1,43 @@
 <script setup lang="ts">
-const flow = ['Vue frontend', 'FastAPI (producer)', 'RabbitMQ', 'Worker (consumer)', 'MySQL']
+const flow = ['Vue frontend', 'FastAPI (producer)', 'RabbitMQ', 'Consumers', 'MySQL']
 </script>
 
 <template>
   <div class="about">
     <header class="page-header">
       <div>
-        <h1>About EcoTrack</h1>
+        <h1>About</h1>
         <p>ENSF 607/608 term project, Group 3.</p>
       </div>
     </header>
 
     <section class="card">
-      <h2>UN Sustainable Development Goal 12</h2>
+      <h2>A virtual farmers market</h2>
       <p>
-        Responsible Consumption and Production. EcoTrack helps an organization measure the waste it
-        produces, see how much is kept out of landfill, and track progress toward reduction targets.
+        Farmers can struggle to reach nearby buyers before their produce spoils, and buyers lack
+        easy access to local food. This app lets sellers list produce and buyers order it for pickup
+        or delivery, with discounts on items close to their best-before date. It supports UN
+        Sustainable Development Goal 12.3: halve food waste at the retail and consumer level.
       </p>
+    </section>
+
+    <section class="card">
+      <h2>Who uses it</h2>
+      <ul class="roles">
+        <li><strong>Buyers</strong> browse listings, place orders and track them.</li>
+        <li>
+          <strong>Sellers</strong> manage listings and inventory and see what sold or was wasted.
+        </li>
+        <li><strong>Account managers</strong> moderate content and view platform reports.</li>
+      </ul>
     </section>
 
     <section class="card">
       <h2>How it works</h2>
       <p>
-        The app is event-driven. When a site logs waste, the API publishes an event to RabbitMQ.
-        Worker processes consume it to update totals, check thresholds and raise alerts that appear
-        in the dashboard's event feed.
+        The app is event-driven. Actions such as placing an order publish an event (for example
+        <code>OrderPlaced</code>) to RabbitMQ. Consumers then reserve stock, process payment, update
+        the database and send notifications.
       </p>
       <ol class="flow">
         <template v-for="(step, i) in flow" :key="step">
@@ -62,8 +75,20 @@ h2 {
   margin-bottom: 6px;
 }
 
-p {
+p,
+.roles {
   color: var(--text-secondary);
+}
+
+.roles {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.roles strong {
+  color: var(--text-primary);
 }
 
 .flow {
