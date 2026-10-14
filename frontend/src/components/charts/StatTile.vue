@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import Sparkline from './Sparkline.vue'
+import TrendSparkline from './TrendSparkline.vue'
 
 const props = defineProps<{
   label: string
@@ -26,7 +26,7 @@ const deltaClass = computed(() => {
     <div class="label">{{ label }}</div>
     <div class="value-row">
       <div class="value">{{ value }}</div>
-      <Sparkline v-if="trend" :values="trend" :width="96" :height="30" />
+      <TrendSparkline v-if="trend" :values="trend" :width="96" :height="30" />
     </div>
     <div v-if="delta !== undefined" class="delta">
       <span :class="['change', deltaClass]">
