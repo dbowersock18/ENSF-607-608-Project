@@ -31,13 +31,6 @@ const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](
 
 <template>
   <div>
-    <header class="page-header">
-      <div>
-        <h1>My orders</h1>
-        <p>Track orders from placement to pickup or delivery.</p>
-      </div>
-    </header>
-
     <section class="card">
       <div class="table-head">
         <h2>Orders</h2>
