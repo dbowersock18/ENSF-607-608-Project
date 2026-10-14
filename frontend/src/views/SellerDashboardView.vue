@@ -163,12 +163,13 @@ const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](
     <div>
       <div class="grid bottom-row">
         <section class="card span-2">
-          <h2 class="card-title">Listings</h2>
+          <h2 class="card-title">Inventory</h2>
           <div class="table-scroll">
             <table class="data-table">
               <thead>
                 <tr>
                   <th>Product</th>
+                  <th>Listing Reference</th>
                   <th>Available</th>
                   <th>Price</th>
                   <th>Promotion</th>
@@ -179,34 +180,7 @@ const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](
               <tbody>
                 <tr v-for="l in inventory" :key="l.id">
                   <td>{{ l.title }}</td>
-                  <td class="num">{{ l.quantity }} {{ l.unit }}</td>
-                  <td class="num">{{ money(l.price) }}</td>
-                  <td>{{ l.discountPercent ? `${l.discountPercent}% off` : 'None' }}</td>
-                  <td>{{ formatDate(l.bestBefore) }}</td>
-                  <td><StatusBadge v-bind="expiry(l.bestBefore)" /></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="card span-2">
-          <h2 class="card-title">Inventory</h2>
-          <div class="table-scroll">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Product</th>
-                  <th class="num">Available</th>
-                  <th class="num">Price</th>
-                  <th>Promotion</th>
-                  <th>Best before</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="l in inventory" :key="l.id">
-                  <td>{{ l.title }}</td>
+                  <td> </td>
                   <td class="num">{{ l.quantity }} {{ l.unit }}</td>
                   <td class="num">{{ money(l.price) }}</td>
                   <td>{{ l.discountPercent ? `${l.discountPercent}% off` : 'None' }}</td>

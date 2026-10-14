@@ -12,6 +12,8 @@ const { listings, cartCount, cartTotal } = storeToRefs(store)
 const search = ref('')
 const category = ref<Category | 'All'>('All')
 const sort = ref<'expiring' | 'price'>('expiring')
+const location = ref('All')
+const LOCATIONS = ['<5km', '<20km>', '<100km>', 'Everywhere']
 
 // "Expiring soon" first by default, so near-expiry produce sells before it is wasted.
 const visible = computed(() => {
@@ -56,6 +58,10 @@ function freshness(bestBefore: string) {
       <select v-model="category" aria-label="Category">
         <option value="All">All categories</option>
         <option v-for="c in CATEGORIES" :key="c">{{ c }}</option>
+      </select>
+      <select v-model="location" aria-label="Location">
+        <option value="All">All locations</option>
+        <option v-for="loc in LOCATIONS" :key="loc">{{ loc }}</option>
       </select>
       <div class="segmented" role="group" aria-label="Sort by">
         <button type="button" :aria-pressed="sort === 'expiring'" @click="sort = 'expiring'">
