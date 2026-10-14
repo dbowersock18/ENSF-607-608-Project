@@ -2,22 +2,24 @@
 // (Listing, Product, Inventory, Promotion, Order, Notification, Report) so swapping
 // these for API calls only touches the market store.
 
-export type Category = 'Vegetables' | 'Fruit' | 'Dairy & eggs' | 'Bakery' | 'Preserves'
+export type Category = 'Vegetables' | 'Fruit' | 'Bakery' | 'Preserves'
 
 export type OrderStatus = 'placed' | 'reserved' | 'completed' | 'cancelled' | 'payment-failed'
 
 export type Severity = 'neutral' | 'good' | 'warning' | 'critical'
 
+// The first five fields match the `listings` table and GET /api/listings.
+// The rest are planned columns the UI already uses.
 export interface Listing {
-  listingId: number
-  title: string
-  description: string
-  productName: string
-  category: Category
+  id: number
+  product: string
   price: number // per unit, CAD
   unit: string
+  quantity: number
+  title: string
+  description: string
+  category: Category
   storeName: string
-  quantityAvailable: number
   bestBefore: string // ISO date; produce past this date is disposed
   discountPercent?: number // from Promotion.DiscountValue
   createdAt: string // ISO datetime
@@ -67,117 +69,91 @@ export interface Notification {
   severity: Severity
 }
 
-export const CATEGORIES: Category[] = ['Vegetables', 'Fruit', 'Dairy & eggs', 'Bakery', 'Preserves']
+export const CATEGORIES: Category[] = ['Vegetables', 'Fruit', 'Bakery', 'Preserves']
 
 export const SELLER_STORE = 'Green Acres Farm'
 
 export const listings: Listing[] = [
   {
-    listingId: 1,
+    id: 1,
     title: 'Heirloom tomatoes',
     description: 'Mixed varieties picked this week.',
-    productName: 'Tomatoes',
+    product: 'Tomatoes',
     category: 'Vegetables',
     price: 6.5,
     unit: 'kg',
     storeName: 'Green Acres Farm',
-    quantityAvailable: 14,
+    quantity: 14,
     bestBefore: '2026-10-13',
     discountPercent: 25,
     createdAt: '2026-10-10T16:20:00',
   },
   {
-    listingId: 2,
+    id: 2,
     title: 'Honeycrisp apples',
     description: 'Crisp and sweet, great for snacking.',
-    productName: 'Apples',
+    product: 'Apples',
     category: 'Fruit',
     price: 4.25,
     unit: 'kg',
     storeName: 'Prairie Orchard',
-    quantityAvailable: 40,
+    quantity: 40,
     bestBefore: '2026-10-30',
     createdAt: '2026-10-08T09:10:00',
   },
   {
-    listingId: 3,
-    title: 'Free-range eggs',
-    description: 'From pasture-raised hens.',
-    productName: 'Eggs',
-    category: 'Dairy & eggs',
-    price: 7,
-    unit: 'dozen',
-    storeName: 'Sunrise Hens',
-    quantityAvailable: 22,
-    bestBefore: '2026-10-24',
-    createdAt: '2026-10-10T18:45:00',
-  },
-  {
-    listingId: 4,
+    id: 4,
     title: 'Sourdough loaf',
     description: 'Baked this morning with local flour.',
-    productName: 'Sourdough',
+    product: 'Sourdough',
     category: 'Bakery',
     price: 8,
     unit: 'loaf',
     storeName: 'Bow River Bakery',
-    quantityAvailable: 6,
+    quantity: 6,
     bestBefore: '2026-10-12',
     discountPercent: 30,
     createdAt: '2026-10-11T07:30:00',
   },
   {
-    listingId: 5,
+    id: 5,
     title: 'Rainbow carrots',
     description: 'Bunches with tops, unwashed.',
-    productName: 'Carrots',
+    product: 'Carrots',
     category: 'Vegetables',
     price: 3.5,
     unit: 'bunch',
     storeName: 'Green Acres Farm',
-    quantityAvailable: 30,
+    quantity: 30,
     bestBefore: '2026-10-25',
     createdAt: '2026-10-09T11:00:00',
   },
   {
-    listingId: 6,
+    id: 6,
     title: 'Saskatoon berry jam',
     description: 'Small batch, low sugar.',
-    productName: 'Jam',
+    product: 'Jam',
     category: 'Preserves',
     price: 9.5,
     unit: 'jar',
     storeName: 'Prairie Orchard',
-    quantityAvailable: 18,
+    quantity: 18,
     bestBefore: '2027-06-01',
     createdAt: '2026-10-05T14:00:00',
   },
   {
-    listingId: 7,
+    id: 7,
     title: 'Baby spinach',
     description: 'Tender leaves, triple washed.',
-    productName: 'Spinach',
+    product: 'Spinach',
     category: 'Vegetables',
     price: 5,
     unit: 'bag',
     storeName: 'Green Acres Farm',
-    quantityAvailable: 9,
+    quantity: 9,
     bestBefore: '2026-10-12',
     discountPercent: 40,
     createdAt: '2026-10-10T08:15:00',
-  },
-  {
-    listingId: 8,
-    title: 'Plain yogurt',
-    description: 'Whole milk, cultured on the farm.',
-    productName: 'Yogurt',
-    category: 'Dairy & eggs',
-    price: 6,
-    unit: 'tub',
-    storeName: 'Sunrise Hens',
-    quantityAvailable: 12,
-    bestBefore: '2026-10-19',
-    createdAt: '2026-10-07T10:30:00',
   },
 ]
 
@@ -213,16 +189,6 @@ export const orders: Order[] = [
     delivery: 'Delivery',
   },
   {
-    orderId: 1045,
-    orderDate: '2026-10-09',
-    buyerName: 'Tom R.',
-    storeName: 'Sunrise Hens',
-    items: 'Eggs 2 dozen',
-    totalAmount: 14,
-    status: 'completed',
-    delivery: 'Pickup',
-  },
-  {
     orderId: 1044,
     orderDate: '2026-10-09',
     buyerName: 'Priya S.',
@@ -240,16 +206,6 @@ export const orders: Order[] = [
     items: 'Apples 5 kg',
     totalAmount: 21.25,
     status: 'cancelled',
-    delivery: 'Pickup',
-  },
-  {
-    orderId: 1042,
-    orderDate: '2026-10-07',
-    buyerName: 'Marcus L.',
-    storeName: 'Sunrise Hens',
-    items: 'Yogurt 2 tubs',
-    totalAmount: 12,
-    status: 'completed',
     delivery: 'Pickup',
   },
 ]
@@ -277,16 +233,13 @@ export const platformOrders: MonthlyOrders[] = [
 export const topSellers: SellerRevenue[] = [
   { storeName: 'Green Acres Farm', revenue: 2650, orders: 71 },
   { storeName: 'Prairie Orchard', revenue: 2140, orders: 58 },
-  { storeName: 'Sunrise Hens', revenue: 1720, orders: 64 },
   { storeName: 'Bow River Bakery', revenue: 1290, orders: 49 },
-  { storeName: 'Foothills Dairy', revenue: 860, orders: 23 },
 ]
 
 export const wasteByCategory: CategoryWaste[] = [
   { category: 'Vegetables', kg: 46 },
   { category: 'Bakery', kg: 31 },
   { category: 'Fruit', kg: 22 },
-  { category: 'Dairy & eggs', kg: 12 },
   { category: 'Preserves', kg: 2 },
 ]
 

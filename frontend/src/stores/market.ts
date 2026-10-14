@@ -42,7 +42,7 @@ export const useMarketStore = defineStore('market', () => {
   const cartCount = computed(() => cart.value.reduce((n, item) => n + item.quantity, 0))
   const cartTotal = computed(() =>
     cart.value.reduce((sum, item) => {
-      const listing = listings.value.find((l) => l.listingId === item.listingId)
+      const listing = listings.value.find((l) => l.id === item.listingId)
       return listing ? sum + salePrice(listing) * item.quantity : sum
     }, 0),
   )

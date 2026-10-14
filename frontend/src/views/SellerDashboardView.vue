@@ -185,9 +185,9 @@ function expiry(bestBefore: string) {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="l in inventory" :key="l.listingId">
+              <tr v-for="l in inventory" :key="l.id">
                 <td>{{ l.title }}</td>
-                <td class="num">{{ l.quantityAvailable }} {{ l.unit }}</td>
+                <td class="num">{{ l.quantity }} {{ l.unit }}</td>
                 <td class="num">{{ money(l.price) }}</td>
                 <td>{{ l.discountPercent ? `${l.discountPercent}% off` : 'None' }}</td>
                 <td>{{ formatDate(l.bestBefore) }}</td>

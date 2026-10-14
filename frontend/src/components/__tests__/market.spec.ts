@@ -7,7 +7,7 @@ describe('market store', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
   it('applies the promotion discount to the price', () => {
-    const tomatoes = listings.find((l) => l.listingId === 1)!
+    const tomatoes = listings.find((l) => l.id === 1)!
     expect(salePrice(tomatoes)).toBeCloseTo(6.5 * 0.75)
   })
 

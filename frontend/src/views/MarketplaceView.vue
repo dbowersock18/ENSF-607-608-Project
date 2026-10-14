@@ -68,7 +68,7 @@ function freshness(bestBefore: string) {
     </div>
 
     <section class="listings">
-      <article v-for="l in visible" :key="l.listingId" class="card listing">
+      <article v-for="l in visible" :key="l.id" class="card listing">
         <div class="top">
           <span class="category">{{ l.category }}</span>
           <span v-if="l.discountPercent" class="discount">{{ l.discountPercent }}% off</span>
@@ -83,9 +83,9 @@ function freshness(bestBefore: string) {
         </div>
         <div class="meta">
           <StatusBadge v-bind="freshness(l.bestBefore)" />
-          <span>{{ l.quantityAvailable }} available</span>
+          <span>{{ l.quantity }} available</span>
         </div>
-        <button type="button" class="btn btn-primary" @click="store.addToCart(l.listingId)">
+        <button type="button" class="btn btn-primary" @click="store.addToCart(l.id)">
           Add to cart
         </button>
       </article>
