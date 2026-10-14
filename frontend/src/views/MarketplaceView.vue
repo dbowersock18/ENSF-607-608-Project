@@ -13,7 +13,7 @@ const search = ref('')
 const category = ref<Category | 'All'>('All')
 const sort = ref<'expiring' | 'price'>('expiring')
 const location = ref('All')
-const LOCATIONS = ['<5km', '<20km>', '<100km>', 'Everywhere']
+const LOCATIONS = ['<5km', '<20km>', '<100km>']
 
 // "Expiring soon" first by default, so near-expiry produce sells before it is wasted.
 const visible = computed(() => {
