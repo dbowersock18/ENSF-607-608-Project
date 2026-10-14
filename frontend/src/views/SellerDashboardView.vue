@@ -159,99 +159,131 @@ const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](
       </div>
       <button type="button" class="btn btn-primary">+ New listing</button>
     </header>
+    
     <div>
+      <div class="grid bottom-row">
+        <section class="card span-2">
+          <h2 class="card-title">Listings</h2>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Available</th>
+                  <th>Price</th>
+                  <th>Promotion</th>
+                  <th>Best before</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="l in inventory" :key="l.id">
+                  <td>{{ l.title }}</td>
+                  <td class="num">{{ l.quantity }} {{ l.unit }}</td>
+                  <td class="num">{{ money(l.price) }}</td>
+                  <td>{{ l.discountPercent ? `${l.discountPercent}% off` : 'None' }}</td>
+                  <td>{{ formatDate(l.bestBefore) }}</td>
+                  <td><StatusBadge v-bind="expiry(l.bestBefore)" /></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
 
-<div class="grid bottom-row">
-<section class="card span-2">
-  <h2 class="card-title">Inventory</h2>
-  <div class="table-scroll">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>Product</th>
-          <th class="num">Available</th>
-          <th class="num">Price</th>
-          <th>Promotion</th>
-          <th>Best before</th>
-          <th>Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="l in inventory" :key="l.id">
-          <td>{{ l.title }}</td>
-          <td class="num">{{ l.quantity }} {{ l.unit }}</td>
-          <td class="num">{{ money(l.price) }}</td>
-          <td>{{ l.discountPercent ? `${l.discountPercent}% off` : 'None' }}</td>
-          <td>{{ formatDate(l.bestBefore) }}</td>
-          <td><StatusBadge v-bind="expiry(l.bestBefore)" /></td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-</section>
+        <section class="card span-2">
+          <h2 class="card-title">Inventory</h2>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th class="num">Available</th>
+                  <th class="num">Price</th>
+                  <th>Promotion</th>
+                  <th>Best before</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="l in inventory" :key="l.id">
+                  <td>{{ l.title }}</td>
+                  <td class="num">{{ l.quantity }} {{ l.unit }}</td>
+                  <td class="num">{{ money(l.price) }}</td>
+                  <td>{{ l.discountPercent ? `${l.discountPercent}% off` : 'None' }}</td>
+                  <td>{{ formatDate(l.bestBefore) }}</td>
+                  <td><StatusBadge v-bind="expiry(l.bestBefore)" /></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
 
-<section class="card span-2">
-  <div class="table-head">
-    <h2>Orders</h2>
-    <div class="segmented" role="group" aria-label="Filter orders">
-      <button type="button" :aria-pressed="filter === 'all'" @click="filter = 'all'">
-        All
-      </button>
-      <button type="button" :aria-pressed="filter === 'active'" @click="filter = 'active'">
-        Active
-      </button>
-      <button
-        type="button"
-        :aria-pressed="filter === 'completed'"
-        @click="filter = 'completed'"
-      >
-        Completed
-      </button>
-      <button type="button" :aria-pressed="filter === 'problems'" @click="filter = 'problems'">
-        Cancelled or failed
-      </button>
-    </div>
-  </div>
+        <section class="card span-2">
+          <div class="table-head">
+            <h2>Orders</h2>
+            <div class="segmented" role="group" aria-label="Filter orders">
+              <button type="button" :aria-pressed="filter === 'all'" @click="filter = 'all'">
+                All
+              </button>
+              <button type="button" :aria-pressed="filter === 'active'" @click="filter = 'active'">
+                Active
+              </button>
+              <button
+                type="button"
+                :aria-pressed="filter === 'completed'"
+                @click="filter = 'completed'"
+              >
+                Completed
+              </button>
+              <button
+                type="button"
+                :aria-pressed="filter === 'problems'"
+                @click="filter = 'problems'"
+              >
+                Cancelled or failed
+              </button>
+            </div>
+          </div>
 
-  <div class="table-scroll">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>Order</th>
-          <th>Date</th>
-          <th>Store</th>
-          <th>Items</th>
-          <th>Pickup or delivery</th>
-          <th class="num">Total</th>
-          <th>Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="o in visible" :key="o.orderId">
-          <td>#{{ o.orderId }}</td>
-          <td>{{ formatDate(o.orderDate) }}</td>
-          <td>{{ o.storeName }}</td>
-          <td>{{ o.items }}</td>
-          <td>{{ o.delivery }}</td>
-          <td class="num">{{ money(o.totalAmount) }}</td>
-          <td><StatusBadge v-bind="STATUS[o.status]" /></td>
-        </tr>
-        <tr v-if="visible.length === 0">
-          <td colspan="7" class="empty">No orders in this view.</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-</section>
-  </div>
-  <br>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Date</th>
+                  <th>Store</th>
+                  <th>Items</th>
+                  <th>Pickup or delivery</th>
+                  <th class="num">Total</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="o in visible" :key="o.orderId">
+                  <td>#{{ o.orderId }}</td>
+                  <td>{{ formatDate(o.orderDate) }}</td>
+                  <td>{{ o.storeName }}</td>
+                  <td>{{ o.items }}</td>
+                  <td>{{ o.delivery }}</td>
+                  <td class="num">{{ money(o.totalAmount) }}</td>
+                  <td><StatusBadge v-bind="STATUS[o.status]" /></td>
+                </tr>
+                <tr v-if="visible.length === 0">
+                  <td colspan="7" class="empty">No orders in this view.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+      <br />
 
-    <!-- NOTE! TODO! EVERYTHING COMMENTED OUT IS GRAPHS/CHARTS THAT WE DONT NEED-->
-    <!-- <section class="grid tiles" aria-label="Key figures">
-      <StatTile v-for="t in tiles" :key="t.label" v-bind="t" />
-    </section> -->
+      <!-- NOTE! TODO! EVERYTHING COMMENTED OUT IS GRAPHS/CHARTS THAT WE DONT NEED-->
+      <!-- <section class="grid tiles" aria-label="Key figures">
+        <StatTile v-for="t in tiles" :key="t.label" v-bind="t" />
+      </section> -->
 
-    <!-- <div class="grid main-row"> -->
+      <!-- <div class="grid main-row"> -->
       <!-- <ChartCard
         class="span-2"
         title="What happened to your produce"
@@ -266,7 +298,7 @@ const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](
           :format="kg"
         />
       </ChartCard> -->
-<!-- 
+      <!--
       <ChartCard title="Revenue" subtitle="Completed orders per month, CAD">
         <LineChart
           :labels="monthLabels"
@@ -277,7 +309,7 @@ const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](
           :tick-format="(v: number) => `$${compact(v)}`"
         />
       </ChartCard>
-    </div> -->
+      </div> -->
 
 
       <!-- <section class="card">
