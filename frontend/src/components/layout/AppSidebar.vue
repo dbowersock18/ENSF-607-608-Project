@@ -28,7 +28,8 @@ const sections = [
   {
     heading: 'Manage',
     links: [
-      { to: '/reports', label: 'Reports', icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z' },
+      // { to: '/reports', label: 'Reports', icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z' },
+      { to: '/reports_beta', label: 'Reports_beta', icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z' }
     ],
   },
   {

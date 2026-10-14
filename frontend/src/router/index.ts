@@ -10,8 +10,6 @@ const router = createRouter({
       component: MarketplaceView,
     },
     {
-      // path: '/orders',
-      // name: 'orders',
       path: '/buyer',
       name: 'buyer',
       component: () => import('../views/BuyerDashboard.vue'),
@@ -25,6 +23,11 @@ const router = createRouter({
       path: '/reports',
       name: 'reports',
       component: () => import('../views/ReportsView.vue'),
+    },
+    {
+      path: '/reports_beta',
+      name: 'reports_beta',
+      component: () => import('../views/ReportsView_beta.vue'),
     },
     {
       path: '/about',
