@@ -12,17 +12,17 @@ const sections = [
         label: 'Marketplace',
         icon: 'M4 4h16l-1.5 9h-13zM6 15h12v2H6zm1 4a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0zm7 0a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0z',
       },
-      { to: '/orders', label: 'My orders', icon: 'M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z' },
     ],
   },
   {
-    heading: 'Sell',
+    heading: 'Dashboards',
     links: [
       {
         to: '/seller',
         label: 'Seller dashboard',
         icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
       },
+      { to: '/orders', label: 'Buyer Dashboard', icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z' },
     ],
   },
   {
@@ -43,30 +43,31 @@ const sections = [
   },
 ]
 
-// Theme toggle: an explicit choice is stored per browser; otherwise follow the OS.
-const theme = ref<'light' | 'dark'>('light')
+// TODO: SUGGESTING TO REMOVE AND CLEANUP CODE (DARK/LIGHT MODE)
+// // Theme toggle: an explicit choice is stored per browser; otherwise follow the OS.
+// const theme = ref<'light' | 'dark'>('light')
 
-onMounted(() => {
-  let saved: string | null = null
-  try {
-    saved = localStorage.getItem('theme')
-  } catch {
-    /* storage unavailable */
-  }
-  const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches
-  applyTheme(saved === 'dark' || saved === 'light' ? saved : prefersDark ? 'dark' : 'light', false)
-})
+// onMounted(() => {
+//   let saved: string | null = null
+//   try {
+//     saved = localStorage.getItem('theme')
+//   } catch {
+//     /* storage unavailable */
+//   }
+//   const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches
+//   applyTheme(saved === 'dark' || saved === 'light' ? saved : prefersDark ? 'dark' : 'light', false)
+// })
 
-function applyTheme(value: 'light' | 'dark', persist = true) {
-  theme.value = value
-  document.documentElement.dataset.theme = value
-  if (!persist) return
-  try {
-    localStorage.setItem('theme', value)
-  } catch {
-    /* storage unavailable */
-  }
-}
+// function applyTheme(value: 'light' | 'dark', persist = true) {
+//   theme.value = value
+//   document.documentElement.dataset.theme = value
+//   if (!persist) return
+//   try {
+//     localStorage.setItem('theme', value)
+//   } catch {
+//     /* storage unavailable */
+//   }
+// }
 </script>
 
 <template>
@@ -98,17 +99,15 @@ function applyTheme(value: 'light' | 'dark', persist = true) {
         <span class="sdg-num">12</span>
         <span>Responsible Consumption &amp; Production</span>
       </div>
-      <button type="button" class="btn test-button">
-        Test Button to add to test database (Dylan)
-      </button>
-      <button
+      <!-- TODO: Proposing to remove -->
+      <!-- <button
         type="button"
         class="theme-toggle"
         :aria-label="`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`"
         @click="applyTheme(theme === 'dark' ? 'light' : 'dark')"
       >
         {{ theme === 'dark' ? '☀ Light mode' : '☾ Dark mode' }}
-      </button>
+      </button> -->
     </div>
   </aside>
 </template>
