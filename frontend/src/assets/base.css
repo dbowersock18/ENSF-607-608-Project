@@ -1,7 +1,7 @@
 /*
   Design tokens. Components reference these roles, never raw hex, so light/dark
   swap in one place. Chart colors follow a colorblind-validated categorical order:
-  --series-1 recycled, --series-2 landfill, --series-3 composted.
+  --series-1 sold, --series-2 disposed, --series-3 sold at a discount.
 */
 :root {
   color-scheme: light;
