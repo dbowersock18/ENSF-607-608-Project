@@ -29,6 +29,11 @@ const router = createRouter({
       name: 'reports_beta',
       component: () => import('../views/ReportsView_beta.vue'),
     },
+      {
+      path: '/NewListing',
+      name: 'NewListing',
+      component: () => import('../views/NewListing.vue'),
+    },
     {
       path: '/about',
       name: 'about',

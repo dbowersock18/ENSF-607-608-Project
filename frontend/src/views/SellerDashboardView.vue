@@ -12,6 +12,7 @@ import NotificationFeed from '@/components/NotificationFeed.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import type { Series } from '@/components/charts/chartUtils'
 import type { OrderStatus, Severity } from '@/data/mockData'
+import { RouterLink } from 'vue-router'
 
 const { produce, revenue, listings, notifications } = storeToRefs(useMarketStore())
 
@@ -157,7 +158,9 @@ const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](
         <h1>Seller dashboard</h1>
         <p>{{ SELLER_STORE }}. Sample data for layout preview.</p>
       </div>
+      <RouterLink to="/NewListing">
       <button type="button" class="btn btn-primary">+ New listing</button>
+    </RouterLink>
     </header>
     
     <div>
