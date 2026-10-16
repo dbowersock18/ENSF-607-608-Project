@@ -112,8 +112,8 @@ const visible = computed(() => {
   height: 24px;
   padding: 0 6px;
   border-radius: 12px;
-  background: var(--brand);
-  color: var(--brand-ink);
+  background: var(--accent);
+  color: #fff;
   font-weight: 700;
   font-size: 0.8rem;
 }

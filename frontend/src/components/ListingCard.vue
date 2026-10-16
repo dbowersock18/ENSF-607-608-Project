@@ -43,7 +43,7 @@ function freshness(bestBefore: string) {
       :disabled="preview || listing.quantity <= 0"
       @click="$emit('add', listing.id)"
     >
-      {{ listing.quantity <= 0 ? 'Sold out' : 'Add to cart' }}
+      {{ !preview && listing.quantity <= 0 ? 'Sold out' : 'Add to cart' }}
     </button>
   </article>
 </template>
@@ -74,8 +74,8 @@ function freshness(bestBefore: string) {
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 10px;
-  background: var(--brand-soft);
-  color: var(--text-primary);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 h2 {
