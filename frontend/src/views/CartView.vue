@@ -387,6 +387,8 @@ label {
 }
 
 input[type='text'] {
+  width: 100%;
+  min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
@@ -434,6 +436,7 @@ legend {
 
 .row label {
   flex: 1;
+  min-width: 0;
 }
 
 .demo-note {
