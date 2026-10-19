@@ -79,20 +79,32 @@ Never commit `.env`. Add new variables to `.env.example` so the rest of the team
 uv run fastapi dev app/main.py
 ```
 
-On startup, the API checks that it can reach the database. If it can, you will see:
+On startup, the API checks that it can reach the database and RabbitMQ. If it can, you will see:
 
 ```
 INFO:     Connected to the database at mysql+pymysql://<user>:***@<host>:<port>/defaultdb
+INFO:     Connected to RabbitMQ at <host>
 ```
 
-If it cannot, the API logs the reason and exits with `Application startup failed. Exiting.` instead of starting. The password is always shown as `***`, so this output is safe to share with teammates. See [Troubleshooting](#troubleshooting) for common causes.
+If either check fails, the API logs the reason and exits with `Application startup failed. Exiting.` instead of starting. The password is always shown as `***`, so this output is safe to share with teammates. See [Troubleshooting](#troubleshooting) for common causes.
 
 | URL | Description |
 | --- | ----------- |
 | http://localhost:8000/docs | Interactive API docs (Swagger UI) |
 | http://localhost:8000/api/health | API is running |
 | http://localhost:8000/api/health/db | API can reach the database (returns `503` if not) |
-| http://localhost:8000/api/listings | Listings with available stock |
+
+| Method | Endpoint | Description | Event published |
+| ------ | -------- | ----------- | --------------- |
+| GET | `/api/listings` | Listings with available stock | |
+| POST | `/api/listings` | Create a listing; returns `201` | `ListingCreated` |
+| POST | `/api/orders` | Place an order; returns `202` with status `placed` | `OrderPlaced` |
+| GET | `/api/orders` | Recent orders, newest first | |
+| GET | `/api/orders/{id}` | One order; poll this to see `placed` change to `reserved` or `cancelled` | |
+| GET | `/api/notifications` | Notifications created by the notification consumer | |
+| GET | `/api/events` | Every event recorded by the audit consumer | |
+
+JSON field names are camelCase (`buyerName`, `listingId`) to match the frontend's TypeScript types. Try them in the Swagger UI at `/docs`.
 
 ### 4. Run the event worker
 
@@ -102,14 +114,33 @@ In a second terminal:
 uv run python -m worker.main
 ```
 
-The worker subscribes the handlers in `app/events/handlers/` to RabbitMQ and processes events as they arrive. You can watch events arrive in the RabbitMQ management UI, linked from the CloudAMQP console.
+The worker listens on one RabbitMQ queue per consumer (see `app/events/subscriptions.py`) and runs the matching handler for each event that arrives. Its output shows each event as it is received:
+
+```
+INFO app.events.rabbitmq_bus: marketplace.inventory.reserve_stock received OrderPlaced 3f2a...
+```
+
+You can also watch the exchange and queues in the RabbitMQ management UI, linked from the CloudAMQP console.
+
+### 5. Try an event flow
+
+With the API and worker running, open http://localhost:8000/docs and:
+
+1. `POST /api/listings` with `{"product": "Tomatoes", "price": 6.5, "unit": "kg", "quantity": 10}`. Note the returned `id`.
+2. `POST /api/orders` with `{"listingId": <id>, "buyerName": "Priya S.", "quantity": 4}`. The response says `"status": "placed"`.
+3. `GET /api/orders/{orderId}`. The worker has reserved the stock, so the status is now `reserved`. Order more than is in stock to see `cancelled` instead.
+4. `GET /api/notifications` and `GET /api/events` show what each consumer did.
+
+If the worker is stopped, step 3 stays `placed`: the event waits in its queue. Start the worker and the order is processed.
+
+See [docs/architecture/event-flow.md](../docs/architecture/event-flow.md) for the flow diagrams and [event-catalog.md](../docs/architecture/event-catalog.md) for every event.
 
 ## Database schema changes
 
 The dev database is shared by the whole team, so changes to it affect everyone immediately.
 
 1. Change `database/schema.sql` (and `database/seed.sql` if needed) in a branch and open a pull request.
-2. After the pull request is merged to `main`, **one designated team member** applies the change to the dev database, both `defaultdb` and `app_test`, using MySQL Workbench.
+2. After the pull request is merged to `main`, **one designated team member** applies the change to the dev database (`defaultdb`) using MySQL Workbench. The test database (`app_test`) is rebuilt from `schema.sql` automatically each time the tests run.
 3. Production is updated the same way, separately, once the change has been tested on dev.
 
 Do not create, alter, or drop tables on the hosted databases by hand outside this process.
@@ -132,19 +163,27 @@ backend/
 │   ├── models/              # SQLAlchemy ORM models (map to database/schema.sql)
 │   ├── schemas/             # Pydantic request/response models
 │   ├── repositories/        # database access only, no business logic
-│   ├── services/            # business logic; publishes events      ← PRODUCERS
-│   ├── api/routes/          # HTTP endpoints; thin, delegate to services
+│   ├── services/            # business logic; publishes events       ← PRODUCERS
+│   ├── api/
+│   │   ├── deps.py          # gives routes the event bus
+│   │   └── routes/          # HTTP endpoints; thin, delegate to services
 │   └── events/
-│       ├── definitions.py   # event names and payload schemas        ← EVENTS
-│       ├── bus.py           # publish/subscribe interface            ← CHANNEL
+│       ├── definitions.py   # event names and the Event envelope      ← EVENTS
+│       ├── bus.py           # EventBus interface + in-memory bus for tests
+│       ├── rabbitmq_bus.py  # RabbitMQ implementation                 ← CHANNEL
+│       ├── subscriptions.py # which consumer listens to which event
 │       └── handlers/        # event consumers, one module per concern ← CONSUMERS
+│           ├── inventory.py     # OrderPlaced → reserve stock
+│           ├── notifications.py # events → notification messages
+│           └── audit_log.py     # all events → event_log table
 ├── worker/
 │   └── main.py              # entry point for the consumer process
 ├── tests/
-│   ├── unit/                # services in isolation, bus mocked
-│   ├── integration/         # repositories and DB connection against a real database
-│   ├── events/              # publish an event → handler runs → state changes
-│   └── api/                 # endpoint tests with FastAPI TestClient
+│   ├── conftest.py          # test database setup and shared fixtures
+│   ├── unit/                # event bus and messages; no database needed
+│   ├── integration/         # database connection and the real RabbitMQ bus
+│   ├── events/              # publish an event → consumers run → database changes
+│   └── api/                 # endpoint → event → consumers, with FastAPI TestClient
 ├── pyproject.toml
 └── uv.lock
 ```
@@ -153,15 +192,16 @@ backend/
 
 `api/routes` → `services` → `repositories` → database
 
-After a service changes state, it publishes an event through `events/bus.py`. Routes never talk to the database or the broker directly.
+After a service commits a change, it publishes an event on the bus it was given. In the running system that is the RabbitMQ bus; in tests it is the in-memory bus. Routes never talk to the broker directly.
 
 ### Adding a new event
 
-1. Define the event name and payload in `app/events/definitions.py`. Name events in the past tense (`item.created`, not `create_item`).
-2. Publish it from the relevant service after the database change is committed.
-3. Add a handler in `app/events/handlers/` and register it in the worker.
-4. Document it in `docs/architecture/event-catalog.md` and update the event flow diagram.
-5. Add a test in `tests/events/`.
+1. Add the event name to `EventName` in `app/events/definitions.py`. Name events in the past tense (`OrderPlaced`, not `PlaceOrder`).
+2. Publish it from the relevant service, after the database change is committed.
+3. Add a handler in `app/events/handlers/`. Handlers must be safe to run twice for the same event, because RabbitMQ can redeliver a message.
+4. Add a `Subscription` line in `app/events/subscriptions.py`. The worker and the tests both use this list.
+5. Document it in `docs/architecture/event-catalog.md` and update `docs/architecture/event-flow.md`.
+6. Add tests in `tests/events/` and `tests/api/`.
 
 ## Testing
 
@@ -172,7 +212,9 @@ uv run pytest tests/integration/test_db_connection.py -v   # check the database 
 uv run pytest -v --junitxml=../docs/quality/test-results/backend.xml   # save results for the quality artifact
 ```
 
-Integration, event, and API tests use the `app_test` database from `TEST_DATABASE_URL`. Tests insert and delete data, so never point `TEST_DATABASE_URL` at the `defaultdb` database or at production. Event tests use the in-memory event bus, so they do not need RabbitMQ.
+Database tests use the `app_test` database from `TEST_DATABASE_URL`. At the start of each test run, every table in it is dropped and recreated from `database/schema.sql`, and every table is emptied before each test. As a safety check, the tests refuse to run if the database name does not contain `test`. If `TEST_DATABASE_URL` is not set, the database tests are skipped.
+
+Event and API tests use the in-memory event bus, so consumers run immediately and RabbitMQ is not needed. `tests/integration/test_rabbitmq_bus.py` sends one event through the real broker, using a temporary exchange and queue that it deletes afterwards. It is skipped if `RABBITMQ_URL` is not set.
 
 Because `app_test` is shared, two people running the database tests at the same moment can interfere with each other's results. If tests fail unexpectedly, check with the team and run them again.
 
@@ -189,7 +231,7 @@ Always commit both `pyproject.toml` and `uv.lock` so everyone runs the same vers
 
 | Problem | Fix |
 | ------- | --- |
-| `Application startup failed. Exiting.` | The startup database check failed. Read the `ERROR: Could not connect to the database` line above it for the reason, then use the rows below |
+| `Application startup failed. Exiting.` | A startup check failed. Read the `ERROR: Could not connect to ...` line above it for the reason, then use the rows below |
 | `database_url Field required` | `backend/.env` is missing or has no `DATABASE_URL`; see step 2 |
 | `Can't connect to MySQL server` | Check the host and port in `DATABASE_URL`, and that you are connected to the internet |
 | `Access denied for user` | Wrong username or password in `DATABASE_URL`, or the password contains special characters that need URL-encoding |
@@ -197,6 +239,8 @@ Always commit both `pyproject.toml` and `uv.lock` so everyone runs the same vers
 | `Table '...' doesn't exist` | A schema change has not been applied to the dev database yet; ask the team member who manages the schema |
 | `Too many connections` | The hosted free tier limits connections. Stop any API, worker, or Workbench sessions you are not using |
 | `cryptography package is required for sha256_password or caching_sha2_password auth` | Run `uv sync`; `cryptography` is a listed dependency |
-| Worker cannot connect to RabbitMQ | Check `RABBITMQ_URL` matches the dev instance URL and starts with `amqps://` |
+| `RABBITMQ_URL is not set` or `Could not connect to RabbitMQ` | Copy the AMQP URL from the CloudAMQP console into `RABBITMQ_URL`; it starts with `amqps://` |
+| Order stays `placed` | The worker is not running, or it stopped with an error. Start it with `uv run python -m worker.main` and check its output |
+| Database tests are skipped | Add `TEST_DATABASE_URL` to `backend/.env` (see step 2) |
 | Frontend requests blocked by CORS | Make sure the Vite dev server runs on `http://localhost:5173`, or add its origin in `app/main.py` |
 | Port 8000 already in use | `uv run fastapi dev app/main.py --port 8001` |

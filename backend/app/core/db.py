@@ -1,5 +1,6 @@
 # Database connection
 from sqlalchemy import create_engine, make_url, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import settings
 
@@ -27,3 +28,16 @@ def check_connection():
     # Run a trivial query to confirm the database is reachable.
     with engine.connect() as connection:
         connection.execute(text("SELECT 1"))
+
+
+def ensure_connection(logger):
+    # Used at startup by the API and the worker: stop if the database cannot be reached.
+    # The URL is logged with the password hidden.
+    database = engine.url.render_as_string(hide_password=True)
+    try:
+        check_connection()
+    except SQLAlchemyError as error:
+        logger.error("Could not connect to the database at %s: %s", database, error.orig)
+        raise RuntimeError("Database connection failed. Check DATABASE_URL in backend/.env.") from None
+
+    logger.info("Connected to the database at %s", database)

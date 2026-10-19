@@ -1,8 +1,12 @@
 # Get listings
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from sqlalchemy import text
 
+from app.api.deps import get_bus
 from app.core.db import engine
+from app.events.bus import EventBus
+from app.schemas.listings import Listing, ListingCreate
+from app.services import listings as listings_service
 
 # Create a router for listing.
 router = APIRouter(prefix="/api/listings", tags=["Listings"])
@@ -37,3 +41,9 @@ def get_listings():
         listings.append(dict(row))
 
     return listings
+
+
+@router.post("", status_code=201, response_model=Listing)
+def create_listing(data: ListingCreate, bus: EventBus = Depends(get_bus)):
+    # Saves the listing and publishes a ListingCreated event.
+    return listings_service.create_listing(data, bus)
