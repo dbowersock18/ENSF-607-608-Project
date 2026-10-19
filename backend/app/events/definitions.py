@@ -1,0 +1,39 @@
+# Event definitions
+# An event records something that has already happened, so names are in the past tense.
+# Every event published in the system is listed here and in docs/architecture/event-catalog.md.
+from datetime import datetime, timezone
+from enum import StrEnum
+from typing import Any
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, Field
+
+
+class EventName(StrEnum):
+    # The name is also the RabbitMQ routing key, and the "type" shown on notifications.
+    LISTING_CREATED = "ListingCreated"
+    ORDER_PLACED = "OrderPlaced"
+    ORDER_RESERVED = "OrderReserved"
+    ORDER_REJECTED = "OrderRejected"
+
+
+def utc_now():
+    return datetime.now(timezone.utc)
+
+
+class Event(BaseModel):
+    # Unique id, so consumers can recognise an event they have already processed.
+    event_id: UUID = Field(default_factory=uuid4)
+    name: EventName
+    occurred_at: datetime = Field(default_factory=utc_now)
+    # Event data. Values must be JSON-friendly; decimals are sent as strings to avoid rounding.
+    payload: dict[str, Any]
+
+    def to_json(self) -> bytes:
+        # Message body sent through RabbitMQ.
+        return self.model_dump_json().encode()
+
+    @classmethod
+    def from_json(cls, body: bytes) -> "Event":
+        # Rebuild the event on the consumer side.
+        return cls.model_validate_json(body)
