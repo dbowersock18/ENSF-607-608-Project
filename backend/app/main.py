@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api.routes import listings
+from app.api.routes import users, listings
 from app.core.db import check_connection, engine
 
 # Use uvicorn's logger so messages appear in the server output.
@@ -50,4 +50,5 @@ def health_db():
         raise HTTPException(status_code=503, detail="Database unavailable")
     return {"status": "ok", "database": "connected"}
 
+app.include_router(users.router)
 app.include_router(listings.router)
