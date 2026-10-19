@@ -5,8 +5,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api.routes import listings
-from app.core.db import check_connection, engine
+from app.api.routes import listings, notifications, orders
+from app.core.config import settings
+from app.core.db import check_connection, ensure_connection
+from app.events.rabbitmq_bus import RabbitMQEventBus
+from app.events.subscriptions import SUBSCRIPTIONS
 
 # Use uvicorn's logger so messages appear in the server output.
 logger = logging.getLogger("uvicorn.error")
@@ -14,17 +17,19 @@ logger = logging.getLogger("uvicorn.error")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Runs once at startup: stop the server if the database cannot be reached.
-    # The URL is logged with the password hidden.
-    database = engine.url.render_as_string(hide_password=True)
-    try:
-        check_connection()
-    except SQLAlchemyError as error:
-        logger.error("Could not connect to the database at %s: %s", database, error.orig)
-        raise RuntimeError("Database connection failed. Check DATABASE_URL in backend/.env.") from None
+    # Runs once at startup: stop the server if the database or RabbitMQ cannot be reached.
+    ensure_connection(logger)
 
-    logger.info("Connected to the database at %s", database)
+    # Connecting also creates the exchange and queues, so events published before
+    # the worker starts wait in their queues instead of being lost.
+    bus = RabbitMQEventBus(settings.rabbitmq_url)
+    await bus.ensure_connection(SUBSCRIPTIONS, logger)
+    app.state.bus = bus
+
     yield
+
+    # Runs once at shutdown.
+    await bus.close()
 
 
 app = FastAPI(title="Virtual Market Place", lifespan=lifespan)
@@ -51,3 +56,5 @@ def health_db():
     return {"status": "ok", "database": "connected"}
 
 app.include_router(listings.router)
+app.include_router(orders.router)
+app.include_router(notifications.router)
