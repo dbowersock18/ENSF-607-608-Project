@@ -10,6 +10,11 @@ const router = createRouter({
       component: MarketplaceView,
     },
     {
+      path: '/cart',
+      name: 'cart',
+      component: () => import('../views/CartView.vue'),
+    },
+    {
       path: '/buyer',
       name: 'buyer',
       component: () => import('../views/BuyerDashboard.vue'),

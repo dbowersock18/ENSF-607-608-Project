@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 // Grouped by the three user roles in the proposal: buyer, seller and account manager.
@@ -12,6 +11,11 @@ const sections = [
         label: 'Marketplace',
         icon: 'M4 4h16l-1.5 9h-13zM6 15h12v2H6zm1 4a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0zm7 0a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0z',
       },
+      {
+        to: '/cart',
+        label: 'Cart',
+        icon: 'M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 4H2V2h4.6l1 2H22l-3.5 8H8.4l-.9 2H19v2H4.3l2.4-4.7L5.2 4z',
+      },
     ],
   },
   {
@@ -22,14 +26,22 @@ const sections = [
         label: 'Seller dashboard',
         icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
       },
-      { to: '/buyer', label: 'Buyer Dashboard', icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z' },
+      {
+        to: '/buyer',
+        label: 'Buyer Dashboard',
+        icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
+      },
     ],
   },
   {
     heading: 'Manage',
     links: [
       // { to: '/reports', label: 'Reports', icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z' },
-      { to: '/reports_beta', label: 'Reports_beta', icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z' }
+      {
+        to: '/reports_beta',
+        label: 'Reports_beta',
+        icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z',
+      },
     ],
   },
   {
@@ -43,32 +55,6 @@ const sections = [
     ],
   },
 ]
-
-// TODO: SUGGESTING TO REMOVE AND CLEANUP CODE (DARK/LIGHT MODE)
-// // Theme toggle: an explicit choice is stored per browser; otherwise follow the OS.
-// const theme = ref<'light' | 'dark'>('light')
-
-// onMounted(() => {
-//   let saved: string | null = null
-//   try {
-//     saved = localStorage.getItem('theme')
-//   } catch {
-//     /* storage unavailable */
-//   }
-//   const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches
-//   applyTheme(saved === 'dark' || saved === 'light' ? saved : prefersDark ? 'dark' : 'light', false)
-// })
-
-// function applyTheme(value: 'light' | 'dark', persist = true) {
-//   theme.value = value
-//   document.documentElement.dataset.theme = value
-//   if (!persist) return
-//   try {
-//     localStorage.setItem('theme', value)
-//   } catch {
-//     /* storage unavailable */
-//   }
-// }
 </script>
 
 <template>
@@ -100,15 +86,6 @@ const sections = [
         <span class="sdg-num">12</span>
         <span>Responsible Consumption &amp; Production</span>
       </div>
-      <!-- TODO: Proposing to remove -->
-      <!-- <button
-        type="button"
-        class="theme-toggle"
-        :aria-label="`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`"
-        @click="applyTheme(theme === 'dark' ? 'light' : 'dark')"
-      >
-        {{ theme === 'dark' ? '☀ Light mode' : '☾ Dark mode' }}
-      </button> -->
     </div>
   </aside>
 </template>
@@ -122,7 +99,7 @@ const sections = [
   flex-direction: column;
   gap: 28px;
   padding: 22px 16px;
-  background: var(--surface);
+  background: var(--sidebar);
   border-right: 1px solid var(--border);
 }
 
@@ -132,8 +109,10 @@ const sections = [
   gap: 10px;
   padding: 0 8px;
   text-decoration: none;
+  font-family: var(--font-heading);
   font-weight: 700;
-  font-size: 1.15rem;
+  font-size: 1.2rem;
+  white-space: nowrap;
   color: var(--text-primary);
 }
 
@@ -213,26 +192,6 @@ nav {
   font-weight: 800;
 }
 
-.test-button {
-  justify-content: center;
-  font-size: 0.8rem;
-  line-height: 1.3;
-}
-
-.theme-toggle {
-  border: 1px solid var(--border-strong);
-  background: none;
-  border-radius: var(--radius-sm);
-  padding: 7px 10px;
-  cursor: pointer;
-  color: var(--text-secondary);
-  font-size: 0.85rem;
-}
-
-.theme-toggle:hover {
-  background: var(--surface-hover);
-}
-
 @media (max-width: 860px) {
   .sidebar {
     position: static;
@@ -263,8 +222,7 @@ nav {
   }
 
   .sdg,
-  .nav-heading,
-  .test-button {
+  .nav-heading {
     display: none;
   }
 }

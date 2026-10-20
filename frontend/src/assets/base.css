@@ -1,28 +1,35 @@
 /*
-  Design tokens. Components reference these roles, never raw hex, so light/dark
-  swap in one place. Chart colors follow a colorblind-validated categorical order:
+  Design tokens. Components reference these roles, never raw hex, so the whole
+  look can be changed in one place. The app uses a single light theme with a warm,
+  farmers-market palette: cream backgrounds, earthy green and a terracotta accent.
+  Chart colors follow a colorblind-validated categorical order:
   --series-1 sold, --series-2 disposed, --series-3 sold at a discount.
 */
 :root {
   color-scheme: light;
 
-  --page: #f6f6f3;
-  --surface: #fcfcfb;
-  --surface-raised: #ffffff;
-  --surface-hover: #f0efec;
-  --border: rgba(11, 11, 11, 0.1);
-  --border-strong: rgba(11, 11, 11, 0.2);
+  --page: #f6efe0; /* cream */
+  --surface: #fffaf1; /* cards */
+  --surface-raised: #fffdf8; /* inputs, buttons */
+  --surface-hover: #f1e7d3;
+  --sidebar: #efe4cc; /* kraft paper */
+  --border: rgba(74, 52, 30, 0.13);
+  --border-strong: rgba(74, 52, 30, 0.26);
 
-  --text-primary: #0b0b0b;
-  --text-secondary: #52514e;
-  --text-muted: #6f6d68;
+  --text-primary: #2e2618; /* dark soil */
+  --text-secondary: #5a4d3a;
+  --text-muted: #74664f;
 
-  --grid: #e1e0d9;
-  --axis: #c3c2b7;
+  --grid: #ebdfc8;
+  --axis: #cdbd9c;
 
-  --brand: #0f7a3d;
-  --brand-soft: #e3f1e8;
-  --brand-ink: #ffffff;
+  --brand: #3d6b35; /* leaf green */
+  --brand-soft: #e3ecd6;
+  --brand-ink: #fffaf1;
+
+  --accent: #b5532f; /* terracotta: badges and highlights, not body text */
+  --accent-soft: #f8dfd2;
+  --accent-ink: #8f3c1f; /* terracotta dark enough for text */
 
   --series-1: #2a78d6;
   --series-2: #eb6834;
@@ -35,77 +42,20 @@
   --delta-good: #006300;
   --delta-bad: #b42c2c;
 
-  --radius: 10px;
-  --radius-sm: 6px;
-  --shadow: 0 1px 2px rgba(11, 11, 11, 0.04), 0 2px 8px rgba(11, 11, 11, 0.04);
+  --radius: 14px;
+  --radius-sm: 8px;
+  --shadow: 0 1px 2px rgba(74, 52, 30, 0.06), 0 4px 12px rgba(74, 52, 30, 0.06);
 
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Friendly rounded serif for headings; falls back to Georgia if offline. */
+  --font-heading: 'Fraunces', Georgia, 'Times New Roman', serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:where(:not([data-theme='light'])) {
-    color-scheme: dark;
-
-    --page: #0d0d0d;
-    --surface: #1a1a19;
-    --surface-raised: #21211f;
-    --surface-hover: #2a2a28;
-    --border: rgba(255, 255, 255, 0.1);
-    --border-strong: rgba(255, 255, 255, 0.2);
-
-    --text-primary: #f0efec;
-    --text-secondary: #c3c2b7;
-    --text-muted: #9a988f;
-
-    --grid: #2c2c2a;
-    --axis: #383835;
-
-    --brand: #3fb871;
-    --brand-soft: #18301f;
-    --brand-ink: #08130c;
-
-    --series-1: #3987e5;
-    --series-2: #d95926;
-    --series-3: #199e70;
-    --series-1-track: #184f95;
-
-    --delta-good: #0ca30c;
-    --delta-bad: #e66767;
-
-    --shadow: none;
-  }
-}
-
-:root[data-theme='dark'] {
-  color-scheme: dark;
-
-  --page: #0d0d0d;
-  --surface: #1a1a19;
-  --surface-raised: #21211f;
-  --surface-hover: #2a2a28;
-  --border: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(255, 255, 255, 0.2);
-
-  --text-primary: #f0efec;
-  --text-secondary: #c3c2b7;
-  --text-muted: #9a988f;
-
-  --grid: #2c2c2a;
-  --axis: #383835;
-
-  --brand: #3fb871;
-  --brand-soft: #18301f;
-  --brand-ink: #08130c;
-
-  --series-1: #3987e5;
-  --series-2: #d95926;
-  --series-3: #199e70;
-  --series-1-track: #184f95;
-
-  --delta-good: #0ca30c;
-  --delta-bad: #e66767;
-
-  --shadow: none;
+h1,
+h2,
+h3 {
+  font-family: var(--font-heading);
+  letter-spacing: 0;
 }
 
 *,
