@@ -2,11 +2,11 @@
 Create SQL table
 */
 
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(32) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
-    email VARCHAR(255) NULL UNIQUE,
+    email VARCHAR(254) NULL UNIQUE,
     role VARCHAR(10) NOT NULL DEFAULT 'buyer',
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -17,7 +17,7 @@ CREATE TABLE users (
   DEFAULT CHARSET=utf8mb4;
 
 
-CREATE TABLE addresses (
+CREATE TABLE IF NOT EXISTS addresses (
     id INT AUTO_INCREMENT PRIMARY KEY,
     owner_user_id INT NOT NULL,
     street VARCHAR(255) NOT NULL,
@@ -32,7 +32,7 @@ CREATE TABLE addresses (
   DEFAULT CHARSET=utf8mb4;
 
 
-CREATE TABLE buyers (
+CREATE TABLE IF NOT EXISTS buyers (
     user_id INT PRIMARY KEY,
     address_id INT NULL,
 
@@ -45,7 +45,7 @@ CREATE TABLE buyers (
   DEFAULT CHARSET=utf8mb4;
 
 
-CREATE TABLE sellers (
+CREATE TABLE IF NOT EXISTS sellers (
     user_id INT PRIMARY KEY,
     display_name VARCHAR(100) NULL,
     address_id INT NULL,
@@ -59,7 +59,7 @@ CREATE TABLE sellers (
   DEFAULT CHARSET=utf8mb4;
 
 
-CREATE TABLE listings (
+CREATE TABLE IF NOT EXISTS listings (
     id INT NOT NULL AUTO_INCREMENT,
     product VARCHAR(200) NOT NULL,
     price DECIMAL(10, 2) NOT NULL,
@@ -73,7 +73,7 @@ CREATE TABLE listings (
 -- Order Table
 -- An order for one listing. The status is updated by event consumers:
 -- placed -> reserved (stock was available) or cancelled (not enough stock).
-CREATE TABLE orders (
+CREATE TABLE IF NOT EXISTS orders (
     id INT NOT NULL AUTO_INCREMENT,
     listing_id INT NOT NULL,
     buyer_name VARCHAR(100) NOT NULL,
@@ -91,7 +91,7 @@ CREATE TABLE orders (
 
 -- Notification Table
 -- Messages created by the notification consumer, one per relevant event.
-CREATE TABLE notifications (
+CREATE TABLE IF NOT EXISTS notifications (
     id INT NOT NULL AUTO_INCREMENT,
     type VARCHAR(50) NOT NULL,
     message VARCHAR(500) NOT NULL,
@@ -105,7 +105,7 @@ CREATE TABLE notifications (
 -- Event Log Table
 -- Every event that passed through the broker, recorded by the audit consumer.
 -- event_id is the primary key, so an event delivered twice is only recorded once.
-CREATE TABLE event_log (
+CREATE TABLE IF NOT EXISTS event_log (
     event_id CHAR(36) NOT NULL,
     name VARCHAR(50) NOT NULL,
     payload JSON NOT NULL,
