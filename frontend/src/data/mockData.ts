@@ -66,18 +66,6 @@ export const CATEGORIES: Category[] = ['Vegetables', 'Fruit', 'Bakery', 'Preserv
 
 export const SELLER_STORE = 'Green Acres Farm'
 
-export async function fetchListings(): Promise<Listing[]> {
-  const res = await fetch('http://127.0.0.1:8000/api/listings', {
-    headers: { accept: '*/*' },
-  })
-
-  if (!res.ok) {
-    throw new Error(`Failed to load listings: ${res.status}`)
-  }
-
-  return await res.json()
-}
-
 export const orders: Order[] = [
   {
     orderId: 1048,
