@@ -45,6 +45,9 @@ export function daysLeft(bestBefore: string): number {
   return Math.round(ms / 86_400_000)
 }
 
+/*
+Fetches the Listing from the database, based on Fast API
+*/
 async function fetchListingsFromApi(): Promise<Listing[]> {
   const res = await fetch('http://127.0.0.1:8000/api/listings', {
     headers: { accept: '*/*' },
@@ -61,7 +64,9 @@ async function fetchListingsFromApi(): Promise<Listing[]> {
 // Single source of data for the views. Everything is mock data for now; once the
 // API exists, replace the refs below with fetched results and the views keep working.
 export const useMarketStore = defineStore('market', () => {
-  // Copies, so adding listings or placing orders never changes the sample data itself.
+  // ref makes the value reactive. ie) any changes to listings, updates the UI across the board
+  // <Listing[]> this is typescript of an array of Listing objects
+  // async function fetches the listing from the API
   const listings = ref<Listing[]>([])
   async function loadListings() {
     listings.value = await fetchListingsFromApi()

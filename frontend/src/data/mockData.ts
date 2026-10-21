@@ -8,8 +8,7 @@ export type OrderStatus = 'placed' | 'reserved' | 'completed' | 'cancelled' | 'p
 
 export type Severity = 'neutral' | 'good' | 'warning' | 'critical'
 
-// The first five fields match the `listings` table and GET /api/listings.
-// The rest are planned columns the UI already uses.
+// Database structure for listing. Establishes the template
 export interface Listing {
     "id": number,
     "product": string,
