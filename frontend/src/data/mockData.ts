@@ -11,18 +11,11 @@ export type Severity = 'neutral' | 'good' | 'warning' | 'critical'
 // The first five fields match the `listings` table and GET /api/listings.
 // The rest are planned columns the UI already uses.
 export interface Listing {
-  id: number
-  product: string
-  price: number // per unit, CAD
-  unit: string
-  quantity: number
-  title: string
-  description: string
-  category: Category
-  storeName: string
-  bestBefore: string // ISO date; produce past this date is disposed
-  discountPercent?: number // from Promotion.DiscountValue
-  createdAt: string // ISO datetime
+    "id": number,
+    "product": string,
+    "price": number,
+    "unit": number,
+    "quantity": number
 }
 
 export interface Order {
@@ -73,89 +66,17 @@ export const CATEGORIES: Category[] = ['Vegetables', 'Fruit', 'Bakery', 'Preserv
 
 export const SELLER_STORE = 'Green Acres Farm'
 
-export const listings: Listing[] = [
-  {
-    id: 1,
-    title: 'Heirloom tomatoes',
-    description: 'Mixed varieties picked this week.',
-    product: 'Tomatoes',
-    category: 'Vegetables',
-    price: 6.5,
-    unit: 'kg',
-    storeName: 'Green Acres Farm',
-    quantity: 14,
-    bestBefore: '2026-10-13',
-    discountPercent: 25,
-    createdAt: '2026-10-10T16:20:00',
-  },
-  {
-    id: 2,
-    title: 'Honeycrisp apples',
-    description: 'Crisp and sweet, great for snacking.',
-    product: 'Apples',
-    category: 'Fruit',
-    price: 4.25,
-    unit: 'kg',
-    storeName: 'Prairie Orchard',
-    quantity: 40,
-    bestBefore: '2026-10-30',
-    createdAt: '2026-10-08T09:10:00',
-  },
-  {
-    id: 4,
-    title: 'Sourdough loaf',
-    description: 'Baked this morning with local flour.',
-    product: 'Sourdough',
-    category: 'Bakery',
-    price: 8,
-    unit: 'loaf',
-    storeName: 'Bow River Bakery',
-    quantity: 6,
-    bestBefore: '2026-10-12',
-    discountPercent: 30,
-    createdAt: '2026-10-11T07:30:00',
-  },
-  {
-    id: 5,
-    title: 'Rainbow carrots',
-    description: 'Bunches with tops, unwashed.',
-    product: 'Carrots',
-    category: 'Vegetables',
-    price: 3.5,
-    unit: 'bunch',
-    storeName: 'Green Acres Farm',
-    quantity: 30,
-    bestBefore: '2026-10-25',
-    createdAt: '2026-10-09T11:00:00',
-  },
-  {
-    id: 6,
-    title: 'Saskatoon berry jam',
-    description: 'Small batch, low sugar.',
-    product: 'Jam',
-    category: 'Preserves',
-    price: 9.5,
-    unit: 'jar',
-    storeName: 'Prairie Orchard',
-    quantity: 18,
-    bestBefore: '2027-06-01',
-    createdAt: '2026-10-05T14:00:00',
-  },
-  {
-    id: 7,
-    title: 'Baby spinach',
-    description: 'Tender leaves, triple washed.',
-    product: 'Spinach',
-    category: 'Vegetables',
-    price: 5,
-    unit: 'bag',
-    storeName: 'Green Acres Farm',
-    quantity: 9,
-    bestBefore: '2026-10-12',
-    discountPercent: 40,
-    createdAt: '2026-10-10T08:15:00',
-  },
-]
+export async function fetchListings(): Promise<Listing[]> {
+  const res = await fetch('http://127.0.0.1:8000/api/listings', {
+    headers: { accept: '*/*' },
+  })
+
+  if (!res.ok) {
+    throw new Error(`Failed to load listings: ${res.status}`)
+  }
+
+  return await res.json()
+}
 
 export const orders: Order[] = [
   {

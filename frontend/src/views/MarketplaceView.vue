@@ -6,6 +6,7 @@ import { daysLeft, salePrice, useMarketStore } from '@/stores/market'
 import { CATEGORIES, type Category } from '@/data/mockData'
 import { money } from '@/utils/format'
 import ListingCard from '@/components/ListingCard.vue'
+import { onMounted } from 'vue'
 
 const store = useMarketStore()
 const { listings, cartCount, cartTotal } = storeToRefs(store)
@@ -19,15 +20,24 @@ const LOCATIONS = ['<5km', '<20km>', '<100km>']
 // "Expiring soon" first by default, so near-expiry produce sells before it is wasted.
 const visible = computed(() => {
   const term = search.value.trim().toLowerCase()
-  return listings.value
-    .filter((l) => category.value === 'All' || l.category === category.value)
-    .filter((l) => !term || `${l.title} ${l.storeName}`.toLowerCase().includes(term))
-    .sort((a, b) =>
-      sort.value === 'price'
-        ? salePrice(a) - salePrice(b)
-        : daysLeft(a.bestBefore) - daysLeft(b.bestBefore),
-    )
+
+return listings.value
+  // Filter by product name only (backend does not return title or storeName)
+  .filter((l) => !term || l.product.toLowerCase().includes(term))
+
+  // Sorting: backend does not return bestBefore or discountPercent
+  .sort((a, b) =>
+    sort.value === 'price'
+      ? a.price - b.price
+      : a.id - b.id // fallback sort (stable)
+  )
 })
+
+const market = useMarketStore()
+onMounted(() => {
+  market.loadListings()
+})
+
 </script>
 
 <template>
