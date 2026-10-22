@@ -60,7 +60,8 @@ class UserOutput(BaseModel):
     role: Literal["buyer", "seller"]
 
 # Register a new user account, and return the user information.
-@router.post("/auth/register", response_model=UserOutput, status_code=201)
+@router.post("/auth/register", response_model=UserOutput, status_code=201,
+             responses={409: {"description": "Username or email is already registered"}},)
 def register(data: RegisterInput):
     parameters = {
         "username": data.username,
