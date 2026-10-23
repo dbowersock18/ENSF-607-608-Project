@@ -61,7 +61,7 @@ watch(() => route.fullPath, close)
 function switchView(mode: ViewMode) {
   auth.setViewMode(mode)
   close()
-  if (mode === 'admin') router.push('/reports_beta')
+  if (mode === 'admin') router.push('/admin')
   else router.push(auth.isSeller ? '/seller' : '/')
 }
 

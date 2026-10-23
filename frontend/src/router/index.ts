@@ -41,6 +41,18 @@ const router = createRouter({
       meta: { guestOnly: true },
     },
     {
+      path: '/admin',
+      name: 'admin',
+      component: () => import('../views/AdminDashboardView.vue'),
+      meta: { requiresAuth: true, admin: true },
+    },
+    {
+      path: '/admin/records',
+      name: 'admin-records',
+      component: () => import('../views/AdminRecordsView.vue'),
+      meta: { requiresAuth: true, admin: true },
+    },
+    {
       path: '/messages',
       name: 'messages',
       component: () => import('../views/MessagesView.vue'),

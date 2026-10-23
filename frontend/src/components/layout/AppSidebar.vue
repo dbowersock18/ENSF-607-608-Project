@@ -45,6 +45,16 @@ const sections = [
     heading: 'Manage',
     view: 'admin',
     links: [
+      {
+        to: '/admin',
+        label: 'Admin dashboard',
+        icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
+      },
+      {
+        to: '/admin/records',
+        label: 'Records',
+        icon: 'M4 4h16v4H4zm0 6h16v4H4zm0 6h16v4H4z',
+      },
       // { to: '/reports', label: 'Reports', icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z' },
       {
         to: '/reports_beta',
