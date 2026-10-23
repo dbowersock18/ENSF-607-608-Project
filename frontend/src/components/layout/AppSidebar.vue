@@ -1,21 +1,17 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
-const auth = useAuthStore()
-const { user, demo } = storeToRefs(auth)
-const router = useRouter()
-
-function logout() {
-  auth.logout()
-  router.push('/')
-}
+const { inAdminView } = storeToRefs(useAuthStore())
 
 // Grouped by the three user roles in the proposal: buyer, seller and account manager.
+// `view` decides which side shows the section; admins switch sides from the account menu.
 const sections = [
   {
     heading: 'Buy',
+    view: 'user',
     links: [
       {
         to: '/',
@@ -31,6 +27,7 @@ const sections = [
   },
   {
     heading: 'Dashboards',
+    view: 'user',
     links: [
       {
         to: '/seller',
@@ -46,6 +43,7 @@ const sections = [
   },
   {
     heading: 'Manage',
+    view: 'admin',
     links: [
       // { to: '/reports', label: 'Reports', icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z' },
       {
@@ -57,6 +55,7 @@ const sections = [
   },
   {
     heading: '',
+    view: 'both',
     links: [
       {
         to: '/about',
@@ -66,6 +65,10 @@ const sections = [
     ],
   },
 ]
+
+const visibleSections = computed(() =>
+  sections.filter((s) => s.view === 'both' || s.view === (inAdminView.value ? 'admin' : 'user')),
+)
 </script>
 
 <template>
@@ -80,26 +83,8 @@ const sections = [
       <span>Farmers Market</span>
     </RouterLink>
 
-    <div class="account">
-      <template v-if="user">
-        <span class="avatar" aria-hidden="true">{{ user.username.charAt(0).toUpperCase() }}</span>
-        <div class="who">
-          <strong>{{ user.username }}</strong>
-          <span class="role">
-            {{ user.role === 'seller' ? 'Seller' : 'Buyer'
-            }}<template v-if="demo"> · demo</template>
-          </span>
-        </div>
-        <button type="button" class="logout" @click="logout">Log out</button>
-      </template>
-      <div v-else class="guest">
-        <RouterLink to="/login" class="btn btn-primary">Log in</RouterLink>
-        <RouterLink to="/register" class="btn">Create account</RouterLink>
-      </div>
-    </div>
-
     <nav aria-label="Main">
-      <template v-for="section in sections" :key="section.heading">
+      <template v-for="section in visibleSections" :key="section.heading">
         <span v-if="section.heading" class="nav-heading">{{ section.heading }}</span>
         <RouterLink v-for="link in section.links" :key="link.to" :to="link.to" class="nav-link">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -153,72 +138,6 @@ nav {
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-.account {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px;
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-
-.guest {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-}
-
-.account .btn {
-  justify-content: center;
-  text-decoration: none;
-  padding: 6px 8px;
-  font-size: 0.85rem;
-}
-
-.avatar {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
-  font-weight: 700;
-}
-
-.who {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.25;
-}
-
-.who strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.role {
-  font-size: 0.78rem;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.logout {
-  margin-left: auto;
-  border: 0;
-  background: none;
-  color: var(--text-secondary);
-  font-size: 0.8rem;
-  text-decoration: underline;
-  cursor: pointer;
-  white-space: nowrap;
 }
 
 .nav-heading {
@@ -314,15 +233,6 @@ nav {
 
   .footer {
     margin: 0 0 0 auto;
-  }
-
-  .account {
-    margin-left: auto;
-    padding: 6px 8px;
-  }
-
-  .guest {
-    flex-direction: row;
   }
 
   .sdg,
