@@ -74,4 +74,36 @@ describe('auth store', () => {
     expect(auth.isLoggedIn).toBe(false)
     expect((await auth.login('nobody', 'x')).ok).toBe(false)
   })
+
+  it('lets only admin accounts switch to the admin view', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
+    )
+    const auth = useAuthStore()
+
+    await auth.login('demobuyer', 'x')
+    auth.setViewMode('admin')
+    expect(auth.inAdminView).toBe(false)
+
+    auth.logout()
+    await auth.login('marketadmin', 'x')
+    expect(auth.isAdmin).toBe(true)
+    auth.setViewMode('admin')
+    expect(auth.inAdminView).toBe(true)
+    auth.logout()
+    expect(auth.viewMode).toBe('user')
+  })
+
+  it('updates the profile email and keeps it after a reload', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
+    )
+    await useAuthStore().login('greenacres', 'x')
+    useAuthStore().updateProfile({ email: 'farm@example.ca' })
+
+    setActivePinia(createPinia()) // simulates a page reload
+    expect(useAuthStore().user?.email).toBe('farm@example.ca')
+  })
 })

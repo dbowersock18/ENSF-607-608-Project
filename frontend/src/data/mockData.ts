@@ -67,6 +67,7 @@ export interface Notification {
   message: string
   timestamp: string // ISO datetime
   severity: Severity
+  isRead: boolean // Notification.IsRead in the ENSF 608 design
 }
 
 export const CATEGORIES: Category[] = ['Vegetables', 'Fruit', 'Bakery', 'Preserves']
@@ -250,6 +251,7 @@ export const notifications: Notification[] = [
     message: 'Priya S. ordered 2 kg of tomatoes and 1 bag of spinach for pickup.',
     timestamp: '2026-10-11T09:12:00',
     severity: 'good',
+    isRead: false,
   },
   {
     notificationId: 8,
@@ -257,6 +259,7 @@ export const notifications: Notification[] = [
     message: 'Spinach is 40% off because it is 1 day from its best-before date.',
     timestamp: '2026-10-11T07:00:00',
     severity: 'neutral',
+    isRead: false,
   },
   {
     notificationId: 7,
@@ -264,6 +267,7 @@ export const notifications: Notification[] = [
     message: 'Payment for order #1046 failed. Reserved stock was returned to inventory.',
     timestamp: '2026-10-10T17:40:00',
     severity: 'critical',
+    isRead: true,
   },
   {
     notificationId: 6,
@@ -271,6 +275,7 @@ export const notifications: Notification[] = [
     message: '3 kg of lettuce passed its best-before date and was removed from inventory.',
     timestamp: '2026-10-10T06:00:00',
     severity: 'warning',
+    isRead: true,
   },
 ]
 

@@ -110,8 +110,20 @@ export const useMarketStore = defineStore('market', () => {
       message,
       timestamp: `${DEMO_TODAY}T${time}:00`,
       severity,
+      isRead: false,
     }
     notifications.value.unshift(notification)
+  }
+
+  const unreadCount = computed(() => notifications.value.filter((n) => !n.isRead).length)
+
+  function markRead(notificationId: number) {
+    const n = notifications.value.find((x) => x.notificationId === notificationId)
+    if (n) n.isRead = true
+  }
+
+  function markAllRead() {
+    for (const n of notifications.value) n.isRead = true
   }
 
   // Event: ListingCreated. Later this becomes a POST to the API.
@@ -200,5 +212,8 @@ export const useMarketStore = defineStore('market', () => {
     setCartQuantity,
     addListing,
     checkout,
+    unreadCount,
+    markRead,
+    markAllRead,
   }
 })

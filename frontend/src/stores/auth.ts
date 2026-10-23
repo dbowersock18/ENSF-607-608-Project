@@ -4,12 +4,17 @@ import { ApiUnavailableError, apiPost, type ApiResponse } from '@/api/client'
 
 export type Role = 'buyer' | 'seller'
 
+/** Which side of the app an admin is looking at. Everyone else is always 'user'. */
+export type ViewMode = 'user' | 'admin'
+
 // Matches UserOutput from POST /api/auth/register in backend/app/api/routes/users.py.
 export interface User {
   id: number
   username: string
   email: string | null
   role: Role
+  /** Account manager (admin). Front-end only until the backend has an admin role. */
+  isAdmin?: boolean
 }
 
 export interface RegisterInput {
@@ -22,7 +27,12 @@ export interface RegisterInput {
 export type AuthResult = { ok: true; user: User } | { ok: false; error: string }
 
 // Demo accounts used only when the backend (or its login route) isn't available yet.
-export const DEMO_ACCOUNTS: Record<string, Role> = { greenacres: 'seller', demobuyer: 'buyer' }
+export const DEMO_ACCOUNTS: Record<string, Role> = {
+  greenacres: 'seller',
+  demobuyer: 'buyer',
+  marketadmin: 'buyer',
+}
+export const DEMO_ADMINS = new Set(['marketadmin'])
 
 const SESSION_KEY = 'farmers-market-session'
 
@@ -30,6 +40,7 @@ interface Session {
   user: User
   token: string | null
   demo: boolean
+  viewMode?: ViewMode
 }
 
 function readSession(): Session | null {
@@ -69,15 +80,40 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(saved?.token ?? null)
   // True when signed in without the backend, so the UI can say so.
   const demo = ref(saved?.demo ?? false)
+  const viewMode = ref<ViewMode>(saved?.viewMode ?? 'user')
 
   const isLoggedIn = computed(() => user.value !== null)
   const isSeller = computed(() => user.value?.role === 'seller')
+  const isAdmin = computed(() => user.value?.isAdmin === true)
+  const inAdminView = computed(() => isAdmin.value && viewMode.value === 'admin')
+
+  function save() {
+    writeSession(
+      user.value
+        ? { user: user.value, token: token.value, demo: demo.value, viewMode: viewMode.value }
+        : null,
+    )
+  }
 
   function startSession(next: User, nextToken: string | null, isDemo: boolean) {
     user.value = next
     token.value = nextToken
     demo.value = isDemo
-    writeSession({ user: next, token: nextToken, demo: isDemo })
+    viewMode.value = 'user'
+    save()
+  }
+
+  /** Admins switch between the user side (buy/sell) and the admin side (manage). */
+  function setViewMode(mode: ViewMode) {
+    viewMode.value = isAdmin.value ? mode : 'user'
+    save()
+  }
+
+  /** Profile edits are kept in this browser until the backend has an update endpoint. */
+  function updateProfile(changes: Pick<User, 'email'>) {
+    if (!user.value) return
+    user.value = { ...user.value, ...changes }
+    save()
   }
 
   // POST /api/auth/register. The API lowercases usernames and emails, so we do too.
@@ -132,10 +168,17 @@ export const useAuthStore = defineStore('auth', () => {
     if (!role) {
       return {
         ok: false,
-        error: 'The server is not available yet. Use a demo account: greenacres or demobuyer.',
+        error:
+          'The server is not available yet. Use a demo account: greenacres, demobuyer or marketadmin.',
       }
     }
-    const demoUser: User = { id: -1, username: name, email: null, role }
+    const demoUser: User = {
+      id: -1,
+      username: name,
+      email: null,
+      role,
+      isAdmin: DEMO_ADMINS.has(name),
+    }
     startSession(demoUser, null, true)
     return { ok: true, user: demoUser }
   }
@@ -144,8 +187,23 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null
     token.value = null
     demo.value = false
+    viewMode.value = 'user'
     writeSession(null)
   }
 
-  return { user, token, demo, isLoggedIn, isSeller, register, login, logout }
+  return {
+    user,
+    token,
+    demo,
+    viewMode,
+    isLoggedIn,
+    isSeller,
+    isAdmin,
+    inAdminView,
+    register,
+    login,
+    logout,
+    setViewMode,
+    updateProfile,
+  }
 })
