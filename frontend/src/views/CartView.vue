@@ -5,12 +5,14 @@ import { RouterLink } from 'vue-router'
 import { DELIVERY_FEE, useMarketStore, type CheckoutResult } from '@/stores/market'
 import { money } from '@/utils/format'
 import StatusBadge from '@/components/StatusBadge.vue'
+import { useAuthStore } from '@/stores/auth'
 
 const store = useMarketStore()
+const auth = useAuthStore()
 const { cartItems } = storeToRefs(store)
 
 const form = reactive({
-  buyerName: 'Demo buyer',
+  buyerName: auth.user?.username ?? '',
   delivery: 'Pickup' as 'Pickup' | 'Delivery',
   address: '',
   payment: 'card' as 'card' | 'pickup',
@@ -257,7 +259,19 @@ function tryAgain() {
           Demo: simulate a failed payment
         </label>
 
-        <button type="submit" class="btn btn-primary place">Place order</button>
+        <button v-if="auth.isLoggedIn" type="submit" class="btn btn-primary place">
+          Place order
+        </button>
+        <RouterLink
+          v-else
+          class="btn btn-primary place"
+          :to="{
+            path: '/login',
+            query: { redirect: '/cart', reason: 'Log in to place your order.' },
+          }"
+        >
+          Log in to place order
+        </RouterLink>
       </form>
     </div>
   </div>

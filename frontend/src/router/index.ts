@@ -1,5 +1,17 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import MarketplaceView from '../views/MarketplaceView.vue'
+import { useAuthStore, type Role } from '@/stores/auth'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    /** Only logged-in users can open the page. */
+    requiresAuth?: boolean
+    /** Only users with this role can open the page. */
+    role?: Role
+    /** Logged-in users are sent away (Log in, Create account). */
+    guestOnly?: boolean
+  }
+}
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -15,14 +27,28 @@ const router = createRouter({
       component: () => import('../views/CartView.vue'),
     },
     {
+      path: '/login',
+      name: 'login',
+      component: () => import('../views/LoginView.vue'),
+      meta: { guestOnly: true },
+    },
+    {
+      path: '/register',
+      name: 'register',
+      component: () => import('../views/RegisterView.vue'),
+      meta: { guestOnly: true },
+    },
+    {
       path: '/buyer',
       name: 'buyer',
       component: () => import('../views/BuyerDashboard.vue'),
+      meta: { requiresAuth: true },
     },
     {
       path: '/seller',
       name: 'seller',
       component: () => import('../views/SellerDashboardView.vue'),
+      meta: { requiresAuth: true, role: 'seller' },
     },
     {
       path: '/reports',
@@ -34,10 +60,11 @@ const router = createRouter({
       name: 'reports_beta',
       component: () => import('../views/ReportsView_beta.vue'),
     },
-      {
+    {
       path: '/NewListing',
       name: 'NewListing',
       component: () => import('../views/NewListing.vue'),
+      meta: { requiresAuth: true, role: 'seller' },
     },
     {
       path: '/about',
@@ -48,6 +75,24 @@ const router = createRouter({
       component: () => import('../views/AboutView.vue'),
     },
   ],
+})
+
+// Send people to Log in when a page needs an account or a seller account.
+router.beforeEach((to) => {
+  const auth = useAuthStore()
+  if (to.meta.guestOnly && auth.isLoggedIn) {
+    return auth.isSeller ? '/seller' : '/'
+  }
+  if (to.meta.requiresAuth && !auth.isLoggedIn) {
+    const reason =
+      to.meta.role === 'seller'
+        ? 'Log in with a seller account to open this page.'
+        : 'Log in to open this page.'
+    return { path: '/login', query: { redirect: to.fullPath, reason } }
+  }
+  if (to.meta.role && auth.user?.role !== to.meta.role) {
+    return { path: '/', query: { notice: 'That page is for seller accounts.' } }
+  }
 })
 
 export default router
