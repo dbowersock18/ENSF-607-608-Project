@@ -10,6 +10,8 @@ declare module 'vue-router' {
     role?: Role
     /** Logged-in users are sent away (Log in, Create account). */
     guestOnly?: boolean
+    /** Only admin (account manager) accounts can open the page. */
+    admin?: boolean
   }
 }
 
@@ -39,6 +41,18 @@ const router = createRouter({
       meta: { guestOnly: true },
     },
     {
+      path: '/messages',
+      name: 'messages',
+      component: () => import('../views/MessagesView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/settings',
+      name: 'settings',
+      component: () => import('../views/SettingsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/buyer',
       name: 'buyer',
       component: () => import('../views/BuyerDashboard.vue'),
@@ -54,11 +68,13 @@ const router = createRouter({
       path: '/reports',
       name: 'reports',
       component: () => import('../views/ReportsView.vue'),
+      meta: { requiresAuth: true, admin: true },
     },
     {
       path: '/reports_beta',
       name: 'reports_beta',
       component: () => import('../views/ReportsView_beta.vue'),
+      meta: { requiresAuth: true, admin: true },
     },
     {
       path: '/NewListing',
@@ -77,18 +93,22 @@ const router = createRouter({
   ],
 })
 
-// Send people to Log in when a page needs an account or a seller account.
+// Send people to Log in when a page needs an account, a seller account or an admin account.
 router.beforeEach((to) => {
   const auth = useAuthStore()
   if (to.meta.guestOnly && auth.isLoggedIn) {
     return auth.isSeller ? '/seller' : '/'
   }
   if (to.meta.requiresAuth && !auth.isLoggedIn) {
-    const reason =
-      to.meta.role === 'seller'
+    const reason = to.meta.admin
+      ? 'Log in with an admin account to open this page.'
+      : to.meta.role === 'seller'
         ? 'Log in with a seller account to open this page.'
         : 'Log in to open this page.'
     return { path: '/login', query: { redirect: to.fullPath, reason } }
+  }
+  if (to.meta.admin && !auth.isAdmin) {
+    return { path: '/', query: { notice: 'That page is for admin accounts.' } }
   }
   if (to.meta.role && auth.user?.role !== to.meta.role) {
     return { path: '/', query: { notice: 'That page is for seller accounts.' } }

@@ -6,6 +6,7 @@ import { DELIVERY_FEE, useMarketStore, type CheckoutResult } from '@/stores/mark
 import { money } from '@/utils/format'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { useAuthStore } from '@/stores/auth'
+import { usePreferencesStore } from '@/stores/preferences'
 
 const store = useMarketStore()
 const auth = useAuthStore()
@@ -13,7 +14,7 @@ const { cartItems } = storeToRefs(store)
 
 const form = reactive({
   buyerName: auth.user?.username ?? '',
-  delivery: 'Pickup' as 'Pickup' | 'Delivery',
+  delivery: usePreferencesStore().prefs.defaultDelivery,
   address: '',
   payment: 'card' as 'card' | 'pickup',
   cardName: '',
