@@ -10,6 +10,7 @@ import {
   sellerRevenue,
   SELLER_STORE,
   topSellers,
+  users as mockUsers,
   wasteByCategory,
   type Listing,
   type Notification,
@@ -56,6 +57,19 @@ export const useMarketStore = defineStore('market', () => {
   const monthlyOrders = ref(platformOrders)
   const sellers = ref(topSellers)
   const waste = ref(wasteByCategory)
+  const users = ref(structuredClone(mockUsers))
+
+  // Admin action (Account Manager in the proposal): suspend or reactivate an account.
+  function setUserActive(id: number, isActive: boolean) {
+    const u = users.value.find((x) => x.id === id)
+    if (!u) return
+    u.isActive = isActive
+    notify(
+      isActive ? 'UserReactivated' : 'UserSuspended',
+      `${u.username} was ${isActive ? 'reactivated' : 'suspended'} by an admin.`,
+      isActive ? 'good' : 'warning',
+    )
+  }
 
   // Cart lives in memory only until orders are sent to the API.
   const cart = ref<{ listingId: number; quantity: number }[]>([])
@@ -215,5 +229,7 @@ export const useMarketStore = defineStore('market', () => {
     unreadCount,
     markRead,
     markAllRead,
+    users,
+    setUserActive,
   }
 })
