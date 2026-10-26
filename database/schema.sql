@@ -59,6 +59,25 @@ CREATE TABLE IF NOT EXISTS sellers (
   DEFAULT CHARSET=utf8mb4;
 
 
+-- Seller owned storefronts. Different stores may use the same physical location,
+-- recorded as separate address rows owned by each seller.
+CREATE TABLE IF NOT EXISTS stores (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    seller_user_id INT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    description TEXT NULL,
+    address_id INT NOT NULL UNIQUE,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_stores_seller
+        FOREIGN KEY (seller_user_id) REFERENCES sellers(user_id),
+    CONSTRAINT fk_stores_address
+        FOREIGN KEY (address_id) REFERENCES addresses(id)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
+
+
 CREATE TABLE IF NOT EXISTS listings (
     id INT NOT NULL AUTO_INCREMENT,
     product VARCHAR(200) NOT NULL,
