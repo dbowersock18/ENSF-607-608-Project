@@ -1,12 +1,15 @@
 # users
 from typing import Literal
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.db import engine
-from app.core.security import hash_password, create_access_token, verify_password
+from app.core.security import (
+    hash_password, create_access_token, verify_password,
+    get_current_user,
+)
 from app.core.config import settings
 
 
@@ -138,7 +141,7 @@ def login(data: LoginInput):
     with engine.connect() as connection:
         user = connection.execute(
             text("""
-                SELECT id, username, email, password_hash, is_active
+                SELECT id, username, email, role, password_hash, is_active
                 FROM users
                 WHERE username = :username
             """),
@@ -166,3 +169,9 @@ def login(data: LoginInput):
             "role": user["role"],
         },
     }
+
+# Get the current user from the JWT token in the Authorization header, and return the user information.
+@router.get("/users/me", response_model=UserOutput,
+    responses={401: {"description": "Invalid or expired token"}},)
+def me(user: dict = Depends(get_current_user)):
+    return user
