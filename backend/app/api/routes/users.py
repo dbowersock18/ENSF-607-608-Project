@@ -174,6 +174,73 @@ def read_seller(user_id):
         "address": address,
     }
 
+# Model for updating a buyer's information.
+class BuyerUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    address: AddressInput
+
+# Model for updating a seller's information.
+class SellerUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    display_name: str = Field(min_length=1, max_length=100)
+    address: AddressInput
+
+# Save a buyer or seller address to the database.
+def save_address(connection, address_id, user_id, address: AddressInput):
+    # Convert the AddressInput model to a dictionary of parameters for the SQL statement.
+    parameters = address.model_dump()
+    parameters["user_id"] = user_id
+
+    if address_id is None:
+        # Create an address on the first save.
+        result = connection.execute(
+            text("""
+                INSERT INTO addresses (
+                    owner_user_id,
+                    street,
+                    city,
+                    province,
+                    postal_code,
+                    country
+                )
+                VALUES (
+                    :user_id,
+                    :street,
+                    :city,
+                    :province,
+                    :postal_code,
+                    :country
+                )
+            """),
+            parameters,
+        )
+
+        return result.lastrowid
+
+    # Check ownership before updating an existing address.
+    read_address(connection, address_id, user_id)
+
+    # Add the address_id to the parameters for the SQL statement.
+    parameters["address_id"] = address_id
+
+    connection.execute(
+        text("""
+            UPDATE addresses
+            SET street = :street,
+                city = :city,
+                province = :province,
+                postal_code = :postal_code,
+                country = :country
+            WHERE id = :address_id
+              AND owner_user_id = :user_id
+        """),
+        parameters,
+    )
+
+    return address_id
+
 # Register a new user account, and return the user information.
 @router.post("/auth/register", response_model=UserOutput, status_code=201,
              responses={409: {"description": "Username or email is already registered"}},)
@@ -295,4 +362,102 @@ def get_buyer_profile(user: dict = Depends(get_current_buyer)):
     },
 )
 def get_seller_profile(user: dict = Depends(get_current_seller)):
+    return read_seller(user["id"])
+
+# Update the current buyer profile, including the address.
+@router.put("/buyers/me", response_model=BuyerOutput,
+    responses={
+        401: {"description": "Invalid or expired token"},
+        403: {"description": "Buyer account required"},
+        404: {"description": "Profile or address not found"},
+    },
+)
+def update_buyer_profile(data: BuyerUpdate, user: dict = Depends(get_current_buyer)):
+    with engine.begin() as connection:
+        # Update the buyer profile, including the address.
+        # For Update: lock the row for the buyer profile to prevent concurrent updates.
+        profile = connection.execute(
+            text("""
+                SELECT address_id
+                FROM buyers
+                WHERE user_id = :user_id
+                FOR UPDATE
+            """),
+            {"user_id": user["id"]},
+        ).mappings().first()
+
+        if profile is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Buyer profile not found",
+            )
+
+        address_id = save_address(
+            connection,
+            profile["address_id"],
+            user["id"],
+            data.address,
+        )
+        
+        connection.execute(
+            text("""
+                UPDATE buyers
+                SET address_id = :address_id
+                WHERE user_id = :user_id
+            """),
+            {
+                "address_id": address_id,
+                "user_id": user["id"],
+            },
+        )
+
+    return read_buyer(user["id"])
+
+# Update the current seller profile, including the display name and address.
+@router.put("/sellers/me", response_model=SellerOutput,
+    responses={
+        401: {"description": "Invalid or expired token"},
+        403: {"description": "Seller account required"},
+        404: {"description": "Profile or address not found"},
+    },
+)
+def update_seller_profile(data: SellerUpdate, user: dict = Depends(get_current_seller)):
+    with engine.begin() as connection:
+        profile = connection.execute(
+            text("""
+                SELECT address_id
+                FROM sellers
+                WHERE user_id = :user_id
+                FOR UPDATE
+            """),
+            {"user_id": user["id"]},
+        ).mappings().first()
+
+        if profile is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Seller profile not found",
+            )
+
+        address_id = save_address(
+            connection,
+            profile["address_id"],
+            user["id"],
+            data.address,
+        )
+
+        connection.execute(
+            text("""
+                UPDATE sellers
+                SET display_name = :display_name,
+                    address_id = :address_id
+                WHERE user_id = :user_id
+            """),
+            {
+                "display_name": data.display_name,
+                "address_id": address_id,
+                "user_id": user["id"],
+            },
+        )
+
     return read_seller(user["id"])
