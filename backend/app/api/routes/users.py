@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.db import engine
 from app.core.security import (
     hash_password, create_access_token, verify_password,
-    get_current_user,
+    get_current_user, get_current_buyer, get_current_seller,
 )
 from app.core.config import settings
 
@@ -74,6 +74,105 @@ class TokenOutput(BaseModel):
     token_type: str = "bearer"
     expires_in: int
     user: UserOutput
+
+# Define the input model for address information, including street, city, province, postal code, and country.
+class AddressInput(BaseModel):
+    # Reject extra fields in the input data, and strip whitespace from string fields.
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True,)
+
+    street: str = Field(min_length=1, max_length=255)
+    city: str = Field(min_length=1, max_length=100)
+    province: str = Field(default="AB", min_length=1, max_length=20)
+    postal_code: str | None = Field(default=None, max_length=10)
+    country: str = Field(default="Canada", min_length=1, max_length=20)
+
+class AddressOutput(AddressInput):
+    id: int
+
+class BuyerOutput(BaseModel):
+    user_id: int
+    address: AddressOutput | None
+
+class SellerOutput(BaseModel):
+    user_id: int
+    display_name: str | None
+    address: AddressOutput | None
+
+# Read an address from the database.
+def read_address(connection, address_id, user_id):
+    if address_id is None:
+        return None
+
+    row = connection.execute(
+        text("""
+            SELECT id, street, city, province, postal_code, country
+            FROM addresses
+            WHERE id = :address_id
+              AND owner_user_id = :user_id
+        """),
+        {
+            "address_id": address_id,
+            "user_id": user_id,
+        },
+    ).mappings().first()
+
+    if row is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Address not found",
+        )
+
+    return dict(row)
+
+# Read a buyer profile from the database, including the address.
+def read_buyer(user_id):
+    with engine.connect() as connection:
+        profile = connection.execute(
+            text("""
+                SELECT address_id
+                FROM buyers
+                WHERE user_id = :user_id
+            """),
+            {"user_id": user_id},
+        ).mappings().first()
+
+        if profile is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Buyer profile not found",
+            )
+
+        address = read_address(connection, profile["address_id"], user_id)
+
+    return {
+        "user_id": user_id,
+        "address": address,
+    }
+
+def read_seller(user_id):
+    with engine.connect() as connection:
+        profile = connection.execute(
+            text("""
+                SELECT display_name, address_id
+                FROM sellers
+                WHERE user_id = :user_id
+            """),
+            {"user_id": user_id},
+        ).mappings().first()
+
+        if profile is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Seller profile not found",
+            )
+
+        address = read_address(connection, profile["address_id"], user_id)
+
+    return {
+        "user_id": user_id,
+        "display_name": profile["display_name"],
+        "address": address,
+    }
 
 # Register a new user account, and return the user information.
 @router.post("/auth/register", response_model=UserOutput, status_code=201,
@@ -175,3 +274,25 @@ def login(data: LoginInput):
     responses={401: {"description": "Invalid or expired token"}},)
 def me(user: dict = Depends(get_current_user)):
     return user
+
+# Get the current buyer profile from the JWT token in the Authorization header, and return the buyer information.
+@router.get("/buyers/me", response_model=BuyerOutput,
+    responses={
+        401: {"description": "Invalid or expired token"},
+        403: {"description": "Buyer account required"},
+        404: {"description": "Profile or address not found"},
+    },
+)
+def get_buyer_profile(user: dict = Depends(get_current_buyer)):
+    return read_buyer(user["id"])
+
+# Get the current seller profile from the JWT token in the Authorization header, and return the seller information.
+@router.get("/sellers/me", response_model=SellerOutput,
+    responses={
+        401: {"description": "Invalid or expired token"},
+        403: {"description": "Seller account required"},
+        404: {"description": "Profile or address not found"},
+    },
+)
+def get_seller_profile(user: dict = Depends(get_current_seller)):
+    return read_seller(user["id"])

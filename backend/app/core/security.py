@@ -80,3 +80,22 @@ def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(
         raise authentication_error()
 
     return dict(user)
+
+# Get the current buyer from the current user, return a dictionary.
+def get_current_buyer(user: dict = Depends(get_current_user)):
+    if user["role"] != "buyer":
+        raise HTTPException(
+            status_code=403,
+            detail="Buyer account required",
+        )
+
+    return user
+
+def get_current_seller(user: dict = Depends(get_current_user)):
+    if user["role"] != "seller":
+        raise HTTPException(
+            status_code=403,
+            detail="Seller account required",
+        )
+
+    return user
