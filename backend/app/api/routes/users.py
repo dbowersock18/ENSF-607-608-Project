@@ -6,7 +6,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.db import engine
-from app.core.security import hash_password
+from app.core.security import hash_password, create_access_token, verify_password
+from app.core.config import settings
 
 
 router = APIRouter(prefix="/api", tags=["Accounts"])
@@ -16,8 +17,8 @@ class UsernameInput(BaseModel):
     # BaseModel from pydantic is a tool for data validation and serialization. 
     # It allows to define the structure of data models, validate input data...
     
-    # Ignore extra fields in the input data, such as "role".
-    model_config = ConfigDict(extra="ignore")
+    # Reject extra fields in the input data.
+    model_config = ConfigDict(extra="forbid")
 
     username: str = Field(min_length=3, max_length=32)
 
@@ -58,6 +59,18 @@ class UserOutput(BaseModel):
     username: str
     email: EmailStr | None
     role: Literal["buyer", "seller"]
+
+# Output model for user login.  
+class LoginInput(UsernameInput):
+    password: str = Field(min_length=1, max_length=128, repr=False,
+                          json_schema_extra={"format": "password"})
+
+# Define the output model for the login response, including access token, token type, and expiration time.
+class TokenOutput(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    user: UserOutput
 
 # Register a new user account, and return the user information.
 @router.post("/auth/register", response_model=UserOutput, status_code=201,
@@ -116,4 +129,40 @@ def register(data: RegisterInput):
         "username": data.username,
         "email": data.email,
         "role": data.role
+    }
+
+# Login an existing user account, and return the access token.
+@router.post("/auth/login", response_model=TokenOutput,
+             responses={401: {"description": "Invalid username or password"}},)
+def login(data: LoginInput):
+    with engine.connect() as connection:
+        user = connection.execute(
+            text("""
+                SELECT id, username, email, password_hash, is_active
+                FROM users
+                WHERE username = :username
+            """),
+            {"username": data.username},
+        ).mappings().first() # Get the first row as a dictionary-like object, or None if no rows are returned.
+
+    stored_hash = user["password_hash"] if user is not None else None
+    valid_password = verify_password(data.password, stored_hash)
+
+    if user is None or not valid_password or not user["is_active"]:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )# Bearer authentication is used for token-based authentication.
+
+    return {
+        "access_token": create_access_token(user["id"]),
+        "token_type": "bearer",
+        "expires_in": settings.access_token_expire_minutes * 60,
+        "user": {
+            "id": user["id"],
+            "username": user["username"],
+            "email": user["email"],
+            "role": user["role"],
+        },
     }
