@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import AppSidebar from './components/layout/AppSidebar.vue'
+
 import AccountMenu from './components/layout/AccountMenu.vue'
 
 // Short messages passed in the URL, e.g. when a buyer tries to open a seller page.
