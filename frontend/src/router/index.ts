@@ -74,7 +74,7 @@ const router = createRouter({
       path: '/seller',
       name: 'seller',
       component: () => import('../views/SellerDashboardView.vue'),
-      meta: { requiresAuth: true, role: 'seller' },
+      meta: { requiresAuth: true},
     },
     {
       path: '/reports',
@@ -92,7 +92,7 @@ const router = createRouter({
       path: '/NewListing',
       name: 'NewListing',
       component: () => import('../views/NewListing.vue'),
-      meta: { requiresAuth: true, role: 'seller' },
+      meta: { requiresAuth: true},
     },
     {
       path: '/about',
