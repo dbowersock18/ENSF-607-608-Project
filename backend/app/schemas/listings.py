@@ -7,6 +7,7 @@ from app.schemas.base import ApiModel
 
 
 class ListingCreate(ApiModel):
+    store_id: int = Field(gt=0)
     product: str = Field(min_length=1, max_length=200)
     price: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     unit: str = Field(min_length=1, max_length=20)
@@ -15,6 +16,8 @@ class ListingCreate(ApiModel):
 
 class Listing(ApiModel):
     id: int
+    store_id: int
+    store_name: str
     product: str
     price: float
     unit: str
