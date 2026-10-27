@@ -174,18 +174,18 @@ export const useMarketStore = defineStore('market', () => {
     for (const n of notifications.value) n.isRead = true
   }
 
-  // Event: ListingCreated. Later this becomes a POST to the API.
-  function addListing(input: NewListingInput): Listing {
-    const listing: Listing = {
-      ...input,
-      id: Math.max(0, ...listings.value.map((l) => l.id)) + 1,
-      storeName: SELLER_STORE,
-      createdAt: `${DEMO_TODAY}T12:00:00`,
-    }
-    listings.value.unshift(listing)
-    notify('ListingCreated', `${listing.title} is now listed in the Marketplace.`, 'good')
-    return listing
-  }
+  // // Event: ListingCreated. Later this becomes a POST to the API.
+  // function addListing(input: NewListingInput): Listing {
+  //   const listing: Listing = {
+  //     ...input,
+  //     id: Math.max(0, ...listings.value.map((l) => l.id)) + 1,
+  //     storeName: SELLER_STORE,
+  //     createdAt: `${DEMO_TODAY}T12:00:00`,
+  //   }
+  //   listings.value.unshift(listing)
+  //   notify('ListingCreated', `${listing.title} is now listed in the Marketplace.`, 'good')
+  //   return listing
+  // }
 
   // Events: OrderPlaced -> StockReserved -> PaymentCompleted, or PaymentFailed.
   // One order is created per store, since an order is between one buyer and one seller.
@@ -260,9 +260,9 @@ export const useMarketStore = defineStore('market', () => {
     setCartQuantity,
     // addListing,
     // checkout,
-    loadListings
-    addListing,
-    checkout,
+    loadListings,
+    // addListing,
+    // checkout,
     unreadCount,
     markRead,
     markAllRead,
