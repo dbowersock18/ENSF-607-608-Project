@@ -80,12 +80,16 @@ CREATE TABLE IF NOT EXISTS stores (
 
 CREATE TABLE IF NOT EXISTS listings (
     id INT NOT NULL AUTO_INCREMENT,
+    -- Nullable for older listings whose store has not yet been assigned.
+    -- New listings created through the API must belong to an active store.
+    store_id INT NULL,
     product VARCHAR(200) NOT NULL,
     price DECIMAL(10, 2) NOT NULL,
     unit VARCHAR(20) NOT NULL,
     quantity DECIMAL(10, 3) NOT NULL DEFAULT 0,
 
-    PRIMARY KEY (id)
+    PRIMARY KEY (id),
+    CONSTRAINT fk_listings_store FOREIGN KEY (store_id) REFERENCES stores(id)
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 
