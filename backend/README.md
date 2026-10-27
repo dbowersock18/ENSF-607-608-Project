@@ -63,6 +63,7 @@ Then fill in `.env` with the dev values shared by your team:
 | ------------------- | --------------------------------------------------- | ------------------------------- |
 | `DATABASE_URL`      | `mysql+pymysql://<user>:<password>@<host>:<port>/defaultdb` | Hosted dev MySQL, `defaultdb` database |
 | `RABBITMQ_URL`      | `amqps://<user>:<password>@<host>/<vhost>`          | Hosted dev RabbitMQ instance    |
+| `JWT_SECRET_KEY` | A private random string of at least 32 characters | Signs and verifies login tokens |
 
 You can paste the service URI from the Aiven console as it is:
 
@@ -96,8 +97,14 @@ If either check fails, the API logs the reason and exits with `Application start
 
 | Method | Endpoint | Description | Event published |
 | ------ | -------- | ----------- | --------------- |
-| GET | `/api/listings` | Listings with available stock | |
-| POST | `/api/listings` | Create a listing; returns `201` | `ListingCreated` |
+| GET | `/api/listings` | In-stock listings at active stores; optional `?storeId=1` filter | |
+| POST | `/api/listings` | Seller JWT; create a listing for an owned active store; returns `201` | `ListingCreated` |
+| GET | `/api/stores` | Active stores; optional `?sellerUserId=1` filter | |
+| GET | `/api/stores/mine` | Seller JWT; own stores, including inactive ones | |
+| GET | `/api/stores/{id}` | One active store | |
+| POST | `/api/stores` | Seller JWT; create a store and pickup address; returns `201` | |
+| PATCH | `/api/stores/{id}` | Owner JWT; update a store | |
+| DELETE | `/api/stores/{id}` | Owner JWT; deactivate a store; returns `204` | |
 | POST | `/api/orders` | Place an order; returns `202` with status `placed` | `OrderPlaced` |
 | GET | `/api/orders` | Recent orders, newest first | |
 | GET | `/api/orders/{id}` | One order; poll this to see `placed` change to `reserved` or `cancelled` | |
@@ -105,6 +112,8 @@ If either check fails, the API logs the reason and exits with `Application start
 | GET | `/api/events` | Every event recorded by the audit consumer | |
 
 JSON field names are camelCase (`buyerName`, `listingId`) to match the frontend's TypeScript types. Try them in the Swagger UI at `/docs`.
+
+Stores use a name, optional description, and a public pickup `address` with street and city (province/country default to AB/Canada). Deactivating a store hides its listings and blocks new listings and orders while existing orders continue processing.
 
 ### 4. Run the event worker
 
@@ -126,7 +135,7 @@ You can also watch the exchange and queues in the RabbitMQ management UI, linked
 
 With the API and worker running, open http://localhost:8000/docs and:
 
-1. `POST /api/listings` with `{"product": "Tomatoes", "price": 6.5, "unit": "kg", "quantity": 10}`. Note the returned `id`.
+1. Log in as a seller and authorize in Swagger. `POST /api/stores` with `{"name": "Market Garden", "address": {"street": "123 Market Road", "city": "Calgary"}}`. Then `POST /api/listings` with `{"storeId": <store id>, "product": "Tomatoes", "price": 6.5, "unit": "kg", "quantity": 10}`. Note the returned listing `id`.
 2. `POST /api/orders` with `{"listingId": <id>, "buyerName": "Priya S.", "quantity": 4}`. The response says `"status": "placed"`.
 3. `GET /api/orders/{orderId}`. The worker has reserved the stock, so the status is now `reserved`. Order more than is in stock to see `cancelled` instead.
 4. `GET /api/notifications` and `GET /api/events` show what each consumer did.
