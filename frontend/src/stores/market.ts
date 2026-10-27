@@ -9,6 +9,7 @@ import {
   sellerRevenue,
   SELLER_STORE,
   topSellers,
+  users as mockUsers,
   wasteByCategory,
   type Listing,
   type Notification,
@@ -78,6 +79,19 @@ export const useMarketStore = defineStore('market', () => {
   const monthlyOrders = ref(platformOrders)
   const sellers = ref(topSellers)
   const waste = ref(wasteByCategory)
+  const users = ref(structuredClone(mockUsers))
+
+  // Admin action (Account Manager in the proposal): suspend or reactivate an account.
+  function setUserActive(id: number, isActive: boolean) {
+    const u = users.value.find((x) => x.id === id)
+    if (!u) return
+    u.isActive = isActive
+    notify(
+      isActive ? 'UserReactivated' : 'UserSuspended',
+      `${u.username} was ${isActive ? 'reactivated' : 'suspended'} by an admin.`,
+      isActive ? 'good' : 'warning',
+    )
+  }
 
   // Cart lives in memory only until orders are sent to the API.
   const cart = ref<{ listingId: number; quantity: number }[]>([])
@@ -132,6 +146,7 @@ export const useMarketStore = defineStore('market', () => {
       message,
       timestamp: `${DEMO_TODAY}T${time}:00`,
       severity,
+      isRead: false,
     }
     notifications.value.unshift(notification)
   }
@@ -148,6 +163,29 @@ export const useMarketStore = defineStore('market', () => {
   //   notify('ListingCreated', `${listing.title} is now listed in the Marketplace.`, 'good')
   //   return listing
   // }
+  const unreadCount = computed(() => notifications.value.filter((n) => !n.isRead).length)
+
+  function markRead(notificationId: number) {
+    const n = notifications.value.find((x) => x.notificationId === notificationId)
+    if (n) n.isRead = true
+  }
+
+  function markAllRead() {
+    for (const n of notifications.value) n.isRead = true
+  }
+
+  // Event: ListingCreated. Later this becomes a POST to the API.
+  function addListing(input: NewListingInput): Listing {
+    const listing: Listing = {
+      ...input,
+      id: Math.max(0, ...listings.value.map((l) => l.id)) + 1,
+      storeName: SELLER_STORE,
+      createdAt: `${DEMO_TODAY}T12:00:00`,
+    }
+    listings.value.unshift(listing)
+    notify('ListingCreated', `${listing.title} is now listed in the Marketplace.`, 'good')
+    return listing
+  }
 
   // Events: OrderPlaced -> StockReserved -> PaymentCompleted, or PaymentFailed.
   // One order is created per store, since an order is between one buyer and one seller.
@@ -223,5 +261,12 @@ export const useMarketStore = defineStore('market', () => {
     // addListing,
     // checkout,
     loadListings
+    addListing,
+    checkout,
+    unreadCount,
+    markRead,
+    markAllRead,
+    users,
+    setUserActive,
   }
 })
