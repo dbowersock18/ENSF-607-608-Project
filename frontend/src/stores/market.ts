@@ -10,6 +10,7 @@ import {
   sellerRevenue,
   SELLER_STORE,
   topSellers,
+  users as mockUsers,
   wasteByCategory,
   type Listing,
   type Notification,
@@ -56,6 +57,19 @@ export const useMarketStore = defineStore('market', () => {
   const monthlyOrders = ref(platformOrders)
   const sellers = ref(topSellers)
   const waste = ref(wasteByCategory)
+  const users = ref(structuredClone(mockUsers))
+
+  // Admin action (Account Manager in the proposal): suspend or reactivate an account.
+  function setUserActive(id: number, isActive: boolean) {
+    const u = users.value.find((x) => x.id === id)
+    if (!u) return
+    u.isActive = isActive
+    notify(
+      isActive ? 'UserReactivated' : 'UserSuspended',
+      `${u.username} was ${isActive ? 'reactivated' : 'suspended'} by an admin.`,
+      isActive ? 'good' : 'warning',
+    )
+  }
 
   // Cart lives in memory only until orders are sent to the API.
   const cart = ref<{ listingId: number; quantity: number }[]>([])
@@ -110,8 +124,20 @@ export const useMarketStore = defineStore('market', () => {
       message,
       timestamp: `${DEMO_TODAY}T${time}:00`,
       severity,
+      isRead: false,
     }
     notifications.value.unshift(notification)
+  }
+
+  const unreadCount = computed(() => notifications.value.filter((n) => !n.isRead).length)
+
+  function markRead(notificationId: number) {
+    const n = notifications.value.find((x) => x.notificationId === notificationId)
+    if (n) n.isRead = true
+  }
+
+  function markAllRead() {
+    for (const n of notifications.value) n.isRead = true
   }
 
   // Event: ListingCreated. Later this becomes a POST to the API.
@@ -200,5 +226,10 @@ export const useMarketStore = defineStore('market', () => {
     setCartQuantity,
     addListing,
     checkout,
+    unreadCount,
+    markRead,
+    markAllRead,
+    users,
+    setUserActive,
   }
 })

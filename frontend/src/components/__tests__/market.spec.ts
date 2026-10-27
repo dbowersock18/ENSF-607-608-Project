@@ -68,4 +68,13 @@ describe('market store', () => {
     expect(store.listings.find((l) => l.id === 2)?.quantity).toBe(40)
     expect(store.cartCount).toBe(3)
   })
+
+  it('counts unread messages and marks them as read', () => {
+    const store = useMarketStore()
+    expect(store.unreadCount).toBe(2)
+    store.markRead(9)
+    expect(store.unreadCount).toBe(1)
+    store.markAllRead()
+    expect(store.unreadCount).toBe(0)
+  })
 })
