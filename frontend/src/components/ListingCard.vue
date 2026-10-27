@@ -1,42 +1,26 @@
 <script setup lang="ts">
 import type { Listing } from '@/data/mockData'
-import { daysLeft, salePrice } from '@/stores/market'
-import { formatDate, money } from '@/utils/format'
-import StatusBadge from './StatusBadge.vue'
+import { money } from '@/utils/format'
 
-// One listing as buyers see it. Used by the Marketplace and by the New listing preview.
+// Props: listing from backend
 defineProps<{ listing: Listing; preview?: boolean }>()
 defineEmits<{ add: [id: number] }>()
-
-function freshness(bestBefore: string) {
-  if (!bestBefore) return { status: 'neutral' as const, label: 'No best-before date yet' }
-  const days = daysLeft(bestBefore)
-  if (days <= 2)
-    return { status: 'warning' as const, label: days <= 1 ? 'Last day' : '2 days left' }
-  return { status: 'good' as const, label: `Best before ${formatDate(bestBefore)}` }
-}
 </script>
+
 
 <template>
   <article class="card listing">
-    <div class="top">
-      <span class="category">{{ listing.category }}</span>
-      <span v-if="listing.discountPercent" class="discount">
-        {{ listing.discountPercent }}% off
-      </span>
-    </div>
-    <h2>{{ listing.title || 'Listing title' }}</h2>
-    <p class="store">{{ listing.storeName }}</p>
-    <p class="description">{{ listing.description }}</p>
+    <h2>{{ listing.product }}</h2>
+
     <div class="price">
-      <strong>{{ money(salePrice(listing)) }}</strong>
+      <strong>{{ money(listing.price) }}</strong>
       <span class="unit">/ {{ listing.unit }}</span>
-      <s v-if="listing.discountPercent">{{ money(listing.price) }}</s>
     </div>
+
     <div class="meta">
-      <StatusBadge v-bind="freshness(listing.bestBefore)" />
       <span>{{ listing.quantity }} available</span>
     </div>
+
     <button
       type="button"
       class="btn btn-primary"
@@ -47,6 +31,7 @@ function freshness(bestBefore: string) {
     </button>
   </article>
 </template>
+
 
 <style scoped>
 .listing {

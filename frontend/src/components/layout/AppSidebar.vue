@@ -1,10 +1,17 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+
+const { inAdminView } = storeToRefs(useAuthStore())
 
 // Grouped by the three user roles in the proposal: buyer, seller and account manager.
+// `view` decides which side shows the section; admins switch sides from the account menu.
 const sections = [
   {
     heading: 'Buy',
+    view: 'user',
     links: [
       {
         to: '/',
@@ -20,6 +27,7 @@ const sections = [
   },
   {
     heading: 'Dashboards',
+    view: 'user',
     links: [
       {
         to: '/seller',
@@ -35,7 +43,18 @@ const sections = [
   },
   {
     heading: 'Manage',
+    view: 'admin',
     links: [
+      {
+        to: '/admin',
+        label: 'Admin dashboard',
+        icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
+      },
+      {
+        to: '/admin/records',
+        label: 'Records',
+        icon: 'M4 4h16v4H4zm0 6h16v4H4zm0 6h16v4H4z',
+      },
       // { to: '/reports', label: 'Reports', icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z' },
       {
         to: '/reports_beta',
@@ -46,6 +65,7 @@ const sections = [
   },
   {
     heading: '',
+    view: 'both',
     links: [
       {
         to: '/about',
@@ -55,6 +75,10 @@ const sections = [
     ],
   },
 ]
+
+const visibleSections = computed(() =>
+  sections.filter((s) => s.view === 'both' || s.view === (inAdminView.value ? 'admin' : 'user')),
+)
 </script>
 
 <template>
@@ -70,7 +94,7 @@ const sections = [
     </RouterLink>
 
     <nav aria-label="Main">
-      <template v-for="section in sections" :key="section.heading">
+      <template v-for="section in visibleSections" :key="section.heading">
         <span v-if="section.heading" class="nav-heading">{{ section.heading }}</span>
         <RouterLink v-for="link in section.links" :key="link.to" :to="link.to" class="nav-link">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">

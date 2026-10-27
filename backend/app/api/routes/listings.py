@@ -1,49 +1,31 @@
-# Get listings
-from fastapi import APIRouter, Depends
-from sqlalchemy import text
+# Listing endpoints
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.deps import get_bus
-from app.core.db import engine
+from app.core.security import get_current_seller
 from app.events.bus import EventBus
 from app.schemas.listings import Listing, ListingCreate
 from app.services import listings as listings_service
+from app.services.errors import ForbiddenError, NotFoundError
 
 # Create a router for listing.
 router = APIRouter(prefix="/api/listings", tags=["Listings"])
 
-@router.get("")
-def get_listings():
-    # Select up to 100 listings with available stock.
-    sql = text("""
-        SELECT
-            id,
-            product,
-            price,
-            unit,
-            quantity
-        FROM listings
-        WHERE quantity > 0
-        ORDER BY id DESC
-        LIMIT 100
-    """)
-
-    # Connect database and read the query results.
-    with engine.connect() as connection:
-        query_result = connection.execute(sql)
-        # Map each row using column names as keys.
-        mapping_result = query_result.mappings()
-        # Get all rows.
-        rows = mapping_result.all()
-
-    # Convert rows to a Python dictionary.
-    listings = []
-    for row in rows:
-        listings.append(dict(row))
-
-    return listings
+@router.get("", response_model=list[Listing])
+def get_listings(store_id: int | None = Query(default=None, alias="storeId", gt=0)):
+    return listings_service.list_listings(store_id)
 
 
 @router.post("", status_code=201, response_model=Listing)
-def create_listing(data: ListingCreate, bus: EventBus = Depends(get_bus)):
+def create_listing(
+    data: ListingCreate,
+    user: dict = Depends(get_current_seller),
+    bus: EventBus = Depends(get_bus),
+):
     # Saves the listing and publishes a ListingCreated event.
-    return listings_service.create_listing(data, bus)
+    try:
+        return listings_service.create_listing(data, bus, user["id"])
+    except NotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from None
+    except ForbiddenError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from None
