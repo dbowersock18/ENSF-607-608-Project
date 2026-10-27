@@ -5,8 +5,12 @@ requires-python = ">=3.13"
 dependencies = [
     "aio-pika>=10.1.0",
     "cryptography>=50.0.2",
+    "email-validator>=2.3.0",
     "fastapi[standard]>=0.143.0",
+    "mysqlclient>=2.3.0",
+    "pwdlib[argon2]>=0.3.1",
     "pydantic-settings>=2.15.0",
+    "pyjwt>=2.15.1",
     "pymysql>=1.2.3",
     "sqlalchemy>=2.1.4",
 ]
