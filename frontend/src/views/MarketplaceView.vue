@@ -1,0 +1,164 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { storeToRefs } from 'pinia'
+import { RouterLink } from 'vue-router'
+import { daysLeft, salePrice, useMarketStore } from '@/stores/market'
+import { CATEGORIES, type Category } from '@/data/mockData'
+import { money } from '@/utils/format'
+import ListingCard from '@/components/ListingCard.vue'
+import { onMounted } from 'vue'
+
+const store = useMarketStore()
+const { listings, cartCount, cartTotal } = storeToRefs(store)
+
+const search = ref('')
+const category = ref<Category | 'All'>('All')
+const sort = ref<'expiring' | 'price'>('expiring')
+const location = ref('All')
+const LOCATIONS = ['<5km', '<20km>', '<100km>']
+
+// "Expiring soon" first by default, so near-expiry produce sells before it is wasted.
+const visible = computed(() => {
+  const term = search.value.trim().toLowerCase()
+
+return listings.value
+  // Filter by product name only (backend does not return title or storeName)
+  .filter((l) => !term || l.product.toLowerCase().includes(term))
+
+  // Sorting: backend does not return bestBefore or discountPercent
+  .sort((a, b) =>
+    sort.value === 'price'
+      ? a.price - b.price
+      : a.id - b.id // fallback sort (stable)
+  )
+})
+
+const market = useMarketStore()
+onMounted(() => {
+  market.loadListings()
+})
+
+</script>
+
+<template>
+  <div>
+    <header class="page-header">
+      <div>
+        <h1>Marketplace</h1>
+        <p>Fresh produce from local farms. Discounted items are close to their best-before date.</p>
+      </div>
+      <RouterLink to="/cart" class="cart" aria-live="polite">
+        <span class="cart-count">{{ cartCount }}</span>
+        <span>{{ cartCount === 1 ? 'item' : 'items' }} in cart</span>
+        <strong>{{ money(cartTotal) }}</strong>
+        <span class="go">View cart →</span>
+      </RouterLink>
+    </header>
+
+    <div class="filters">
+      <label class="search">
+        <span class="visually-hidden">Search listings</span>
+        <input v-model="search" type="search" placeholder="Search produce or farms" />
+      </label>
+      <select v-model="category" aria-label="Category">
+        <option value="All">All categories</option>
+        <option v-for="c in CATEGORIES" :key="c">{{ c }}</option>
+      </select>
+      <select v-model="location" aria-label="Location">
+        <option value="All">All locations</option>
+        <option v-for="loc in LOCATIONS" :key="loc">{{ loc }}</option>
+      </select>
+      <div class="segmented" role="group" aria-label="Sort by">
+        <button type="button" :aria-pressed="sort === 'expiring'" @click="sort = 'expiring'">
+          Expiring soon
+        </button>
+        <button type="button" :aria-pressed="sort === 'price'" @click="sort = 'price'">
+          Lowest price
+        </button>
+      </div>
+    </div>
+
+    <section class="listings">
+      <ListingCard v-for="l in visible" :key="l.id" :listing="l" @add="store.addToCart" />
+      <p v-if="visible.length === 0" class="empty">No listings match your search.</p>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.cart {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.cart {
+  text-decoration: none;
+}
+
+.cart:hover {
+  border-color: var(--brand);
+}
+
+.cart strong {
+  color: var(--text-primary);
+}
+
+.cart .go {
+  font-weight: 600;
+  color: var(--brand);
+}
+
+.cart-count {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.search {
+  flex: 1 1 220px;
+}
+
+input,
+select {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+
+select {
+  width: auto;
+}
+
+.listings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
+}
+
+.empty {
+  color: var(--text-muted);
+}
+</style>
