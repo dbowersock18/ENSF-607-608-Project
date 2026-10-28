@@ -18,7 +18,7 @@ import {
 } from '@/data/mockData'
 
 /** Fields a seller fills in on the New listing page. */
-export type NewListingInput = Omit<Listing, 'id' | 'storeName' | 'createdAt'>
+export type NewListingInput = Omit<Listing, 'id' | 'storeID'>
 
 export interface CheckoutInput {
   buyerName: string
