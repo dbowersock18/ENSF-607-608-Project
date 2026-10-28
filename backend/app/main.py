@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api.routes import listings, notifications, orders
+from app.api.routes import listings, notifications, orders, stores, users
 from app.core.config import settings
 from app.core.db import check_connection, ensure_connection
 from app.events.rabbitmq_bus import RabbitMQEventBus
@@ -55,6 +55,8 @@ def health_db():
         raise HTTPException(status_code=503, detail="Database unavailable")
     return {"status": "ok", "database": "connected"}
 
+app.include_router(users.router)
+app.include_router(stores.router)
 app.include_router(listings.router)
 app.include_router(orders.router)
 app.include_router(notifications.router)
