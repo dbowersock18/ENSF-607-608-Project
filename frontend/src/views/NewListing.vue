@@ -2,10 +2,12 @@
 import { computed, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { daysLeft, useMarketStore, type NewListingInput } from '@/stores/market'
+import { useAuthStore } from '@/stores/auth'
 import { CATEGORIES, DEMO_TODAY, SELLER_STORE, type Listing } from '@/data/mockData'
 import ListingCard from '@/components/ListingCard.vue'
 
 const store = useMarketStore()
+const authStore = useAuthStore()
 
 const UNITS = ['kg']
 
@@ -66,19 +68,52 @@ const errors = computed(() => {
 const submitted = ref(false)
 const showSuccess = ref(false) 
 
-function publish() {
+async function publish() {
   submitted.value = true
 
+  // Validation
   if (Object.keys(errors.value).length > 0) return
 
-  showSuccess.value = true
+  try {
+    const response = await fetch('http://127.0.0.1:8000/api/listings', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authStore.token}`
+      },
+      body: JSON.stringify({
+        store_id: 1, // TEMPORARY
+        product: form.product,
+        price: form.price,
+        unit: form.unit,
+        quantity: form.quantity,
+      }),
+    })
+    console.log('response', response);
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`)
+    }
+
+    const data = await response.json()
+
+    console.log('Listing created:', data)
+
+    showSuccess.value = true
+
+    // Optional: clear the form
+    Object.assign(form, emptyForm())
+  } catch (error) {
+    console.error('Failed to create listing:', error)
+    alert('Failed to create listing')
+  }
 }
 
-function startAgain() {
-  Object.assign(form, emptyForm())
-  submitted.value = false
-  published.value = null
-}
+// RECOMMEND TO DELETE
+// function startAgain() {
+//   Object.assign(form, emptyForm())
+//   submitted.value = false
+//   published.value = null
+// }
 </script>
 
 <template>
