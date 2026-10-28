@@ -21,18 +21,19 @@ export interface RegisterInput {
   username: string
   email: string
   password: string
-  role: Role
+  role: 'buyer' | 'seller'
 }
 
 export type AuthResult = { ok: true; user: User } | { ok: false; error: string }
 
 // Demo accounts used only when the backend (or its login route) isn't available yet.
-export const DEMO_ACCOUNTS: Record<string, Role> = {
-  greenacres: 'seller',
-  demobuyer: 'buyer',
-  marketadmin: 'buyer',
-}
-export const DEMO_ADMINS = new Set(['marketadmin'])
+// RECOMMEND TO DELETE
+// export const DEMO_ACCOUNTS: Record<string, Role> = {
+//   greenacres: 'seller',
+//   demobuyer: 'buyer',
+//   marketadmin: 'buyer',
+// }
+// export const DEMO_ADMINS = new Set(['marketadmin'])
 
 const SESSION_KEY = 'farmers-market-session'
 
@@ -116,29 +117,71 @@ export const useAuthStore = defineStore('auth', () => {
     save()
   }
 
-  // POST /api/auth/register. The API lowercases usernames and emails, so we do too.
-  async function register(input: RegisterInput): Promise<AuthResult & { demo?: boolean }> {
-    const body = {
-      username: input.username.trim().toLowerCase(),
-      password: input.password,
-      email: input.email.trim().toLowerCase() || null,
-      role: input.role,
+  // RECOMMEND TO DELETE
+  // // POST /api/auth/register. The API lowercases usernames and emails, so we do too.
+  // async function register(input: RegisterInput): Promise<AuthResult & { demo?: boolean }> {
+  //   const body = {
+  //     username: input.username.trim().toLowerCase(),
+  //     password: input.password,
+  //     email: input.email.trim().toLowerCase() || null,
+  //     role: input.role,
+  //   }
+  //   try {
+  //     const res = await apiPost<User>('/api/auth/register', body)
+  //     if (res.ok && res.data) return { ok: true, user: res.data }
+  //     if (res.status !== 404) return { ok: false, error: errorMessage(res) }
+  //   } catch (error) {
+  //     if (!(error instanceof ApiUnavailableError)) throw error
+  //   }
+  //   // Backend not running or route not merged yet: create a demo account in this browser.
+  //   DEMO_ACCOUNTS[body.username] = body.role
+  //   return {
+  //     ok: true,
+  //     demo: true,
+  //     user: { id: -1, username: body.username, email: body.email, role: body.role },
+  //   }
+  // }
+
+  async function register(input: RegisterInput) {
+  try {
+    const response = await fetch(
+      'http://127.0.0.1:8000/api/auth/register',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          username: input.username.trim().toLowerCase(),
+          email: input.email.trim() || null,
+          password: input.password,
+          role: input.role,
+        }),
+      },
+    )
+
+    const data = await response.json()
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: data.detail || data.message || 'Registration failed',
+      }
     }
-    try {
-      const res = await apiPost<User>('/api/auth/register', body)
-      if (res.ok && res.data) return { ok: true, user: res.data }
-      if (res.status !== 404) return { ok: false, error: errorMessage(res) }
-    } catch (error) {
-      if (!(error instanceof ApiUnavailableError)) throw error
-    }
-    // Backend not running or route not merged yet: create a demo account in this browser.
-    DEMO_ACCOUNTS[body.username] = body.role
+
     return {
       ok: true,
-      demo: true,
-      user: { id: -1, username: body.username, email: body.email, role: body.role },
+      user: data,
+    }
+  } catch (err) {
+    console.error(err)
+
+    return {
+      ok: false,
+      error: 'Could not connect to server',
     }
   }
+}
 
   // POST /api/auth/login. Expected to return { access_token, token_type, user? } once the
   // route exists; until then a demo login is used so the screens can be shown.
