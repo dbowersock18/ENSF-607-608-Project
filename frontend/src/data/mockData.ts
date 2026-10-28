@@ -20,14 +20,14 @@ export interface Listing {
 }
 
 export interface Order {
-  orderId: number
-  orderDate: string // ISO date
-  buyerName: string
-  storeName: string
-  items: string
-  totalAmount: number
-  status: OrderStatus
-  delivery: 'Pickup' | 'Delivery'
+    "orderId": number,
+    "listingId": number,
+    "buyerName": string,
+    "quantity": number,
+    "status": string,
+    "statusReason": string,
+    "createdAt": string,
+    "updatedAt": string
 }
 
 /** Kilograms of a seller's produce by outcome, per month. */
@@ -83,58 +83,59 @@ export const CATEGORIES: Category[] = ['Vegetables', 'Fruit', 'Bakery', 'Preserv
 
 export const SELLER_STORE = 'Green Acres Farm'
 
-export const orders: Order[] = [
-  {
-    orderId: 1048,
-    orderDate: '2026-10-11',
-    buyerName: 'Priya S.',
-    storeName: 'Green Acres Farm',
-    items: 'Tomatoes 2 kg, Spinach 1 bag',
-    totalAmount: 14.75,
-    status: 'placed',
-    delivery: 'Pickup',
-  },
-  {
-    orderId: 1047,
-    orderDate: '2026-10-10',
-    buyerName: 'Marcus L.',
-    storeName: 'Bow River Bakery',
-    items: 'Sourdough 2 loaves',
-    totalAmount: 11.2,
-    status: 'reserved',
-    delivery: 'Pickup',
-  },
-  {
-    orderId: 1046,
-    orderDate: '2026-10-10',
-    buyerName: 'Aisha K.',
-    storeName: 'Prairie Orchard',
-    items: 'Apples 3 kg, Jam 1 jar',
-    totalAmount: 22.25,
-    status: 'payment-failed',
-    delivery: 'Delivery',
-  },
-  {
-    orderId: 1044,
-    orderDate: '2026-10-09',
-    buyerName: 'Priya S.',
-    storeName: 'Green Acres Farm',
-    items: 'Carrots 3 bunches',
-    totalAmount: 10.5,
-    status: 'completed',
-    delivery: 'Delivery',
-  },
-  {
-    orderId: 1043,
-    orderDate: '2026-10-08',
-    buyerName: 'Chen W.',
-    storeName: 'Prairie Orchard',
-    items: 'Apples 5 kg',
-    totalAmount: 21.25,
-    status: 'cancelled',
-    delivery: 'Pickup',
-  },
-]
+// DELETE MOCK DATA
+// export const orders: Order[] = [
+//   {
+//     orderId: 1048,
+//     orderDate: '2026-10-11',
+//     buyerName: 'Priya S.',
+//     storeName: 'Green Acres Farm',
+//     items: 'Tomatoes 2 kg, Spinach 1 bag',
+//     totalAmount: 14.75,
+//     status: 'placed',
+//     delivery: 'Pickup',
+//   },
+//   {
+//     orderId: 1047,
+//     orderDate: '2026-10-10',
+//     buyerName: 'Marcus L.',
+//     storeName: 'Bow River Bakery',
+//     items: 'Sourdough 2 loaves',
+//     totalAmount: 11.2,
+//     status: 'reserved',
+//     delivery: 'Pickup',
+//   },
+//   {
+//     orderId: 1046,
+//     orderDate: '2026-10-10',
+//     buyerName: 'Aisha K.',
+//     storeName: 'Prairie Orchard',
+//     items: 'Apples 3 kg, Jam 1 jar',
+//     totalAmount: 22.25,
+//     status: 'payment-failed',
+//     delivery: 'Delivery',
+//   },
+//   {
+//     orderId: 1044,
+//     orderDate: '2026-10-09',
+//     buyerName: 'Priya S.',
+//     storeName: 'Green Acres Farm',
+//     items: 'Carrots 3 bunches',
+//     totalAmount: 10.5,
+//     status: 'completed',
+//     delivery: 'Delivery',
+//   },
+//   {
+//     orderId: 1043,
+//     orderDate: '2026-10-08',
+//     buyerName: 'Chen W.',
+//     storeName: 'Prairie Orchard',
+//     items: 'Apples 5 kg',
+//     totalAmount: 21.25,
+//     status: 'cancelled',
+//     delivery: 'Pickup',
+//   },
+// ]
 
 export const sellerProduce: MonthlyProduce[] = [
   { month: '2026-05', sold: 310, discounted: 20, disposed: 64 },

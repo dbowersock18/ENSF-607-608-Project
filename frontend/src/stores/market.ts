@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import {
   DEMO_TODAY,
   notifications as mockNotifications,
-  orders as mockOrders,
+  // orders as mockOrders,
   platformOrders,
   sellerProduce,
   sellerRevenue,
@@ -61,10 +61,26 @@ async function fetchListingsFromApi(): Promise<Listing[]> {
 
   return await res.json()
 }
+/*
+Fetches the Orders from the database, based on FastAPI 
+*/
+async function fetchOrdersFromApi(): Promise<Order[]> {
+  const res = await fetch('http://127.0.0.1:8000/api/orders', {
+    headers: { accept: '*/*' },
+  })
+
+  if (!res.ok) {
+    console.error('Failed to fetch orders:', res.status)
+    return []
+  }
+
+  return await res.json()
+}
 
 // Single source of data for the views. Everything is mock data for now; once the
 // API exists, replace the refs below with fetched results and the views keep working.
 export const useMarketStore = defineStore('market', () => {
+  // Below code explains how to fetch listings
   // ref makes the value reactive. ie) any changes to listings, updates the UI across the board
   // <Listing[]> this is typescript of an array of Listing objects
   // async function fetches the listing from the API
@@ -72,7 +88,12 @@ export const useMarketStore = defineStore('market', () => {
   async function loadListings() {
     listings.value = await fetchListingsFromApi()
   }
-  const orders = ref(structuredClone(mockOrders))
+  // Below code fetches orders
+  const orders = ref<Order[]>([])
+  async function loadOrders() {
+    orders.value = await fetchOrdersFromApi()
+  }
+  
   const notifications = ref(structuredClone(mockNotifications))
   const produce = ref(sellerProduce)
   const revenue = ref(sellerRevenue)
@@ -151,6 +172,7 @@ export const useMarketStore = defineStore('market', () => {
     notifications.value.unshift(notification)
   }
 
+  // RECOMMEND TO DELETE
   // // Event: ListingCreated. Later this becomes a POST to the API.
   // function addListing(input: NewListingInput): Listing {
   //   const listing: Listing = {
@@ -163,6 +185,7 @@ export const useMarketStore = defineStore('market', () => {
   //   notify('ListingCreated', `${listing.title} is now listed in the Marketplace.`, 'good')
   //   return listing
   // }
+
   const unreadCount = computed(() => notifications.value.filter((n) => !n.isRead).length)
 
   function markRead(notificationId: number) {
@@ -174,6 +197,7 @@ export const useMarketStore = defineStore('market', () => {
     for (const n of notifications.value) n.isRead = true
   }
 
+  // RECOMMEND TO DELETE
   // // Event: ListingCreated. Later this becomes a POST to the API.
   // function addListing(input: NewListingInput): Listing {
   //   const listing: Listing = {
@@ -246,6 +270,7 @@ export const useMarketStore = defineStore('market', () => {
   return {
     listings,
     orders,
+    loadOrders,
     notifications,
     produce,
     revenue,
