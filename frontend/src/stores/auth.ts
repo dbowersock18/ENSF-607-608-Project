@@ -156,6 +156,7 @@ export const useAuthStore = defineStore('auth', () => {
           email: null,
           role: DEMO_ACCOUNTS[name] ?? 'buyer',
         }
+        console.log('res.data login', res.data);
         startSession(loggedIn, res.data.access_token, false)
         return { ok: true, user: loggedIn }
       }

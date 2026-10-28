@@ -2,128 +2,175 @@
 import { computed, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { daysLeft, useMarketStore, type NewListingInput } from '@/stores/market'
+import { useAuthStore } from '@/stores/auth'
 import { CATEGORIES, DEMO_TODAY, SELLER_STORE, type Listing } from '@/data/mockData'
 import ListingCard from '@/components/ListingCard.vue'
 
 const store = useMarketStore()
+const authStore = useAuthStore()
 
-const UNITS = ['kg', 'bunch', 'bag', 'loaf', 'jar', 'each']
+const UNITS = ['kg']
 
 function emptyForm(): NewListingInput {
   return {
     product: '',
-    title: '',
-    description: '',
-    category: 'Vegetables',
+    storeName: '',
+    // description: '',
+    // category: 'Vegetables',
     price: 0,
-    unit: 'kg',
+    unit: 0,
     quantity: 0,
-    bestBefore: '',
-    discountPercent: undefined,
+    // bestBefore: '',
+    // discountPercent: undefined,
   }
 }
 
 const form = reactive<NewListingInput>(emptyForm())
-const submitted = ref(false)
 const published = ref<Listing | null>(null)
 
+// RECOMMEND TO DELETE THE PREVIEW
 // Shown in the preview exactly as buyers will see it in the Marketplace.
-const preview = computed<Listing>(() => ({
-  ...form,
-  id: 0,
-  storeName: SELLER_STORE,
-  createdAt: DEMO_TODAY,
-}))
+// const preview = computed<Listing>(() => ({
+//   ...form,
+//   id: 0,
+//   storeName: SELLER_STORE,
+//   createdAt: DEMO_TODAY,
+// }))
 
 const errors = computed(() => {
   const e: Partial<Record<keyof NewListingInput, string>> = {}
   if (!form.product.trim()) e.product = 'Enter the product name.'
-  if (!form.title.trim()) e.title = 'Enter a title buyers will see.'
+  if (!form.storeName.trim()) e.storeName = 'Enter a title buyers will see.'
   if (!(form.price > 0)) e.price = 'Price must be more than $0.'
   if (!(form.quantity > 0)) e.quantity = 'Quantity must be more than 0.'
-  if (!form.bestBefore) e.bestBefore = 'Choose a best-before date.'
-  else if (daysLeft(form.bestBefore) < 0) e.bestBefore = 'The date cannot be in the past.'
-  const d = form.discountPercent
-  if (d !== undefined && d !== null && (d < 0 || d > 90)) {
-    e.discountPercent = 'Discount must be between 0% and 90%.'
-  }
   return e
 })
 
-// Suggest a discount when the produce is close to expiring (SDG 12.3: less food waste).
-const suggestDiscount = computed(
-  () => form.bestBefore && daysLeft(form.bestBefore) <= 2 && !form.discountPercent,
-)
+// RECOMMEND TO DELETE
+// // Suggest a discount when the produce is close to expiring (SDG 12.3: less food waste).
+// const suggestDiscount = computed(
+//   () => form.bestBefore && daysLeft(form.bestBefore) <= 2 && !form.discountPercent,
+// )
 
-function publish() {
+// RECOMMEND TO DELETE
+// function publish() {
+//   submitted.value = true
+//   if (Object.keys(errors.value).length > 0) return
+//   published.value = store.addListing({
+//     ...form,
+//     product: form.product.trim(),
+//     title: form.title.trim(),
+//     description: form.description.trim(),
+//     discountPercent: form.discountPercent || undefined,
+//   })
+// }
+
+const submitted = ref(false)
+const showSuccess = ref(false) 
+
+async function publish() {
   submitted.value = true
+
+  // Validation
   if (Object.keys(errors.value).length > 0) return
-  published.value = store.addListing({
-    ...form,
-    product: form.product.trim(),
-    title: form.title.trim(),
-    description: form.description.trim(),
-    discountPercent: form.discountPercent || undefined,
-  })
+
+  try {
+    const response = await fetch('http://127.0.0.1:8000/api/listings', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authStore.token}`
+      },
+      body: JSON.stringify({
+        store_id: 1, // TEMPORARY
+        product: form.product,
+        price: form.price,
+        unit: form.unit,
+        quantity: form.quantity,
+      }),
+    })
+    console.log('response', response);
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`)
+    }
+
+    const data = await response.json()
+
+    console.log('Listing created:', data)
+
+    showSuccess.value = true
+
+    // Optional: clear the form
+    Object.assign(form, emptyForm())
+  } catch (error) {
+    console.error('Failed to create listing:', error)
+    alert('Failed to create listing')
+  }
 }
 
-function startAgain() {
-  Object.assign(form, emptyForm())
-  submitted.value = false
-  published.value = null
-}
+// RECOMMEND TO DELETE
+// function startAgain() {
+//   Object.assign(form, emptyForm())
+//   submitted.value = false
+//   published.value = null
+// }
 </script>
 
 <template>
   <div>
+    <div v-if="showSuccess" class="success-message">
+        ✅ Listing submitted successfully.
+    </div>
+
     <header class="page-header">
       <div>
         <h1>New listing</h1>
-        <p>Add produce to the Marketplace for {{ SELLER_STORE }}.</p>
       </div>
       <RouterLink to="/seller" class="btn">Back to dashboard</RouterLink>
     </header>
 
-    <section v-if="published" class="card done" role="status">
+    <!-- RECOMMEND TO DELETE -->
+    <!-- <section v-if="published" class="card done" role="status">
       <h2>Listing published</h2>
       <p>
-        <strong>{{ published.title }}</strong> is now in the Marketplace and in your inventory.
+        <strong>{{ published.storeName }}</strong> is now in the Marketplace and in your inventory.
       </p>
       <div class="actions">
         <RouterLink to="/" class="btn btn-primary">View in Marketplace</RouterLink>
         <RouterLink to="/seller" class="btn">Back to dashboard</RouterLink>
         <button type="button" class="btn" @click="startAgain">Add another listing</button>
       </div>
-    </section>
+    </section> -->
 
-    <div v-else class="layout">
-      <form class="card form" novalidate @submit.prevent="publish">
+    <div class="layout">
+      <form class="card form" @submit.prevent="publish">
         <fieldset>
-          <legend>Product</legend>
           <label>
             Product name
             <input v-model="form.product" type="text" placeholder="e.g. Tomatoes" />
             <span v-if="submitted && errors.product" class="error">{{ errors.product }}</span>
           </label>
           <label>
-            Listing title
-            <input v-model="form.title" type="text" placeholder="e.g. Heirloom tomatoes" />
-            <span v-if="submitted && errors.title" class="error">{{ errors.title }}</span>
+            Store Name
+            <input v-model="form.storeName" type="text" placeholder="e.g. Honest Gardens" />
+            <span v-if="submitted && errors.storeName" class="error">{{ errors.storeName }}</span>
           </label>
-          <label>
+          <!-- RECOMMEND TO DELETE AS WE DONT HAVE CATEGORY-->
+          <!-- <label>
             Description
             <textarea
               v-model="form.description"
               rows="3"
               placeholder="How it was grown, when it was picked…"
             />
-          </label>
-          <label>
+          </label> -->
+          <!-- RECOMMEND TO DELETE WE DONT HAVE CATEGORY -->
+          <!-- <label>
             Category
             <select v-model="form.category">
               <option v-for="c in CATEGORIES" :key="c">{{ c }}</option>
             </select>
-          </label>
+          </label> -->
         </fieldset>
 
         <fieldset>
@@ -135,7 +182,7 @@ function startAgain() {
               <span v-if="submitted && errors.price" class="error">{{ errors.price }}</span>
             </label>
             <label>
-              Unit
+              Unit (Kg)
               <select v-model="form.unit">
                 <option v-for="u in UNITS" :key="u">{{ u }}</option>
               </select>
@@ -148,7 +195,8 @@ function startAgain() {
           </div>
         </fieldset>
 
-        <fieldset>
+        <!-- RECOMMEND TO DELETE UNTIL WE INCORPORATE FRESHNESS-->
+        <!-- <fieldset>
           <legend>Freshness and promotion</legend>
           <div class="row">
             <label>
@@ -175,7 +223,7 @@ function startAgain() {
           <p v-if="suggestDiscount" class="hint">
             This expires within 2 days. A discount helps it sell before it goes to waste.
           </p>
-        </fieldset>
+        </fieldset> -->
 
         <div class="actions">
           <RouterLink to="/seller" class="btn">Cancel</RouterLink>
@@ -183,11 +231,12 @@ function startAgain() {
         </div>
       </form>
 
-      <aside class="preview">
+      <!-- RECOMMEND TO REMOVE -->
+      <!-- <aside class="preview">
         <h2>Preview</h2>
         <p class="preview-note">How buyers will see it in the Marketplace.</p>
         <ListingCard :listing="preview" preview />
-      </aside>
+      </aside> -->
     </div>
   </div>
 </template>
@@ -314,6 +363,16 @@ textarea {
 
 .done .actions {
   justify-content: flex-start;
+}
+
+.success-message {
+  margin-bottom: 16px;
+  padding: 12px;
+  background: #d1fae5;
+  color: #065f46;
+  border: 1px solid #10b981;
+  border-radius: 8px;
+  font-weight: 600;
 }
 
 @media (max-width: 860px) {

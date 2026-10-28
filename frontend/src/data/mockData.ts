@@ -11,6 +11,8 @@ export type Severity = 'neutral' | 'good' | 'warning' | 'critical'
 // Database structure for listing. Establishes the template
 export interface Listing {
     "id": number,
+    "storeID": number,
+    "storeName": string,
     "product": string,
     "price": number,
     "unit": number,
