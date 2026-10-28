@@ -8,21 +8,22 @@ const auth = useAuthStore()
 const { user, demo, isAdmin } = storeToRefs(auth)
 const { prefs } = usePreferencesStore()
 
+// RECOMMEND TO DELETE
 // Profile: only email can change for now.
-const email = ref(user.value?.email ?? '')
-const emailSaved = ref(false)
-const emailError = computed(() =>
-  email.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())
-    ? 'Enter a valid email, or leave it empty.'
-    : '',
-)
+// const email = ref(user.value?.email ?? '')
+// const emailSaved = ref(false)
+// const emailError = computed(() =>
+//   email.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())
+//     ? 'Enter a valid email, or leave it empty.'
+//     : '',
+// )
 
-function saveProfile() {
-  emailSaved.value = false
-  if (emailError.value) return
-  auth.updateProfile({ email: email.value.trim().toLowerCase() || null })
-  emailSaved.value = true
-}
+// function saveProfile() {
+//   emailSaved.value = false
+//   if (emailError.value) return
+//   auth.updateProfile({ email: email.value.trim().toLowerCase() || null })
+//   emailSaved.value = true
+// }
 </script>
 
 <template>
@@ -45,11 +46,16 @@ function saveProfile() {
           <dt>Account type</dt>
           <dd>
             {{ user.role === 'seller' ? 'Seller' : 'Buyer'
-            }}<template v-if="isAdmin"> · Admin</template><template v-if="demo"> · Demo</template>
+            }}
           </dd>
         </div>
+        <div>
+          <dt> Email</dt>
+          <dd> {{user.email || "No Email was provided"}} </dd>
+        </div>
       </dl>
-      <form class="form" novalidate @submit.prevent="saveProfile">
+      <!-- RECOMMEND TO DELETE -->
+      <!-- <form class="form" novalidate @submit.prevent="saveProfile">
         <label>
           Email
           <input v-model="email" type="email" autocomplete="email" @input="emailSaved = false" />
@@ -59,15 +65,15 @@ function saveProfile() {
           <button type="submit" class="btn btn-primary">Save profile</button>
           <span v-if="emailSaved" class="saved" role="status">Saved</span>
         </div>
-      </form>
-      <p class="note">
+      </form> -->
+      <!-- <p class="note">
         Profile changes are kept in this browser until the server supports updates.
-      </p>
+      </p> -->
     </section>
 
     <section class="card">
       <h2>Preferences</h2>
-      <fieldset>
+      <!-- <fieldset>
         <legend>Default for new orders</legend>
         <label class="choice">
           <input v-model="prefs.defaultDelivery" type="radio" value="Pickup" /> Pickup from the farm
@@ -75,21 +81,22 @@ function saveProfile() {
         <label class="choice">
           <input v-model="prefs.defaultDelivery" type="radio" value="Delivery" /> Delivery
         </label>
-      </fieldset>
+      </fieldset> -->
       <fieldset>
         <legend>Notifications</legend>
         <label class="choice">
-          <input v-model="prefs.orderEmails" type="checkbox" /> Email me when my orders change
+          <input v-model="prefs.orderEmails" type="checkbox" /> Notify me when my orders change
         </label>
-        <label class="choice">
+        <!-- <label class="choice">
           <input v-model="prefs.discountAlerts" type="checkbox" /> Tell me when produce near its
           best-before date is discounted
-        </label>
+        </label> -->
       </fieldset>
       <p class="note">Preferences save automatically.</p>
     </section>
 
-    <section class="card">
+    <!-- RECOMMEND TO DELETE -->
+    <!-- <section class="card">
       <h2>Password</h2>
       <form class="form" @submit.prevent>
         <label>
@@ -103,7 +110,7 @@ function saveProfile() {
         <button type="submit" class="btn" disabled>Change password</button>
       </form>
       <p class="note">Changing your password will work once the server supports it.</p>
-    </section>
+    </section> -->
   </div>
 </template>
 

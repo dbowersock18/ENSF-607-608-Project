@@ -84,17 +84,17 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(saved?.token ?? null)
   // True when signed in without the backend, so the UI can say so.
   const demo = ref(saved?.demo ?? false)
-  const viewMode = ref<ViewMode>(saved?.viewMode ?? 'user')
+  // const viewMode = ref<ViewMode>(saved?.viewMode ?? 'user')
 
   const isLoggedIn = computed(() => user.value !== null)
   const isSeller = computed(() => user.value?.role === 'seller')
-  const isAdmin = computed(() => user.value?.isAdmin === true)
-  const inAdminView = computed(() => isAdmin.value && viewMode.value === 'admin')
+  // const isAdmin = computed(() => user.value?.isAdmin === true)
+  // const inAdminView = computed(() => isAdmin.value && viewMode.value === 'admin')
 
   function save() {
     writeSession(
       user.value
-        ? { user: user.value, token: token.value, demo: demo.value, viewMode: viewMode.value }
+        ? { user: user.value, token: token.value, demo: demo.value }
         : null,
     )
   }
@@ -103,15 +103,14 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = next
     token.value = nextToken
     demo.value = isDemo
-    viewMode.value = 'user'
     save()
   }
 
-  /** Admins switch between the user side (buy/sell) and the admin side (manage). */
-  function setViewMode(mode: ViewMode) {
-    viewMode.value = isAdmin.value ? mode : 'user'
-    save()
-  }
+  // /** Admins switch between the user side (buy/sell) and the admin side (manage). */
+  // function setViewMode(mode: ViewMode) {
+  //   viewMode.value = isAdmin.value ? mode : 'user'
+  //   save()
+  // }
 
   /** Profile edits are kept in this browser until the backend has an update endpoint. */
   function updateProfile(changes: Pick<User, 'email'>) {
@@ -228,27 +227,22 @@ export const useAuthStore = defineStore('auth', () => {
     // return { ok: true, user: demoUser }
   
 
-  function logout() {
-    user.value = null
-    token.value = null
-    demo.value = false
-    viewMode.value = 'user'
-    writeSession(null)
-  }
+ function logout() {
+  user.value = null
+  token.value = null
+  demo.value = false
+  writeSession(null)
+}
 
-  return {
-    user,
-    token,
-    demo,
-    viewMode,
-    isLoggedIn,
-    isSeller,
-    isAdmin,
-    inAdminView,
-    register,
-    login,
-    logout,
-    setViewMode,
-    updateProfile,
-  }
+return {
+  user,
+  token,
+  demo,
+  isLoggedIn,
+  isSeller,
+  register,
+  login,
+  logout,
+  updateProfile,
+}
 })
