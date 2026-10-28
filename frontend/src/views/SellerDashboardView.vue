@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { daysLeft, useMarketStore } from '@/stores/market'
 import { SELLER_STORE } from '@/data/mockData'
 import { compact, formatDate, formatMonth, full, kg, money, percent } from '@/utils/format'
-import ChartCard from '@/components/charts/ChartCard.vue'
-import StatTile from '@/components/charts/StatTile.vue'
-import StackedColumnChart from '@/components/charts/StackedColumnChart.vue'
-import LineChart from '@/components/charts/LineChart.vue'
-import NotificationFeed from '@/components/NotificationFeed.vue'
+// RECOMMEND TO DELETE
+// import ChartCard from '@/components/charts/ChartCard.vue'
+// import StatTile from '@/components/charts/StatTile.vue'
+// import StackedColumnChart from '@/components/charts/StackedColumnChart.vue'
+// import LineChart from '@/components/charts/LineChart.vue'
+// import NotificationFeed from '@/components/NotificationFeed.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import type { Series } from '@/components/charts/chartUtils'
 import type { OrderStatus, Severity } from '@/data/mockData'
@@ -16,8 +17,18 @@ import { RouterLink } from 'vue-router'
 
 const { produce, revenue, listings, notifications } = storeToRefs(useMarketStore())
 
-const monthLabels = computed(() => produce.value.map((m) => formatMonth(m.month)))
-const monthTitles = computed(() => produce.value.map((m) => formatMonth(m.month, true)))
+// RECOMMEND TO DELETE
+// const monthLabels = computed(() => produce.value.map((m) => formatMonth(m.month)))
+// const monthTitles = computed(() => produce.value.map((m) => formatMonth(m.month, true)))
+
+// Grabs orders from the store
+const marketStore = useMarketStore()
+const { orders } = storeToRefs(marketStore)
+
+onMounted(async () => {
+  await marketStore.loadListings()
+  await marketStore.loadOrders()
+})
 
 // Each outcome keeps the same color everywhere: sold, sold at a discount, disposed.
 const outcomeSeries = computed<Series[]>(() => [
@@ -128,8 +139,6 @@ function expiry(bestBefore: string) {
   return { status: 'good' as const, label: 'Fresh' }
 }
 
-const { orders } = storeToRefs(useMarketStore())
-
 // Each status matches an order event in the proposal (OrderPlaced, StockReserved, ...).
 const STATUS: Record<OrderStatus, { status: Severity; label: string }> = {
   placed: { status: 'neutral', label: 'Placed' },
@@ -148,7 +157,7 @@ const FILTERS = {
 type Filter = keyof typeof FILTERS
 
 const filter = ref<Filter>('all')
-const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](o.status)))
+const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](o.status as OrderStatus)))
 </script>
 
 <template>
@@ -198,7 +207,8 @@ const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](
         <section class="card span-2">
           <div class="table-head">
             <h2>Orders</h2>
-            <div class="segmented" role="group" aria-label="Filter orders">
+            <!-- REMOVED ABILITY TO FILTER. ADD LATER IF REQUIRED-->
+            <!-- <div class="segmented" role="group" aria-label="Filter orders">
               <button type="button" :aria-pressed="filter === 'all'" @click="filter = 'all'">
                 All
               </button>
@@ -219,32 +229,38 @@ const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](
               >
                 Cancelled or failed
               </button>
-            </div>
+            </div> -->
           </div>
 
           <div class="table-scroll">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Order</th>
+                  <th>Order ID</th>
                   <th>Date</th>
-                  <th>Store</th>
-                  <th>Items</th>
-                  <th>Pickup or delivery</th>
-                  <th class="num">Total</th>
-                  <th>Status</th>
+                  <th>Buyer Name</th>
+                  <th>Listing ID</th>
+                  <th>Quantity</th>
+                  <th>StatusReason</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="o in visible" :key="o.orderId">
-                  <td>#{{ o.orderId }}</td>
-                  <td>{{ formatDate(o.orderDate) }}</td>
-                  <td>{{ o.storeName }}</td>
-                  <td>{{ o.items }}</td>
-                  <td>{{ o.delivery }}</td>
-                  <td class="num">{{ money(o.totalAmount) }}</td>
-                  <td><StatusBadge v-bind="STATUS[o.status]" /></td>
-                </tr>
+                <td>#{{ o.orderId }}</td>
+                <td>{{ formatDate(o.createdAt) }}</td>
+                <td>{{ o.buyerName }}</td>
+                <td>{{ o.listingId }}</td>
+                <td>{{ o.quantity }}</td>
+                <td>{{ o.statusReason }}</td>
+                <!-- RECOMMEND TO DELETE-->
+                <!-- <td>
+                  <StatusBadge
+                    v-if="STATUS[o.status as OrderStatus]"
+                    v-bind="STATUS[o.status as OrderStatus]"
+                  />
+                  <span v-else>{{ o.status }}</span>
+                </td> -->
+              </tr>
                 <tr v-if="visible.length === 0">
                   <td colspan="7" class="empty">No orders in this view.</td>
                 </tr>
