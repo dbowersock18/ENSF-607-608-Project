@@ -14,12 +14,16 @@ def list_listings(store_id=None):
 
 
 def create_listing(data: ListingCreate, bus: EventBus, user_id):
+    print("made it here")
     # Save the listing. engine.begin() commits when the block ends without an error.
     with engine.begin() as connection:
         # Lock the store while checking it so deactivation cannot overlap the insert.
         store = stores_repo.get_store_for_update(connection, data.store_id)
         if store is None:
             raise NotFoundError("Store not found")
+        print("CURRENT USER:", user_id)
+        print("STORE OWNER:", store["seller_user_id"])
+        print("STORE ID:", data.store_id)
         if store["seller_user_id"] != user_id:
             raise ForbiddenError("You do not own this store")
         if not store["is_active"]:

@@ -304,6 +304,7 @@ def register(data: RegisterInput):
 @router.post("/auth/login", response_model=TokenOutput,
              responses={401: {"description": "Invalid username or password"}},)
 def login(data: LoginInput):
+    print("login endpoint hit")
     with engine.connect() as connection:
         user = connection.execute(
             text("""
