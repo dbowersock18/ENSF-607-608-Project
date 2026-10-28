@@ -4,17 +4,20 @@ import { ApiUnavailableError, apiPost, type ApiResponse } from '@/api/client'
 
 export type Role = 'buyer' | 'seller'
 
-/** Which side of the app an admin is looking at. Everyone else is always 'user'. */
-export type ViewMode = 'user' | 'admin'
+// RECOMMEND TO DELETE NOT PART OF TEAM SETUP
+// /** Which side of the app an admin is looking at. Everyone else is always 'user'. */
+// export type ViewMode = 'user' | 'admin'
 
 // Matches UserOutput from POST /api/auth/register in backend/app/api/routes/users.py.
 export interface User {
-  id: number
+  // ID NOT PART OF USER TEAM RECOMMENDATION
+  // id: number
   username: string
   email: string | null
   role: Role
-  /** Account manager (admin). Front-end only until the backend has an admin role. */
-  isAdmin?: boolean
+  // NOT PART OF SETUP FROM THE TEAM, RECOMMEND TO DELETE
+  // /** Account manager (admin). Front-end only until the backend has an admin role. */
+  // isAdmin?: boolean
 }
 
 export interface RegisterInput {
@@ -41,7 +44,7 @@ interface Session {
   user: User
   token: string | null
   demo: boolean
-  viewMode?: ViewMode
+  // viewMode?: ViewMode
 }
 
 function readSession(): Session | null {
@@ -188,17 +191,12 @@ export const useAuthStore = defineStore('auth', () => {
   async function login(username: string, password: string): Promise<AuthResult> {
     const name = username.trim().toLowerCase()
     try {
-      const res = await apiPost<{ access_token: string; user?: User }>('/api/auth/login', {
+      const res = await apiPost<{ access_token: string; user: User }>('/api/auth/login', {
         username: name,
-        password,
+        password: password
       })
       if (res.ok && res.data) {
-        const loggedIn = res.data.user ?? {
-          id: 0,
-          username: name,
-          email: null,
-          role: DEMO_ACCOUNTS[name] ?? 'buyer',
-        }
+        const loggedIn = res.data.user
         console.log('res.data login', res.data);
         startSession(loggedIn, res.data.access_token, false)
         return { ok: true, user: loggedIn }
@@ -207,25 +205,28 @@ export const useAuthStore = defineStore('auth', () => {
     } catch (error) {
       if (!(error instanceof ApiUnavailableError)) throw error
     }
-
-    const role = DEMO_ACCOUNTS[name]
-    if (!role) {
-      return {
-        ok: false,
-        error:
-          'The server is not available yet. Use a demo account: greenacres, demobuyer or marketadmin.',
-      }
-    }
-    const demoUser: User = {
-      id: -1,
-      username: name,
-      email: null,
-      role,
-      isAdmin: DEMO_ADMINS.has(name),
-    }
-    startSession(demoUser, null, true)
-    return { ok: true, user: demoUser }
+    return {ok:false, error: "Could not connect to server"}
   }
+
+    // RECOMMEND TO DELETE
+    // const role = DEMO_ACCOUNTS[name]
+    // if (!role) {
+    //   return {
+    //     ok: false,
+    //     error:
+    //       'The server is not available yet. Use a demo account: greenacres, demobuyer or marketadmin.',
+    //   }
+    // }
+    // const demoUser: User = {
+    //   id: -1,
+    //   username: name,
+    //   email: null,
+    //   role,
+    //   isAdmin: DEMO_ADMINS.has(name),
+    // }
+    // startSession(demoUser, null, true)
+    // return { ok: true, user: demoUser }
+  
 
   function logout() {
     user.value = null
