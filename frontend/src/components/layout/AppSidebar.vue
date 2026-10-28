@@ -39,9 +39,20 @@ const sections = [
         label: 'Buyer Dashboard',
         icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
       },
+        {
+        to: '/admin',
+        label: 'Admin dashboard',
+        icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
+      },
+        {
+        to: '/reports_beta',
+        label: 'Reports_beta',
+        icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z',
+      }
     ],
   },
   {
+    // PROPOSE TO DELETE THIS LAYOUT
     heading: 'Manage',
     view: 'admin',
     links: [
