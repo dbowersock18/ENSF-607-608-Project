@@ -55,15 +55,12 @@ def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(
 
     try:
         # Verify the signature and expiration time.
-        print("Believe the error is coming from inside here")
-        print("AUTH SECRET:", settings.jwt_secret_key.get_secret_value())
         payload = jwt.decode(
             credentials.credentials,
             settings.jwt_secret_key.get_secret_value(),
             algorithms=["HS256"],
             options={"require": ["sub", "exp"]},
         )
-        print("did not make it here")
         user_id = int(payload["sub"])
 
     except (InvalidTokenError, ValueError, TypeError) as e:
