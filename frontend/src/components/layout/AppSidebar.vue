@@ -67,6 +67,15 @@ const sections = [
       }
     ],
   },
+  {
+    heading: 'About',
+    roles: ['buyer','seller'],
+    links: [
+      {to: '/about',
+        label: 'About',
+        icon: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 10 10A10 10 0 0 0 12 2z',}
+    ],
+  },
   // {
   //   // PROPOSE TO DELETE THIS LAYOUT
   //   heading: 'Manage',

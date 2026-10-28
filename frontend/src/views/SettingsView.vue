@@ -5,7 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { usePreferencesStore } from '@/stores/preferences'
 
 const auth = useAuthStore()
-const { user, demo, isAdmin } = storeToRefs(auth)
+const { user} = storeToRefs(auth)
 const { prefs } = usePreferencesStore()
 
 // RECOMMEND TO DELETE

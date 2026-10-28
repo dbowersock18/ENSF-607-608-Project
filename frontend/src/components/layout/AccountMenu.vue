@@ -7,7 +7,7 @@ import { useMarketStore } from '@/stores/market'
 
 // Account button shown in the top-right of every page, with a dropdown menu.
 const auth = useAuthStore()
-const { user, demo, isAdmin, viewMode } = storeToRefs(auth)
+const { user, demo } = storeToRefs(auth)
 const { unreadCount } = storeToRefs(useMarketStore())
 const route = useRoute()
 const router = useRouter()
