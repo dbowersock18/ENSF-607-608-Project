@@ -3,6 +3,7 @@ from app.core.db import engine
 from app.events.bus import EventBus
 from app.events.definitions import Event, EventName
 from app.repositories import listings as listings_repo
+from app.repositories import products as products_repo
 from app.repositories import stores as stores_repo
 from app.schemas.listings import ListingCreate
 from app.services.errors import ForbiddenError, NotFoundError
@@ -25,8 +26,17 @@ def create_listing(data: ListingCreate, bus: EventBus, user_id):
         if not store["is_active"]:
             raise NotFoundError("Store is inactive")
 
+        product = products_repo.get_product(connection, data.product_id, lock=True)
+        if product is None:
+            raise NotFoundError("Product not found")
+        if product["seller_user_id"] != user_id:
+            raise ForbiddenError("You do not own this product")
+        if not product["is_active"]:
+            raise NotFoundError("Product is inactive")
+
         listing_id = listings_repo.insert_listing(
-            connection, data.product, data.price, data.unit, data.quantity, data.store_id
+            connection, product["name"], data.price, data.unit, data.quantity,
+            data.store_id, data.product_id
         )
         listing = listings_repo.get_listing(connection, listing_id)
 
@@ -36,6 +46,7 @@ def create_listing(data: ListingCreate, bus: EventBus, user_id):
         payload={
             "listing_id": listing_id,
             "store_id": data.store_id,
+            "product_id": data.product_id,
             "product": listing["product"],
             "price": str(listing["price"]),
             "unit": listing["unit"],
