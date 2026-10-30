@@ -304,6 +304,7 @@ def register(data: RegisterInput):
 @router.post("/auth/login", response_model=TokenOutput,
              responses={401: {"description": "Invalid username or password"}},)
 def login(data: LoginInput):
+    print("login endpoint hit")
     with engine.connect() as connection:
         user = connection.execute(
             text("""
@@ -318,7 +319,7 @@ def login(data: LoginInput):
     valid_password = verify_password(data.password, stored_hash)
     
     print('user', user)
-    if user is None:
+    if user is None or not valid_password:
         raise HTTPException(
             status_code=401,
             detail="Invalid username or password",

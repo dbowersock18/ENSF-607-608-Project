@@ -12,6 +12,10 @@ defineEmits<{ add: [id: number] }>()
   <article class="card listing">
     <h2>{{ listing.product }}</h2>
 
+    <div class = "store">
+      <strong> {{ listing.storeName }}</strong>
+    </div>
+
     <div class="price">
       <strong>{{ money(listing.price) }}</strong>
       <span class="unit">/ {{ listing.unit }}</span>

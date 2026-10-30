@@ -30,6 +30,7 @@ def verify_password(password: str, stored_hash: str | None) -> bool:
 
 # Generate a JWT access token for a user, return string.
 def create_access_token(user_id: int) -> str:
+    print("LOGIN SECRET:", settings.jwt_secret_key.get_secret_value())
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
 
     # The payload of the JWT token includes the user ID and the expiration time.
@@ -60,10 +61,10 @@ def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(
             algorithms=["HS256"],
             options={"require": ["sub", "exp"]},
         )
-
         user_id = int(payload["sub"])
 
-    except (InvalidTokenError, ValueError, TypeError):
+    except (InvalidTokenError, ValueError, TypeError) as e:
+        print("JWT Error", repr(e))
         raise authentication_error()
 
     with engine.connect() as connection:
@@ -92,6 +93,7 @@ def get_current_buyer(user: dict = Depends(get_current_user)):
     return user
 
 def get_current_seller(user: dict = Depends(get_current_user)):
+    print("made it here in get_current_seller")
     if user["role"] != "seller":
         raise HTTPException(
             status_code=403,

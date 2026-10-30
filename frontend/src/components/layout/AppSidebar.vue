@@ -4,14 +4,14 @@ import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
-const { inAdminView } = storeToRefs(useAuthStore())
-
+const auth = useAuthStore()
+const { user } = storeToRefs(auth)
 // Grouped by the three user roles in the proposal: buyer, seller and account manager.
-// `view` decides which side shows the section; admins switch sides from the account menu.
+// `view` decides which side shows the section
 const sections = [
   {
     heading: 'Buy',
-    view: 'user',
+    roles: ['buyer', 'seller'],
     links: [
       {
         to: '/',
@@ -27,58 +27,98 @@ const sections = [
   },
   {
     heading: 'Dashboards',
-    view: 'user',
+    roles: ['seller'],
     links: [
       {
         to: '/seller',
         label: 'Seller dashboard',
         icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
       },
+        {
+        to: '/admin',
+        label: 'Admin dashboard',
+        icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
+      },
+        {
+        to: '/reports_beta',
+        label: 'Reports_beta',
+        icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z',
+      }
+    ],
+  },
+  {
+    heading: 'Dashboards',
+    roles: ['buyer'],
+    links: [
       {
         to: '/buyer',
         label: 'Buyer Dashboard',
         icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
       },
-    ],
-  },
-  {
-    heading: 'Manage',
-    view: 'admin',
-    links: [
-      {
+        {
         to: '/admin',
         label: 'Admin dashboard',
         icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
       },
-      {
-        to: '/admin/records',
-        label: 'Records',
-        icon: 'M4 4h16v4H4zm0 6h16v4H4zm0 6h16v4H4z',
-      },
-      // { to: '/reports', label: 'Reports', icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z' },
-      {
+        {
         to: '/reports_beta',
         label: 'Reports_beta',
         icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z',
-      },
+      }
     ],
   },
   {
-    heading: '',
-    view: 'both',
+    heading: 'About',
+    roles: ['buyer','seller'],
     links: [
-      {
-        to: '/about',
+      {to: '/about',
         label: 'About',
-        icon: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 10 10A10 10 0 0 0 12 2z',
-      },
+        icon: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 10 10A10 10 0 0 0 12 2z',}
     ],
   },
+  // {
+  //   // PROPOSE TO DELETE THIS LAYOUT
+  //   heading: 'Manage',
+  //   view: 'admin',
+  //   links: [
+  //     {
+  //       to: '/admin',
+  //       label: 'Admin dashboard',
+  //       icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
+  //     },
+  //     {
+  //       to: '/admin/records',
+  //       label: 'Records',
+  //       icon: 'M4 4h16v4H4zm0 6h16v4H4zm0 6h16v4H4z',
+  //     },
+  //     // { to: '/reports', label: 'Reports', icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z' },
+  //     {
+  //       to: '/reports_beta',
+  //       label: 'Reports_beta',
+  //       icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z',
+  //     },
+  //   ],
+  // },
+  // {
+  //   heading: '',
+  //   view: 'both',
+  //   links: [
+  //     {
+  //       to: '/about',
+  //       label: 'About',
+  //       icon: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 10 10A10 10 0 0 0 12 2z',
+  //     },
+  //   ],
+  // },
 ]
 
-const visibleSections = computed(() =>
-  sections.filter((s) => s.view === 'both' || s.view === (inAdminView.value ? 'admin' : 'user')),
-)
+const visibleSections = computed(() => {
+  if (!user.value) return []
+
+  return sections.filter((section) =>
+    section.roles.includes(user.value.role)
+  )
+})
 </script>
 
 <template>

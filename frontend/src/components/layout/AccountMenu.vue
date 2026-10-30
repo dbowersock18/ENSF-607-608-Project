@@ -2,12 +2,12 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { useAuthStore, type ViewMode } from '@/stores/auth'
+import { useAuthStore} from '@/stores/auth'
 import { useMarketStore } from '@/stores/market'
 
 // Account button shown in the top-right of every page, with a dropdown menu.
 const auth = useAuthStore()
-const { user, demo, isAdmin, viewMode } = storeToRefs(auth)
+const { user, demo } = storeToRefs(auth)
 const { unreadCount } = storeToRefs(useMarketStore())
 const route = useRoute()
 const router = useRouter()
@@ -58,12 +58,13 @@ onMounted(() => document.addEventListener('click', onDocumentClick))
 onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
 watch(() => route.fullPath, close)
 
-function switchView(mode: ViewMode) {
-  auth.setViewMode(mode)
-  close()
-  if (mode === 'admin') router.push('/admin')
-  else router.push(auth.isSeller ? '/seller' : '/')
-}
+// RECOMMEND TO DELETE
+// function switchView(mode: ViewMode) {
+//   auth.setViewMode(mode)
+//   close()
+//   if (mode === 'admin') router.push('/admin')
+//   else router.push(auth.isSeller ? '/seller' : '/')
+// }
 
 function logout() {
   auth.logout()
@@ -111,7 +112,8 @@ function logout() {
           </div>
         </div>
 
-        <div v-if="isAdmin" class="switch" role="group" aria-label="Switch view">
+        <!-- RECOMMEND TO DELETE -->
+        <!-- <div v-if="isAdmin" class="switch" role="group" aria-label="Switch view">
           <span class="switch-label">View as</span>
           <div class="segmented">
             <button
@@ -133,7 +135,7 @@ function logout() {
               Admin
             </button>
           </div>
-        </div>
+        </div> -->
 
         <RouterLink
           :to="user.role === 'seller' ? '/seller' : '/buyer'"
@@ -148,7 +150,8 @@ function logout() {
           </svg>
           Order history
         </RouterLink>
-        <RouterLink to="/messages" role="menuitem" class="item">
+        <!-- REMOVED MESSAGES FOR THE TIME BEING-->
+        <!-- <RouterLink to="/messages" role="menuitem" class="item">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path
               fill="currentColor"
@@ -157,7 +160,7 @@ function logout() {
           </svg>
           Messages
           <span v-if="unreadCount > 0" class="count">{{ unreadCount }} new</span>
-        </RouterLink>
+        </RouterLink> -->
         <RouterLink to="/settings" role="menuitem" class="item">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path
