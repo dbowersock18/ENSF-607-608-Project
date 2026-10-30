@@ -78,18 +78,39 @@ CREATE TABLE IF NOT EXISTS stores (
   DEFAULT CHARSET=utf8mb4;
 
 
+-- Products can be reused in listings at any store owned by the same seller.
+CREATE TABLE IF NOT EXISTS products (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    seller_user_id INT NOT NULL,
+    name VARCHAR(200) NOT NULL,
+    description TEXT NULL,
+    category VARCHAR(50) NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_products_seller
+        FOREIGN KEY (seller_user_id) REFERENCES sellers(user_id),
+    CONSTRAINT chk_products_category
+        CHECK (category IN ('Vegetables', 'Fruit', 'Bakery', 'Preserves'))
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
+
+
 CREATE TABLE IF NOT EXISTS listings (
     id INT NOT NULL AUTO_INCREMENT,
     -- Nullable for older listings whose store has not yet been assigned.
     -- New listings created through the API must belong to an active store.
     store_id INT NULL,
+    -- Older listings keep their text name until linked to a Product.
+    product_id INT NULL,
     product VARCHAR(200) NOT NULL,
     price DECIMAL(10, 2) NOT NULL,
     unit VARCHAR(20) NOT NULL,
     quantity DECIMAL(10, 3) NOT NULL DEFAULT 0,
 
     PRIMARY KEY (id),
-    CONSTRAINT fk_listings_store FOREIGN KEY (store_id) REFERENCES stores(id)
+    CONSTRAINT fk_listings_store FOREIGN KEY (store_id) REFERENCES stores(id),
+    CONSTRAINT fk_listings_product FOREIGN KEY (product_id) REFERENCES products(id)
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 
