@@ -30,7 +30,7 @@ def verify_password(password: str, stored_hash: str | None) -> bool:
 
 # Generate a JWT access token for a user, return string.
 def create_access_token(user_id: int) -> str:
-    print("LOGIN SECRET:", settings.jwt_secret_key.get_secret_value())
+    # print("LOGIN SECRET:", settings.jwt_secret_key.get_secret_value())
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
 
     # The payload of the JWT token includes the user ID and the expiration time.

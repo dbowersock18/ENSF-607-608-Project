@@ -25,8 +25,8 @@ def create_listing(data: ListingCreate, bus: EventBus, user_id):
         print("STORE OWNER:", store["seller_user_id"])
         print("STORE ID:", data.store_id)
         # commenting out code for now to see if it works
-        # if store["seller_user_id"] != user_id:
-        #     raise ForbiddenError("You do not own this store")
+        if store["seller_user_id"] != user_id:
+            raise ForbiddenError("You do not own this store")
         if not store["is_active"]:
             raise NotFoundError("Store is inactive")
 

@@ -318,8 +318,8 @@ def login(data: LoginInput):
     stored_hash = user["password_hash"] if user is not None else None
     valid_password = verify_password(data.password, stored_hash)
     
-    print('user', user)
-    if user is None or not valid_password:
+    # print('user', user)
+    if user is None or not valid_password or not user["is_active"]:
         raise HTTPException(
             status_code=401,
             detail="Invalid username or password",
