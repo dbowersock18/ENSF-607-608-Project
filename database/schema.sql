@@ -96,6 +96,29 @@ CREATE TABLE IF NOT EXISTS products (
   DEFAULT CHARSET=utf8mb4;
 
 
+-- Buyer requests for items that may not yet have a product or listing.
+CREATE TABLE IF NOT EXISTS item_requests (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    buyer_user_id INT NOT NULL,
+    item_name VARCHAR(200) NOT NULL,
+    description TEXT NULL,
+    quantity DECIMAL(10, 3) NOT NULL,
+    unit VARCHAR(20) NOT NULL,
+    max_unit_price DECIMAL(10, 2) NULL,
+    status VARCHAR(10) NOT NULL DEFAULT 'open',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_item_requests_buyer
+        FOREIGN KEY (buyer_user_id) REFERENCES buyers(user_id),
+    CONSTRAINT chk_item_requests_status
+        CHECK (status IN ('open', 'fulfilled', 'cancelled')),
+    CONSTRAINT chk_item_requests_quantity CHECK (quantity > 0),
+    CONSTRAINT chk_item_requests_price CHECK (max_unit_price IS NULL OR max_unit_price > 0)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
+
+
 CREATE TABLE IF NOT EXISTS listings (
     id INT NOT NULL AUTO_INCREMENT,
     -- Nullable for older listings whose store has not yet been assigned.
