@@ -18,7 +18,7 @@ A seller added a new listing.
 | | |
 | - | - |
 | Producer | `services/listings.py` → `create_listing()`, called by `POST /api/listings` |
-| Payload | `listing_id`, `store_id`, `product`, `price`, `unit`, `quantity` |
+| Payload | `listing_id`, `store_id`, `product_id`, `product`, `price`, `unit`, `quantity` |
 | Consumers | notification consumer: "New listing" notification · audit consumer: logs the event |
 
 ## OrderPlaced
