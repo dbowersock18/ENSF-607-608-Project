@@ -58,10 +58,10 @@ def insert_listing(connection, store_id, title, description):
 
 def get_listing(connection, listing_id, lock=False):
     # Orders also use this query, so inactive stores/products cannot receive new orders.
-    sql = text(LISTING_SELECT + " WHERE l.id = :id")
+    sql = LISTING_SELECT + " WHERE l.id = :id"
     if lock:
         sql += " FOR UPDATE"
-    row = connection.execute(sql, {"id": listing_id}).mappings().first()
+    row = connection.execute(text(sql), {"id": listing_id}).mappings().first()
     return dict(row) if row else None
 
 

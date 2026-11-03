@@ -5,7 +5,8 @@ from app.api.deps import get_bus
 from app.events.bus import EventBus
 from app.schemas.orders import Order, OrderCreate
 from app.services import orders as orders_service
-from app.services.errors import NotFoundError
+from app.services.errors import NotFoundError, ForbiddenError
+from app.core.security import get_current_buyer, get_current_user
 
 router = APIRouter(prefix="/api/orders", tags=["Orders"])
 
@@ -14,21 +15,23 @@ router = APIRouter(prefix="/api/orders", tags=["Orders"])
 # The order starts as "placed"; poll GET /api/orders/{id} to see it become
 # "reserved" or "cancelled" once the inventory consumer has handled OrderPlaced.
 @router.post("", status_code=202, response_model=Order)
-def place_order(data: OrderCreate, bus: EventBus = Depends(get_bus)):
+def place_order(data: OrderCreate, user: dict = Depends(get_current_buyer), bus: EventBus = Depends(get_bus)):
     try:
-        return orders_service.place_order(data, bus)
+        return orders_service.place_order(data, bus, user)
     except NotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error))
 
 
 @router.get("", response_model=list[Order])
-def list_orders():
-    return orders_service.list_orders()
+def list_orders(user: dict = Depends(get_current_user)):
+    return orders_service.list_orders(user)
 
 
 @router.get("/{order_id}", response_model=Order)
-def get_order(order_id: int):
+def get_order(order_id: int, user: dict = Depends(get_current_user)):
     try:
-        return orders_service.get_order(order_id)
+        return orders_service.get_order(order_id, user)
     except NotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error))
+    except ForbiddenError as error:
+        raise HTTPException(status_code=403, detail=str(error))

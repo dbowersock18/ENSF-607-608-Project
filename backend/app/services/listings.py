@@ -20,8 +20,7 @@ def add_products(connection, listing, include_inactive=False):
 def list_listings(store_id=None):
     with engine.connect() as connection:
         listings = listings_repo.list_listings(connection, store_id)
-
-    return [add_products(connection, listing) for listing in listings]
+        return [add_products(connection, listing) for listing in listings]
 
 
 def create_listing(data: ListingCreate, bus: EventBus, user_id):

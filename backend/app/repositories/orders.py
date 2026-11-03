@@ -2,17 +2,18 @@
 from sqlalchemy import text
 
 ORDER_COLUMNS = """
-    id, listing_id, buyer_name, quantity, status, status_reason, created_at, updated_at
+    id, buyer_user_id, store_id, buyer_name, total_amount,
+    status, status_reason, created_at, updated_at
 """
 
 
-def insert_order(connection, listing_id, buyer_name, quantity) -> int:
+def insert_order(connection, buyer_user_id, store_id, buyer_name, total_amount) -> int:
     sql = text("""
-        INSERT INTO orders (listing_id, buyer_name, quantity, status)
-        VALUES (:listing_id, :buyer_name, :quantity, 'placed')
+        INSERT INTO orders (buyer_user_id, store_id, buyer_name, total_amount, status)
+        VALUES (:buyer_user_id, :store_id, :buyer_name, :total_amount, 'placed')
     """)
     result = connection.execute(
-        sql, {"listing_id": listing_id, "buyer_name": buyer_name, "quantity": quantity}
+        sql, {"buyer_user_id": buyer_user_id, "store_id": store_id, "buyer_name": buyer_name, "total_amount": total_amount}
     )
     return result.lastrowid
 
@@ -26,14 +27,23 @@ def get_order(connection, order_id, lock=False):
     return dict(row) if row else None
 
 
-def list_orders(connection, limit=50):
-    sql = text(f"""
-        SELECT {ORDER_COLUMNS}
-        FROM orders
-        ORDER BY id DESC
-        LIMIT :limit
-    """)
-    return [dict(row) for row in connection.execute(sql, {"limit": limit}).mappings()]
+def list_orders(connection, user_id, role, limit=50):
+    sql = f"SELECT {ORDER_COLUMNS} FROM orders"
+
+    if role == "buyer":
+        sql += " WHERE buyer_user_id = :user_id"
+    else:
+        sql += """
+            WHERE store_id IN (
+                SELECT id
+                FROM stores
+                WHERE seller_user_id = :user_id
+            )
+        """
+
+    sql += " ORDER BY id DESC LIMIT :limit"
+    rows = connection.execute(text(sql), {"user_id": user_id, "limit": limit}).mappings().all()
+    return [dict(row) for row in rows]
 
 
 def update_status(connection, order_id, status, reason=None):
@@ -43,3 +53,49 @@ def update_status(connection, order_id, status, reason=None):
         WHERE id = :id
     """)
     connection.execute(sql, {"id": order_id, "status": status, "reason": reason})
+
+
+def buyer_exists(connection, user_id):
+    row = connection.execute(text("SELECT user_id FROM buyers WHERE user_id = :user_id"), {"user_id": user_id}).first()
+
+    return row is not None
+
+
+def insert_item(connection, order_id, product_id, product_name, quantity, unit_price, unit):
+    connection.execute(
+        text("""
+            INSERT INTO order_items (
+                order_id, product_id, product_name,
+                quantity, unit_price, unit
+            )
+            VALUES (
+                :order_id, :product_id, :product_name,
+                :quantity, :unit_price, :unit
+            )
+        """),
+        {
+            "order_id": order_id,
+            "product_id": product_id,
+            "product_name": product_name,
+            "quantity": quantity,
+            "unit_price": unit_price,
+            "unit": unit,
+        },
+    )
+
+
+# Get all items for an order from order_items, including line totals.
+# Avoid using the products table, since product details may change after the order is placed.
+def get_items(connection, order_id):
+    rows = connection.execute(
+        text("""
+            SELECT product_id, product_name, quantity, unit_price, unit,
+                   ROUND(quantity * unit_price, 2) AS line_total
+            FROM order_items
+            WHERE order_id = :order_id
+            ORDER BY product_id
+        """),
+        {"order_id": order_id},
+    ).mappings().all()
+
+    return [dict(row) for row in rows]
