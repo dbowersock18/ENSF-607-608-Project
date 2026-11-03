@@ -5,14 +5,12 @@
 from app.core.db import engine
 from app.events.bus import EventBus
 from app.events.definitions import Event, EventName
-from app.repositories import listings as listings_repo
+from app.repositories import inventory as inventory_repo
 from app.repositories import orders as orders_repo
 
 
 def reserve_stock(event: Event, bus: EventBus) -> None:
     order_id = event.payload["order_id"]
-    listing_id = event.payload["listing_id"]
-    quantity = event.payload["quantity"]
 
     # The order update and the stock update happen in one transaction: both or neither.
     with engine.begin() as connection:
@@ -24,11 +22,27 @@ def reserve_stock(event: Event, bus: EventBus) -> None:
         if order is None or order["status"] != "placed":
             return
 
-        if listings_repo.reserve_stock(connection, listing_id, quantity):
+        items = orders_repo.get_items(connection, order_id)
+        reason = None if items else "Order has no items"
+
+        # Check all items before changing any stock.
+        for item in items:
+            stock = inventory_repo.get_inventory_for_update(connection, item["product_id"])
+
+            if stock is None or stock["quantity_available"] < item["quantity"]:
+                reason = "Not enough stock"
+                break
+
+        if reason is None:
+            for item in items:
+                reserved = inventory_repo.reserve_stock(connection, item["product_id"], item["quantity"])
+
+                if not reserved:
+                    raise RuntimeError("Stock reservation failed")
+
             orders_repo.update_status(connection, order_id, "reserved")
             outcome = Event(name=EventName.ORDER_RESERVED, payload=event.payload)
         else:
-            reason = "Not enough stock"
             orders_repo.update_status(connection, order_id, "cancelled", reason)
             outcome = Event(name=EventName.ORDER_REJECTED, payload={**event.payload, "reason": reason})
 

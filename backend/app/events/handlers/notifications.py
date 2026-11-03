@@ -19,14 +19,12 @@ def build_message(event: Event) -> tuple[str, str]:
     p = event.payload
     if event.name == EventName.LISTING_CREATED:
         return (
-            f"New listing: {amount(p['quantity'])} {p['unit']} of {p['product']} "
-            f"at ${p['price']} per {p['unit']}.",
+            f"New listing: {p['title']} with {p['product_count']} products.",
             "neutral",
         )
     if event.name == EventName.ORDER_PLACED:
         return (
-            f"{p['buyer_name']} placed order #{p['order_id']} for "
-            f"{amount(p['quantity'])} {p['unit']} of {p['product']}.",
+            f"{p['buyer_name']} placed order #{p['order_id']}.",
             "neutral",
         )
     if event.name == EventName.ORDER_RESERVED:
