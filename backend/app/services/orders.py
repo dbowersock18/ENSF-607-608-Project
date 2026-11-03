@@ -7,7 +7,7 @@ from app.repositories import products as products_repo
 from app.repositories import stores as stores_repo
 from app.repositories import orders as orders_repo
 from app.schemas.orders import OrderCreate
-from app.services.errors import NotFoundError, ForbiddenError
+from app.services.errors import NotFoundError, ForbiddenError, BadRequestError
 
 
 # This function is used to add items to an order.
@@ -41,6 +41,8 @@ def place_order(data: OrderCreate, bus: EventBus, user):
                 or not product["listing_active"]
                 or not product["store_active"]):
                 raise NotFoundError(f"Product {item.product_id} is inactive")
+            if product["store_id"] != data.store_id:
+                raise BadRequestError(f"Product {item.product_id} does not belong to store {data.store_id}")
 
             # Calculate the line total and round to 2 decimal places using ROUND_HALF_UP.
             line_total = (product["price"] * item.quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)

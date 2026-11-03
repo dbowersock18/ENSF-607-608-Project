@@ -2,7 +2,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from app.schemas.base import ApiModel
 
@@ -13,7 +13,15 @@ class OrderItemInput(ApiModel):
 class OrderCreate(ApiModel):
     store_id: int = Field(gt=0)
     items: list[OrderItemInput] = Field(min_length=1, max_length=50)
+    
+    @model_validator(mode="after")
+    def validate_items(self):
+        product_ids = [item.product_id for item in self.items]
+        if len(product_ids) != len(set(product_ids)):
+            raise ValueError("Each product can appear only once in an order")
 
+        return self
+    
 class OrderItem(ApiModel):
     product_id: int
     product_name: str
