@@ -34,6 +34,8 @@ def create_product(data: ProductCreate, user: dict = Depends(get_current_seller)
         return products_service.create_product(data, user["id"])
     except NotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error)) from None
+    except ForbiddenError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from None
 
 
 @router.patch("/{product_id}", response_model=Product)
