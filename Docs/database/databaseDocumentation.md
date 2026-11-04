@@ -17,20 +17,23 @@ The schema contains 10 tables:
 | `buyers` | Stores buyer-specific profile information. |
 | `sellers` | Stores seller-specific profile information. |
 | `stores` | Stores seller-owned storefronts. |
-| `products` | Stores reusable products created by sellers. |
-| `listings` | Stores products offered for sale, including price, unit, and available quantity. |
-| `item_requests` | Stores buyer requests for products that may not yet have an existing product or listing. |
-| `orders` | Stores orders placed against listings and their processing status. |
+| `listings` | Stores storefront listings with a title and description. |
+| `products` | Stores products associated with individual listings, including price and unit. |
+| `inventory` | Tracks available and reserved quantities for products. |
+| `item_requests` | Stores buyer requests for items that may not yet be available. |
+| `orders` | Stores buyer orders associated with a store. |
+| `order_items` | Stores the individual products and quantities included in each order. |
 | `notifications` | Stores application notifications. |
 | `event_log` | Stores event records for audit and event-processing traceability. |
 
 ### 1.1 Database conventions
 
 - Primary keys are declared using `PRIMARY KEY`.
-- Foreign keys define the relationships between related tables.
+- Foreign keys define relationships between related tables.
 - `AUTO_INCREMENT` generates numeric identifiers for most entities.
 - `DATETIME` columns record creation and update timestamps.
 - `DECIMAL` is used for monetary values and fractional quantities.
+- `order_items` uses a composite primary key consisting of `order_id` and `product_id`.
 - Tables use `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`.
 - The `event_log` table uses `DATETIME(6)` for microsecond timestamp precision.
 
@@ -40,125 +43,158 @@ The Mermaid ER diagram below can be rendered directly by GitHub in this Markdown
 
 ```mermaid
 erDiagram
-    USERS ||--o| BUYERS : "has buyer profile"
-    USERS ||--o| SELLERS : "has seller profile"
+    USERS ||--o| BUYERS : "has profile"
+    USERS ||--o| SELLERS : "has profile"
     USERS ||--o{ ADDRESSES : "owns"
-    ADDRESSES o|--o{ BUYERS : "profile address"
-    ADDRESSES o|--o{ SELLERS : "profile address"
+
+    ADDRESSES o|--o{ BUYERS : "buyer address"
+    ADDRESSES o|--o{ SELLERS : "seller address"
+
     SELLERS ||--o{ STORES : "owns"
     ADDRESSES ||--o| STORES : "store address"
+
+    STORES ||--o{ LISTINGS : "has"
+    LISTINGS ||--o{ PRODUCTS : "contains"
+    PRODUCTS ||--o| INVENTORY : "has"
+
     BUYERS ||--o{ ITEM_REQUESTS : "creates"
-    SELLERS ||--o{ PRODUCTS : "creates"
-    STORES o|--o{ LISTINGS : "contains"
-    PRODUCTS o|--o{ LISTINGS : "is offered in"
-    LISTINGS ||--o{ ORDERS : "receives"
+    BUYERS ||--o{ ORDERS : "places"
+    STORES ||--o{ ORDERS : "receives"
+
+    ORDERS ||--|{ ORDER_ITEMS : "contains"
+    PRODUCTS ||--o{ ORDER_ITEMS : "included in"
 
     USERS {
-        int id PK
-        varchar username UK
-        varchar password_hash
-        varchar email UK
-        varchar role
-        boolean is_active
-        datetime created_at
+        INT id PK
+        VARCHAR username UK
+        VARCHAR password_hash
+        VARCHAR email UK
+        VARCHAR role
+        BOOLEAN is_active
+        DATETIME created_at
     }
 
     ADDRESSES {
-        int id PK
-        int owner_user_id FK
-        varchar street
-        varchar city
-        varchar province
-        varchar postal_code
-        varchar country
+        INT id PK
+        INT owner_user_id FK
+        VARCHAR street
+        VARCHAR city
+        VARCHAR province
+        VARCHAR postal_code
+        VARCHAR country
     }
 
     BUYERS {
-        int user_id PK, FK
-        int address_id FK
+        INT user_id PK, FK
+        INT address_id FK
     }
 
     SELLERS {
-        int user_id PK, FK
-        varchar display_name
-        int address_id FK
+        INT user_id PK, FK
+        VARCHAR display_name
+        INT address_id FK
     }
 
     STORES {
-        int id PK
-        int seller_user_id FK
-        varchar name
-        text description
-        int address_id FK, UK
-        boolean is_active
-        datetime created_at
-    }
-
-    PRODUCTS {
-        int id PK
-        int seller_user_id FK
-        varchar name
-        text description
-        varchar category
-        boolean is_active
-        datetime created_at
-    }
-
-    ITEM_REQUESTS {
-        int id PK
-        int buyer_user_id FK
-        varchar item_name
-        text description
-        decimal quantity
-        varchar unit
-        decimal max_unit_price
-        varchar status
+        INT id PK
+        INT seller_user_id FK
+        VARCHAR name
+        TEXT description
+        INT address_id FK, UK
+        BOOLEAN is_active
+        DATETIME created_at
     }
 
     LISTINGS {
-        int id PK
-        int store_id FK
-        int product_id FK
-        varchar product
-        decimal price
-        varchar unit
-        decimal quantity
+        INT id PK
+        INT store_id FK
+        VARCHAR title
+        TEXT description
+        BOOLEAN is_active
+        DATETIME created_at
+    }
+
+    PRODUCTS {
+        INT id PK
+        INT listing_id FK
+        VARCHAR name
+        TEXT description
+        VARCHAR category
+        DECIMAL price
+        VARCHAR unit
+        BOOLEAN is_active
+        DATETIME created_at
+    }
+
+    INVENTORY {
+        INT id PK
+        INT product_id FK, UK
+        DECIMAL quantity_available
+        DECIMAL quantity_reserved
+        DATETIME last_updated
+    }
+
+    ITEM_REQUESTS {
+        INT id PK
+        INT buyer_user_id FK
+        VARCHAR item_name
+        TEXT description
+        DECIMAL quantity
+        VARCHAR unit
+        DECIMAL max_unit_price
+        VARCHAR status
+        DATETIME created_at
+        DATETIME updated_at
     }
 
     ORDERS {
-        int id PK
-        int listing_id FK
-        varchar buyer_name
-        decimal quantity
-        enum status
-        varchar status_reason
-        datetime created_at
-        datetime updated_at
+        INT id PK
+        INT buyer_user_id FK
+        INT store_id FK
+        DECIMAL total_amount
+        VARCHAR buyer_name
+        ENUM status
+        VARCHAR status_reason
+        DATETIME created_at
+        DATETIME updated_at
+    }
+
+    ORDER_ITEMS {
+        INT order_id PK, FK
+        INT product_id PK, FK
+        VARCHAR product_name
+        DECIMAL quantity
+        DECIMAL unit_price
+        VARCHAR unit
     }
 
     NOTIFICATIONS {
-        int id PK
-        varchar type
-        varchar message
-        enum severity
-        datetime created_at
+        INT id PK
+        VARCHAR type
+        VARCHAR message
+        ENUM severity
+        DATETIME created_at
     }
 
     EVENT_LOG {
-        char event_id PK
-        varchar name
-        json payload
-        datetime occurred_at
-        datetime recorded_at
+        CHAR event_id PK
+        VARCHAR name
+        JSON payload
+        DATETIME occurred_at
+        DATETIME recorded_at
     }
 ```
 
 **ERD notes**
 
-- `users` is the parent account table. A user may have a buyer profile, a seller profile, or neither; the database does not enforce that the role and profile row always match.
-- A seller can own multiple stores and create multiple products.
-- A listing may optionally reference a store and a product. These columns are nullable to support older listings that have not yet been associated with a store or linked to a product record.
-- An order references one listing.
+- A seller can own multiple stores.
+- Each listing belongs to one store and can contain multiple products.
+- Each product belongs to one listing and stores its name, category, price, and unit.
+- Each product can have at most one inventory record. Inventory tracks available and reserved quantities separately.
+- A buyer can create multiple item requests and place multiple orders.
+- Each order belongs to one buyer and one store.
+- An order contains one or more order items. Each order item references a product.
+- `order_items` uses a composite primary key (`order_id`, `product_id`), preventing the same product from appearing more than once in an order.
 - `notifications` and `event_log` do not have declared foreign-key relationships to the other tables.
 
 ## 3. Table Definitions and Data Dictionary
@@ -224,98 +260,144 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `seller_user_id` | `INT` | No | FK → `sellers.user_id` | Seller who owns the store. |
 | `name` | `VARCHAR(100)` | No | — | Store name. |
 | `description` | `TEXT` | Yes | — | Optional store description. |
-| `address_id` | `INT` | No | FK → `addresses.id`, UNIQUE | Address record used by this store. |
+| `address_id` | `INT` | No | FK → `addresses.id`, UNIQUE | Address record used by the store. |
 | `is_active` | `BOOLEAN` | No | DEFAULT `TRUE` | Indicates whether the store is active. |
 | `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | Date and time the store was created. |
 
-**Design considerations:**
-- `address_id` is required (`NOT NULL`) and UNIQUE.
-- Each store must reference an existing address in the `addresses` table.
-- An address record can be assigned to only one store.
-- Different address records may represent the same physical location, allowing different sellers to operate stores at the same location.
+**Design note:** `address_id` is unique, so one address record cannot be assigned to multiple stores. Different address records can still describe the same physical location.
 
-### 3.6 `products`
+### 3.6 `listings`
 
-**Purpose:** Stores products created by sellers. A product can be reused in listings.
-
-| Column | Data type | Null? | Key / default | Description |
-|---|---|---:|---|---|
-| `id` | `INT` | No | PK, AUTO_INCREMENT | Unique product identifier. |
-| `seller_user_id` | `INT` | No | FK → `sellers.user_id` | Seller who created the product. |
-| `name` | `VARCHAR(200)` | No | — | Product name. |
-| `description` | `TEXT` | Yes | — | Optional product description. |
-| `category` | `VARCHAR(50)` | No | CHECK constraint | Product category. |
-| `is_active` | `BOOLEAN` | No | DEFAULT `TRUE` | Indicates whether the product is active. |
-| `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | Date and time the product was created. |
-
-**Constraint:** `chk_products_category` permits `Vegetables`, `Fruit`, `Bakery`, and `Preserves`.
-
-### 3.7 `item_requests`
-
-**Purpose:** Stores requests submitted by buyers for items that may not yet be available as products or listings.
-
-| Column | Data type | Null? | Key / default | Description |
-|---|---|---:|---|---|
-| `id` | `INT` | No | PK, AUTO_INCREMENT | Unique item request identifier. |
-| `buyer_user_id` | `INT` | No | FK → `buyer.user_id` | Buyer who submitted the request. |
-| `item_name` | `VARCHAR(200)` | No | - | Name of the requested item. |
-| `description` | `TEXT` | Yes | — | Optional description of the requested item. |
-| `quantity` | `DECIMAL(10,3)` | No | Check `> 0` | Requested quantity. |
-| `unit` | `VARCHAR(20)` | No | — | Unit of measurement. |
-| `max_unit_price` | `DECIMAL(10,2)` | Yes | Check `IS NULL OR > 0` | Optional maximum price per unit. |
-| `status` | `VARCHAR(10)` | No | DEFAULT `'open'` | 	Request status: open, fulfilled, or cancelled. |
-| `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | Date and time the request was created. |
-| `updated_at` | `DATETIME` | No | DEFAULT and ON UPDATE `CURRENT_TIMESTAMP` | Date and time the request was last updated. |
-
-**Constraints:**
-- `fk_item_requests_buyer`: Requires the buyer to exist in the `buyers` table.
-- `chk_item_requests_status`: Restricts the status to `open`, `fulfilled`, or `cancelled`.
-- `chk_item_requests_quantity`: Requires the requested quantity to be greater than zero.
-- `chk_item_requests_price`: Allows `max_unit_price` to be `NULL` or a value greater than zero.
-
-### 3.8 `listings`
-
-**Purpose:** Stores offers for products, including price, unit, and available quantity. Nullable references support older records that have not yet been linked to a store or product.
+**Purpose:** Stores storefront listing information. A listing belongs to one store and can contain multiple products.
 
 | Column | Data type | Null? | Key / default | Description |
 |---|---|---:|---|---|
 | `id` | `INT` | No | PK, AUTO_INCREMENT | Unique listing identifier. |
-| `store_id` | `INT` | Yes | FK → `stores.id` | Optional store offering the listing. |
-| `product_id` | `INT` | Yes | FK → `products.id` | Optional link to a product record. |
-| `product` | `VARCHAR(200)` | No | — | Product name stored on the listing. |
-| `price` | `DECIMAL(10,2)` | No | — | Listing price. |
-| `unit` | `VARCHAR(20)` | No | — | Unit used to describe the quantity, such as kg or item. |
-| `quantity` | `DECIMAL(10,3)` | No | DEFAULT `0` | Available listing quantity. |
+| `store_id` | `INT` | No | FK → `stores.id` | Store associated with the listing. |
+| `title` | `VARCHAR(200)` | No | — | Listing title. |
+| `description` | `TEXT` | Yes | — | Optional listing description. |
+| `is_active` | `BOOLEAN` | No | DEFAULT `TRUE` | Indicates whether the listing is active. |
+| `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | Date and time the listing was created. |
 
-**Design considerations:**
-- `store_id` is nullable to support older listings that have not been assigned to a store.
-- `product_id` is nullable to support older listings that have not been linked to a product record.
-- The `product` text column is required (`NOT NULL`) and stores the product name.
-- New listings created through the API must provide both `store_id` and `product_id`, even though the database permits NULL values for older records.
+**Design notes:**
+- Every listing must reference an existing store.
+- The listing stores general information about the offer rather than individual product prices or quantities.
+- Product details and inventory are maintained in separate tables.
+- The schema does not enforce that the referenced store is active; this should be checked by the application when creating listings.
 
-### 3.9 `orders`
+### 3.7 `products`
 
-**Purpose:** Stores an order placed against one listing. Order status can be updated by event consumers as stock is checked and the order is processed.
+**Purpose:** Stores products associated with a listing. Each product belongs to one listing and contains its own price and unit information.
+
+| Column | Data type | Null? | Key / default | Description |
+|---|---|---:|---|---|
+| `id` | `INT` | No | PK, AUTO_INCREMENT | Unique product identifier. |
+| `listing_id` | `INT` | No | FK → `listings.id` | Listing associated with the product. |
+| `name` | `VARCHAR(200)` | No | — | Product name. |
+| `description` | `TEXT` | Yes | — | Optional product description. |
+| `category` | `VARCHAR(50)` | No | CHECK constraint | Product category. |
+| `price` | `DECIMAL(10,2)` | No | CHECK `>= 0` | Product price. |
+| `unit` | `VARCHAR(20)` | No | — | Unit used to describe the product, such as kg or item. |
+| `is_active` | `BOOLEAN` | No | DEFAULT `TRUE` | Indicates whether the product is active. |
+| `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | Date and time the product was created. |
+
+**Constraints:**
+- `fk_products_listing` requires each product to reference an existing listing.
+- `chk_products_category` permits `Vegetables`, `Fruit`, `Bakery`, and `Preserves`.
+- `chk_products_price` requires the product price to be greater than or equal to zero.
+
+**Design note:** A listing can contain multiple products. Product pricing and units are stored in the `products` table rather than the `listings` table.
+
+### 3.8 `inventory`
+
+**Purpose:** Tracks available and reserved quantities for each product.
+
+| Column | Data type | Null? | Key / default | Description |
+|---|---|---:|---|---|
+| `id` | `INT` | No | PK, AUTO_INCREMENT | Unique inventory identifier. |
+| `product_id` | `INT` | No | FK → `products.id`, UNIQUE | Product associated with this inventory record. |
+| `quantity_available` | `DECIMAL(10,3)` | No | DEFAULT `0`, CHECK `>= 0` | Quantity currently available. |
+| `quantity_reserved` | `DECIMAL(10,3)` | No | DEFAULT `0`, CHECK `>= 0` | Quantity reserved for orders. |
+| `last_updated` | `DATETIME` | No | DEFAULT and ON UPDATE `CURRENT_TIMESTAMP` | Date and time the inventory record was last updated. |
+
+**Design notes:**
+- `product_id` is unique, so each product can have at most one inventory record.
+- Available and reserved quantities are tracked separately.
+- Both quantities must be greater than or equal to zero.
+- The schema does not enforce that reserved quantity is less than or equal to available quantity.
+- Inventory reservation and stock updates should be handled safely by application logic and event consumers.
+
+### 3.9 `item_requests`
+
+**Purpose:** Stores buyer requests for items that may not yet be available as products or listings.
+
+| Column | Data type | Null? | Key / default | Description |
+|---|---|---:|---|---|
+| `id` | `INT` | No | PK, AUTO_INCREMENT | Unique item request identifier. |
+| `buyer_user_id` | `INT` | No | FK → `buyers.user_id` | Buyer who created the request. |
+| `item_name` | `VARCHAR(200)` | No | — | Name of the requested item. |
+| `description` | `TEXT` | Yes | — | Optional request description. |
+| `quantity` | `DECIMAL(10,3)` | No | CHECK `> 0` | Requested quantity. |
+| `unit` | `VARCHAR(20)` | No | — | Unit of measurement. |
+| `max_unit_price` | `DECIMAL(10,2)` | Yes | CHECK NULL or `> 0` | Optional maximum acceptable price per unit. |
+| `status` | `VARCHAR(10)` | No | DEFAULT `'open'` | Request status: `open`, `fulfilled`, or `cancelled`. |
+| `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | Date and time the request was created. |
+| `updated_at` | `DATETIME` | No | DEFAULT and ON UPDATE `CURRENT_TIMESTAMP` | Date and time the request was last updated. |
+
+**Constraints:**
+- `fk_item_requests_buyer` requires each request to reference an existing buyer.
+- `chk_item_requests_status` restricts the status to `open`, `fulfilled`, or `cancelled`.
+- `chk_item_requests_quantity` requires quantity to be greater than zero.
+- `chk_item_requests_price` permits a NULL maximum price or a value greater than zero.
+
+### 3.10 `orders`
+
+**Purpose:** Stores orders placed by buyers with a particular store.
 
 | Column | Data type | Null? | Key / default | Description |
 |---|---|---:|---|---|
 | `id` | `INT` | No | PK, AUTO_INCREMENT | Unique order identifier. |
-| `listing_id` | `INT` | No | FK → `listings.id` | Listing being ordered. |
+| `buyer_user_id` | `INT` | No | FK → `buyers.user_id` | Buyer who placed the order. |
+| `store_id` | `INT` | No | FK → `stores.id` | Store receiving the order. |
+| `total_amount` | `DECIMAL(20,2)` | No | CHECK `>= 0` | Total monetary amount of the order. |
 | `buyer_name` | `VARCHAR(100)` | No | — | Buyer name stored with the order. |
-| `quantity` | `DECIMAL(10,3)` | No | CHECK `> 0` | Quantity requested. |
 | `status` | `ENUM` | No | DEFAULT `'placed'` | Order status: `placed`, `reserved`, `completed`, `cancelled`, or `payment-failed`. |
 | `status_reason` | `VARCHAR(255)` | Yes | — | Optional explanation for the current status. |
 | `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | Date and time the order was created. |
 | `updated_at` | `DATETIME` | No | DEFAULT and ON UPDATE `CURRENT_TIMESTAMP` | Date and time the order was last updated. |
 
-**Order processing notes:**
-- An order is for one listing.
-- The documented event-processing flow can move an order from `placed` to `reserved` when stock is available, or to `cancelled` when stock is insufficient.
-- The schema permits the other listed statuses, but it does not define or enforce a complete status-transition workflow.
-- `chk_orders_quantity` requires the requested quantity to be greater than zero.
-- `buyer_name` is stored as text; there is no buyer foreign key in this table.
+**Constraints and design notes:**
+- `fk_orders_buyer` requires the buyer to exist.
+- `fk_orders_store` requires the store to exist.
+- `chk_orders_total` requires the total amount to be greater than or equal to zero.
+- Each order belongs to one buyer and one store.
+- The individual products and quantities in an order are stored in `order_items`.
+- The schema does not enforce that the buyer and store are active or that every ordered product belongs to the order's store.
+- Order status transitions are handled by application logic and event consumers.
 
-### 3.10 `notifications`
+### 3.11 `order_items`
+
+**Purpose:** Stores the individual products included in an order, together with their quantities, prices, and units.
+
+| Column | Data type | Null? | Key / default | Description |
+|---|---|---:|---|---|
+| `order_id` | `INT` | No | PK, FK → `orders.id` | Order containing the product. |
+| `product_id` | `INT` | No | PK, FK → `products.id` | Product included in the order. |
+| `product_name` | `VARCHAR(200)` | No | — | Product name recorded when the order was placed. |
+| `quantity` | `DECIMAL(10,3)` | No | CHECK `> 0` | Quantity ordered. |
+| `unit_price` | `DECIMAL(10,2)` | No | CHECK `>= 0` | Product price per unit at the time of ordering. |
+| `unit` | `VARCHAR(20)` | No | — | Unit associated with the ordered product. |
+
+**Constraints and design notes:**
+- `order_id` and `product_id` form a composite primary key.
+- `fk_order_items_order` requires the referenced order to exist.
+- `fk_order_items_product` requires the referenced product to exist.
+- `chk_order_items_quantity` requires the ordered quantity to be greater than zero.
+- `chk_order_items_price` requires the unit price to be greater than or equal to zero.
+- `product_name`, `unit_price`, and `unit` preserve product details at the time of ordering.
+- The schema does not enforce that the product belongs to the same store as the order.
+
+### 3.12 `notifications`
 
 **Purpose:** Stores notifications created by the notification event consumer.
 
@@ -327,11 +409,11 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `severity` | `ENUM` | No | DEFAULT `'neutral'` | Severity: `neutral`, `good`, `warning`, or `critical`. |
 | `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | Date and time the notification was created. |
 
-**Design note:** The application design describes one notification per relevant event. However, the table has no event identifier or uniqueness constraint, so the database does not enforce that rule.
+**Design note:** The application may create notifications for relevant events. However, the table has no event identifier or uniqueness constraint, so the database does not enforce one notification per event.
 
-### 3.11 `event_log`
+### 3.13 `event_log`
 
-**Purpose:** Records events that pass through the broker for audit and traceability. The audit consumer records the event details.
+**Purpose:** Records events that pass through the broker for audit and traceability.
 
 | Column | Data type | Null? | Key / default | Description |
 |---|---|---:|---|---|
@@ -341,7 +423,7 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `occurred_at` | `DATETIME(6)` | No | INDEX `idx_event_log_occurred_at` | Time the event occurred, with microsecond precision. |
 | `recorded_at` | `DATETIME(6)` | No | DEFAULT `CURRENT_TIMESTAMP(6)` | Time the event was recorded, with microsecond precision. |
 
-**Design note:** `event_id` is the primary key. If the same event identifier is inserted again, the database will reject the duplicate primary key. This supports duplicate-record prevention in the log; it does not mean that the message broker delivers every event only once.
+**Design note:** `event_id` is the primary key. If the same event identifier is inserted again, the database rejects the duplicate primary key. This supports duplicate-record prevention in the log; it does not mean the message broker delivers every event only once.
 
 ## 4. Relationships and Cardinality
 
@@ -352,17 +434,18 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `users` | `addresses` | 1 to many | Each address belongs to one user; a user can own multiple addresses. |
 | `addresses` | `buyers` | 1 to 0..many | A buyer may reference zero or one address; an address may be referenced by multiple buyer profiles. |
 | `addresses` | `sellers` | 1 to 0..many | A seller may reference zero or one address; an address may be referenced by multiple seller profiles. |
-| `buyers` | `item_requests` | 1 to many (1:M) | Each item request belongs to one buyer; a buyer can submit multiple requests. |
 | `sellers` | `stores` | 1 to many | Each store belongs to one seller; a seller can own multiple stores. |
-| `addresses` | `stores` | 1 to 0..1 | Each store must reference one address; an address record can be used by at most one store. |
-| `sellers` | `products` | 1 to many | Each product belongs to one seller; a seller can create multiple products. |
-| `stores` | `listings` | 1 to 0..many | A listing may have no store or one store; a store can have multiple listings. |
-| `products` | `listings` | 1 to 0..many | A listing may have no product link or one product; a product can appear in multiple listings. |
-| `listings` | `orders` | 1 to many | Each order references one listing; a listing can be referenced by multiple orders. |
+| `addresses` | `stores` | 1 to 0..1 | Each store must reference one address; an address can be used by at most one store. |
+| `stores` | `listings` | 1 to many | Each listing belongs to one store; a store can have multiple listings. |
+| `listings` | `products` | 1 to many | Each product belongs to one listing; a listing can contain multiple products. |
+| `products` | `inventory` | 1 to 0..1 | A product can have at most one inventory record. |
+| `buyers` | `item_requests` | 1 to many | Each item request belongs to one buyer; a buyer can create multiple requests. |
+| `buyers` | `orders` | 1 to many | Each order belongs to one buyer; a buyer can place multiple orders. |
+| `stores` | `orders` | 1 to many | Each order belongs to one store; a store can receive multiple orders. |
+| `orders` | `order_items` | 1 to many | Each order item belongs to one order; an order contains one or more order items. |
+| `products` | `order_items` | 1 to many | Each order item references one product; a product can appear in multiple order items. |
 
 `notifications` and `event_log` have no declared foreign keys to the other tables.
-
-**Store and address relationship:** The relationship between `stores` and `addresses` is one-to-zero-or-one (1:0..1) because `stores.address_id` is both a foreign key and UNIQUE. Each store must have one address, while an address can be associated with at most one store.
 
 ## 5. Primary Keys, Foreign Keys, and Other Constraints
 
@@ -375,10 +458,12 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `buyers` | `user_id` |
 | `sellers` | `user_id` |
 | `stores` | `id` |
-| `products` | `id` |
-| `item_requests` | `id` |
 | `listings` | `id` |
+| `products` | `id` |
+| `inventory` | `id` |
+| `item_requests` | `id` |
 | `orders` | `id` |
+| `order_items` | (`order_id`, `product_id`) |
 | `notifications` | `id` |
 | `event_log` | `event_id` |
 
@@ -392,12 +477,15 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `fk_sellers_user` | `sellers.user_id` | `users.id` |
 | `fk_sellers_address` | `sellers.address_id` | `addresses.id` |
 | `fk_stores_seller` | `stores.seller_user_id` | `sellers.user_id` |
-| `fk_item_requests_buyer` | `item_requests.buyer_user_id` | `buyers.user_id` |
 | `fk_stores_address` | `stores.address_id` | `addresses.id` |
-| `fk_products_seller` | `products.seller_user_id` | `sellers.user_id` |
 | `fk_listings_store` | `listings.store_id` | `stores.id` |
-| `fk_listings_product` | `listings.product_id` | `products.id` |
-| `fk_orders_listing` | `orders.listing_id` | `listings.id` |
+| `fk_products_listing` | `products.listing_id` | `listings.id` |
+| `fk_inventory_product` | `inventory.product_id` | `products.id` |
+| `fk_item_requests_buyer` | `item_requests.buyer_user_id` | `buyers.user_id` |
+| `fk_orders_buyer` | `orders.buyer_user_id` | `buyers.user_id` |
+| `fk_orders_store` | `orders.store_id` | `stores.id` |
+| `fk_order_items_order` | `order_items.order_id` | `orders.id` |
+| `fk_order_items_product` | `order_items.product_id` | `products.id` |
 
 ### 5.3 Check, unique, and enum constraints
 
@@ -406,15 +494,22 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `users` | `chk_users_role` | Role must be `buyer` or `seller`. |
 | `users` | `username` | Must be unique. |
 | `users` | `email` | Must be unique when a non-NULL value is supplied. |
-| `products` | `chk_products_category` | Category must be `Vegetables`, `Fruit`, `Bakery`, or `Preserves`. |
 | `stores` | `address_id` | Must be unique. |
-| `orders` | `status` | Must be one of the five declared ENUM values. |
-| `orders` | `chk_orders_quantity` | Quantity must be greater than zero. |
-| `notifications` | `severity` | Must be one of the four declared ENUM values. |
+| `products` | `chk_products_category` | Category must be `Vegetables`, `Fruit`, `Bakery`, or `Preserves`. |
+| `products` | `chk_products_price` | Price must be greater than or equal to zero. |
+| `inventory` | `product_id` | Must be unique; a product can have at most one inventory record. |
+| `inventory` | `chk_inventory_available` | Available quantity must be greater than or equal to zero. |
+| `inventory` | `chk_inventory_reserved` | Reserved quantity must be greater than or equal to zero. |
 | `item_requests` | `chk_item_requests_status` | Status must be `open`, `fulfilled`, or `cancelled`. |
 | `item_requests` | `chk_item_requests_quantity` | Quantity must be greater than zero. |
 | `item_requests` | `chk_item_requests_price` | Maximum unit price must be NULL or greater than zero. |
-| `stores` | `address_id` | Foreign key referencing `addresses.id`; must be NOT NULL and UNIQUE. |
+| `orders` | `status` | Must be one of the five declared ENUM values. |
+| `orders` | `chk_orders_total` | Total amount must be greater than or equal to zero. |
+| `order_items` | Composite primary key | The same product cannot appear twice in one order. |
+| `order_items` | `chk_order_items_quantity` | Quantity must be greater than zero. |
+| `order_items` | `chk_order_items_price` | Unit price must be greater than or equal to zero. |
+| `notifications` | `severity` | Must be one of the four declared ENUM values. |
+| `event_log` | `event_id` | Must be unique because it is the primary key. |
 
 ## 6. Event-Driven Database Behaviour
 
@@ -432,33 +527,47 @@ The following points distinguish constraints enforced by the database from rules
 
 | Area | What the schema enforces | What should also be checked by the application |
 |---|---|---|
-| User profiles | Buyer and seller profiles must reference an existing user. Each profile table allows one profile per user. | Ensure the profile type matches `users.role`; prevent a user from having both profiles if that is not allowed by the business rules. |
-| Address ownership | Every address references an existing user. | Ensure a buyer, seller, or store only references an address owned by the appropriate user/seller. |
-| Store and product ownership | A store references a seller; a product references a seller. | When a listing references both a store and product, ensure they belong to the same seller. |
-| Listing price | `price` is required. | Validate that price is greater than zero if required by the business rules. |
-| Listing quantity | `quantity` is required and defaults to zero. | Validate that quantity is not negative and that stock changes are handled safely. |
-| Order quantity | Quantity must be greater than zero. | Validate stock availability and permitted order status transitions. |
-| Buyer on an order | A buyer name is required. | The schema does not link an order to a buyer record. Add or validate buyer identity in application logic if required. |
-| Notifications | Required type, message, and severity are stored. | The schema does not enforce one notification per event or link a notification to a user/event. |
-| Event logging | Event ID is unique; event occurrence time is indexed. | Ensure consumers handle duplicate deliveries and failures appropriately. |
+| User profiles | Buyer and seller profiles must reference existing users. Each profile table allows one profile per user. | Ensure profile type matches `users.role`; prevent both profiles if that is not allowed by business rules. |
+| Address ownership | Every address references an existing user. | Ensure buyer, seller, and store addresses are owned by the appropriate user. |
+| Store ownership | Every store references an existing seller and address. | Verify the seller is active and authorized to create the store. |
+| Listing ownership | Every listing references an existing store. | Verify the store is active when creating or displaying listings. |
+| Product association | Every product references an existing listing. | Verify that the listing is active and that the product is valid for the listing. |
+| Product price | Product price must be greater than or equal to zero. | Apply any business rule requiring a strictly positive price. |
+| Inventory | Available and reserved quantities cannot be negative. Each product has at most one inventory record. | Ensure reservation and release operations are atomic and that reserved stock does not exceed the permitted stock level. |
+| Item requests | Buyer must exist; quantity must be positive; status and optional maximum price are constrained. | Validate that the buyer is authorized and that status transitions are permitted. |
+| Orders | Buyer and store must exist; total amount cannot be negative. | Verify buyer/store activity, calculate totals correctly, and enforce permitted status transitions. |
+| Order items | Each order and product must exist; quantity must be positive and unit price cannot be negative. | Verify that each product belongs to the store receiving the order and that the order total matches its items. |
+| Notifications | Required type, message, and severity are stored. | Handle duplicate event processing and notification delivery appropriately. |
+| Event logging | Event ID is unique; event occurrence time is indexed. | Ensure consumers handle duplicate deliveries, retries, and failures appropriately. |
 
 **Referential actions:** The foreign-key declarations do not specify explicit `ON DELETE` or `ON UPDATE` actions. Review the database's InnoDB behaviour and the application's deletion/update requirements before relying on a particular cascade behaviour.
 
 ## 8. Notes for Developers and Testers
 
-The schema can be used to derive database and integration tests. Useful checks include:
+The schema can be used to derive database, API, and integration tests. Useful checks include:
 
-- Creating a user with a valid role and rejecting an invalid role.
+- Creating users with valid roles and rejecting invalid roles.
 - Preventing duplicate usernames and duplicate non-NULL email addresses.
 - Creating buyer and seller profiles only for existing users.
-- Rejecting a store whose seller does not exist.
-- Rejecting a product whose seller does not exist.
-- Allowing a listing to have a nullable `store_id` or `product_id`.
-- Rejecting a listing that references a non-existent store or product.
-- Rejecting an order with a non-existent listing or a quantity less than or equal to zero.
+- Rejecting stores that reference non-existent sellers or addresses.
+- Rejecting duplicate store address assignments.
+- Rejecting listings that reference non-existent stores.
+- Rejecting products that reference non-existent listings.
+- Accepting only the declared product categories.
+- Rejecting negative product prices.
+- Preventing multiple inventory records for the same product.
+- Rejecting negative available or reserved inventory quantities.
+- Creating item requests only for existing buyers.
+- Rejecting item requests with invalid quantities, prices, or statuses.
+- Rejecting orders with non-existent buyers or stores.
+- Rejecting negative order totals.
+- Rejecting order items with non-existent orders or products.
+- Rejecting order items with non-positive quantities or negative unit prices.
+- Preventing duplicate products within the same order.
 - Accepting only the declared order statuses and notification severities.
 - Preventing duplicate `event_id` values in `event_log`.
-- Verifying that event consumers update order and notification records as expected.
+- Verifying that event consumers update inventory and order statuses correctly.
+- Verifying that order items retain the product name, unit, and price recorded at the time of ordering.
 
 ## 9. Keeping This Document Up to Date
 

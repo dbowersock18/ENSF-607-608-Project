@@ -1,0 +1,3143 @@
+
+==================================================
+FILE: Docs/API_Docs.md
+==================================================
+# API Docs
+
+See Details on URL: `http://localhost:8000/docs`
+## 1. User APIs
+
+| Method | Endpoint | Description | Status Codes |
+|---|---|---|---|
+| POST | `/api/auth/register` | Register an account | 201, 409, 422 |
+| POST | `/api/auth/login` | Log in | 200, 401, 422 |
+| GET | `/api/users/me` | Get the current account | 200, 401 |
+| GET | `/api/buyers/me` | Get own buyer profile | 200, 401, 403, 404 |
+| PUT | `/api/buyers/me` | Save own buyer address | 200, 401, 403, 404, 422 |
+| GET | `/api/sellers/me` | Get own seller profile | 200, 401, 403, 404 |
+| PUT | `/api/sellers/me` | Save own seller profile | 200, 401, 403, 404, 422 |
+
+### User Status Codes:
+
+| Code | Meaning |
+|---|---|
+| 200 OK | Request successful |
+| 201 Created | Account created |
+| 401 Unauthorized | Invalid credentials, or missing/invalid/expired token |
+| 403 Forbidden | Account role does not allow access |
+| 404 Not Found | Profile or referenced address not found |
+| 409 Conflict | Username or email already registered |
+| 422 Validation Error | Invalid request data |
+
+==================================================
+FILE: Docs/TestPlan.md
+==================================================
+
+==================================================
+FILE: Docs/TestStrategy.md
+==================================================
+
+==================================================
+FILE: backend/pyproject.toml
+==================================================
+[project]
+name = "backend"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "aio-pika>=10.1.0",
+    "cryptography>=50.0.2",
+    "fastapi[standard]>=0.143.0",
+    "pwdlib[argon2]>=0.3.1",
+    "pydantic-settings>=2.15.0",
+    "pyjwt>=2.15.1",
+    "pymysql>=1.2.3",
+    "sqlalchemy>=2.1.4",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.0",
+]
+
+==================================================
+FILE: backend/app/main.py
+==================================================
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.api.routes import listings, notifications, orders, users
+from app.core.config import settings
+from app.core.db import check_connection, ensure_connection
+from app.events.rabbitmq_bus import RabbitMQEventBus
+from app.events.subscriptions import SUBSCRIPTIONS
+
+# Use uvicorn's logger so messages appear in the server output.
+logger = logging.getLogger("uvicorn.error")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Runs once at startup: stop the server if the database or RabbitMQ cannot be reached.
+    ensure_connection(logger)
+
+    # Connecting also creates the exchange and queues, so events published before
+    # the worker starts wait in their queues instead of being lost.
+    bus = RabbitMQEventBus(settings.rabbitmq_url)
+    await bus.ensure_connection(SUBSCRIPTIONS, logger)
+    app.state.bus = bus
+
+    yield
+
+    # Runs once at shutdown.
+    await bus.close()
+
+
+app = FastAPI(title="Virtual Market Place", lifespan=lifespan)
+
+# Allow the Vite dev server to call the API
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok"}
+
+@app.get("/api/health/db")
+def health_db():
+    # Report whether the API can reach the database.
+    try:
+        check_connection()
+    except SQLAlchemyError:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    return {"status": "ok", "database": "connected"}
+
+app.include_router(users.router)
+app.include_router(listings.router)
+app.include_router(orders.router)
+app.include_router(notifications.router)
+
+==================================================
+FILE: backend/app/core/db.py
+==================================================
+# Database connection
+from sqlalchemy import create_engine, make_url, text
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.core.config import settings
+
+
+def create_db_engine(database_url):
+    # Hosted MySQL (e.g. Aiven) adds "?ssl-mode=REQUIRED" to the URL.
+    # PyMySQL does not understand that option, so remove it and turn on SSL ourselves.
+    url = make_url(database_url)
+    ssl_mode = url.query.get("ssl-mode", "").upper()
+    url = url.difference_update_query(["ssl-mode"])
+
+    connect_args = {}
+    if ssl_mode and ssl_mode != "DISABLED":
+        # Encrypt the connection. Like MySQL's REQUIRED mode, the server certificate is not verified.
+        connect_args["ssl"] = {"check_hostname": False, "verify_mode": False}
+
+    return create_engine(url, connect_args=connect_args, pool_pre_ping=True)
+
+
+# Create a database engine from the URL in backend/.env.
+engine = create_db_engine(settings.database_url)
+
+
+def check_connection():
+    # Run a trivial query to confirm the database is reachable.
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
+
+
+def ensure_connection(logger):
+    # Used at startup by the API and the worker: stop if the database cannot be reached.
+    # The URL is logged with the password hidden.
+    database = engine.url.render_as_string(hide_password=True)
+    try:
+        check_connection()
+    except SQLAlchemyError as error:
+        logger.error("Could not connect to the database at %s: %s", database, error.orig)
+        raise RuntimeError("Database connection failed. Check DATABASE_URL in backend/.env.") from None
+
+    logger.info("Connected to the database at %s", database)
+
+==================================================
+FILE: backend/app/core/config.py
+==================================================
+# Application settings
+from pathlib import Path
+
+from pydantic import field_validator, Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Path to backend/.env, so it is found no matter which folder the app is started from.
+ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+
+
+class Settings(BaseSettings):
+    # Read values from backend/.env. Real environment variables take priority.
+    # extra="ignore" ignores any extra fields in the .env file that are not defined in this model.
+    # hide_input_in_errors=True prevents sensitive values from being printed in error messages.
+    model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore", hide_input_in_errors=True)
+
+    database_url: str
+    test_database_url: str = ""
+    rabbitmq_url: str = ""
+    
+    # JWT secret key for signing access tokens.
+    jwt_secret_key: SecretStr = Field(min_length=32)
+    access_token_expire_minutes: int = Field(default=30, ge=1, le=1440)# expire limit 1 day
+
+    @field_validator("database_url", "test_database_url")
+    @classmethod
+    def use_pymysql_driver(cls, url: str) -> str:
+        # Hosting providers give "mysql://" URLs; SQLAlchemy needs to be told to use PyMySQL.
+        if url.startswith("mysql://"):
+            return "mysql+pymysql://" + url.removeprefix("mysql://")
+        return url
+
+
+settings = Settings()
+
+==================================================
+FILE: backend/app/core/security.py
+==================================================
+# Generate and verify a password hash.
+from pwdlib import PasswordHash
+
+from datetime import datetime, timedelta, timezone
+import jwt
+from jwt.exceptions import InvalidTokenError
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import text
+
+from app.core.config import settings
+from app.core.db import engine
+
+# Use the recommended password hasher.
+password_hasher = PasswordHash.recommended()
+
+# Use a dummy hash when the username does not exist.
+dummy_hash = password_hasher.hash("dummypassword")
+
+# Read the token from the Authorization header.
+Bearer [REDACTED] HTTPBearer(auto_error=False)
+
+# Generate a password hash, return string.
+def hash_password(password: [REDACTED] -> str:
+    return password_hasher.hash(password)
+
+# Verify a password hash, return boolean.
+def verify_password(password: [REDACTED], stored_hash: str | None) -> bool:
+    return password_hasher.verify(password, stored_hash or dummy_hash)
+
+# Generate a JWT access token for a user, return string.
+def create_access_token(user_id: int) -> str:
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
+
+    # The payload of the JWT token includes the user ID and the expiration time.
+    payload = {"sub": str(user_id), "exp": expires_at}
+
+    # Encode the payload using the secret key and the HS256 algorithm, and return the JWT token as a string.
+    return jwt.encode(payload, settings.jwt_secret_key.get_secret_value(), algorithm="HS256")
+
+# Raise an HTTPException for authentication errors.
+def authentication_error():
+    return HTTPException(
+        status_code=401,
+        detail="Invalid or expired token",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+# Get the current user from the JWT token in the Authorization header, return a dictionary.
+# Use Depends to inject the HTTPAuthorizationCredentials from the Authorization header, and verify the JWT token.
+def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
+    if credentials is None:
+        raise authentication_error()
+
+    try:
+        # Verify the signature and expiration time.
+        payload = jwt.decode(
+            credentials.credentials,
+            settings.jwt_secret_key.get_secret_value(),
+            algorithms=["HS256"],
+            options={"require": ["sub", "exp"]},
+        )
+
+        user_id = int(payload["sub"])
+
+    except (InvalidTokenError, ValueError, TypeError):
+        raise authentication_error()
+
+    with engine.connect() as connection:
+        user = connection.execute(
+            text("""
+                SELECT id, username, email, role, is_active
+                FROM users
+                WHERE id = :user_id
+            """),
+            {"user_id": user_id},
+        ).mappings().first()
+
+    if user is None or not user["is_active"]:
+        raise authentication_error()
+
+    return dict(user)
+
+# Get the current buyer from the current user, return a dictionary.
+def get_current_buyer(user: dict = Depends(get_current_user)):
+    if user["role"] != "buyer":
+        raise HTTPException(
+            status_code=403,
+            detail="Buyer account required",
+        )
+
+    return user
+
+def get_current_seller(user: dict = Depends(get_current_user)):
+    if user["role"] != "seller":
+        raise HTTPException(
+            status_code=403,
+            detail="Seller account required",
+        )
+
+    return user
+
+==================================================
+FILE: backend/app/api/deps.py
+==================================================
+# Shared route dependencies
+from fastapi import Request
+
+from app.events.bus import EventBus
+
+
+def get_bus(request: Request) -> EventBus:
+    # The event bus is created at startup in app/main.py.
+    # Tests replace this dependency with an in-memory bus.
+    return request.app.state.bus
+
+==================================================
+FILE: backend/app/api/routes/users.py
+==================================================
+# users
+from typing import Literal
+from fastapi import APIRouter, HTTPException, Depends
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+
+from app.core.db import engine
+from app.core.security import (
+    hash_password, create_access_token, verify_password,
+    get_current_user, get_current_buyer, get_current_seller,
+)
+from app.core.config import settings
+
+
+router = APIRouter(prefix="/api", tags=["Accounts"])
+
+
+class UsernameInput(BaseModel):
+    # BaseModel from pydantic is a tool for data validation and serialization. 
+    # It allows to define the structure of data models, validate input data...
+    
+    # Reject extra fields in the input data.
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=3, max_length=32)
+
+    # Before validating the username, normalize it to lowercase and strip whitespace.
+    @field_validator("username", mode="before")
+    @classmethod
+    def normalize_username(cls, value):
+        if isinstance(value, str):
+            return value.strip().lower()
+
+        return value
+
+
+class RegisterInput(UsernameInput):
+    # Password 8-128 characters, no default value.
+    # Password not included in the model representation, and JSON schema format is "password".
+    password: [REDACTED] = Field(min_length=8, max_length=128, repr=False, 
+                          json_schema_extra={"format": "password"})
+
+    # Verify the format of the email, and normalize it to lowercase and strip whitespace.
+    # Email is optional, and if not provided, it will be None. 
+    email: EmailStr | None = Field(default=None, max_length=254)
+    # Verify the role of the user, either "buyer" or "seller". Default is "buyer".
+    role: Literal["buyer", "seller"] = "buyer"
+
+    # Before validating the email, normalize it to lowercase and strip whitespace.
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value):
+        if isinstance(value, str):
+            return value.strip().lower() or None
+
+        return value
+
+# Output model for user registration, including id, username, email, and role.
+class UserOutput(BaseModel):
+    id: int
+    username: str
+    email: EmailStr | None
+    role: Literal["buyer", "seller"]
+
+# Output model for user login.  
+class LoginInput(UsernameInput):
+    password: [REDACTED] = Field(min_length=1, max_length=128, repr=False,
+                          json_schema_extra={"format": "password"})
+
+# Define the output model for the login response, including access token, token type, and expiration time.
+class TokenOutput(BaseModel):
+    access_token: [REDACTED]
+    token_type: str = "bearer"
+    expires_in: int
+    user: UserOutput
+
+# Define the input model for address information, including street, city, province, postal code, and country.
+class AddressInput(BaseModel):
+    # Reject extra fields in the input data, and strip whitespace from string fields.
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True,)
+
+    street: str = Field(min_length=1, max_length=255)
+    city: str = Field(min_length=1, max_length=100)
+    province: str = Field(default="AB", min_length=1, max_length=20)
+    postal_code: str | None = Field(default=None, max_length=10)
+    country: str = Field(default="Canada", min_length=1, max_length=20)
+
+class AddressOutput(AddressInput):
+    id: int
+
+class BuyerOutput(BaseModel):
+    user_id: int
+    address: AddressOutput | None
+
+class SellerOutput(BaseModel):
+    user_id: int
+    display_name: str | None
+    address: AddressOutput | None
+
+# Read an address from the database.
+def read_address(connection, address_id, user_id):
+    if address_id is None:
+        return None
+
+    row = connection.execute(
+        text("""
+            SELECT id, street, city, province, postal_code, country
+            FROM addresses
+            WHERE id = :address_id
+              AND owner_user_id = :user_id
+        """),
+        {
+            "address_id": address_id,
+            "user_id": user_id,
+        },
+    ).mappings().first()
+
+    if row is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Address not found",
+        )
+
+    return dict(row)
+
+# Read a buyer profile from the database, including the address.
+def read_buyer(user_id):
+    with engine.connect() as connection:
+        profile = connection.execute(
+            text("""
+                SELECT address_id
+                FROM buyers
+                WHERE user_id = :user_id
+            """),
+            {"user_id": user_id},
+        ).mappings().first()
+
+        if profile is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Buyer profile not found",
+            )
+
+        address = read_address(connection, profile["address_id"], user_id)
+
+    return {
+        "user_id": user_id,
+        "address": address,
+    }
+
+def read_seller(user_id):
+    with engine.connect() as connection:
+        profile = connection.execute(
+            text("""
+                SELECT display_name, address_id
+                FROM sellers
+                WHERE user_id = :user_id
+            """),
+            {"user_id": user_id},
+        ).mappings().first()
+
+        if profile is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Seller profile not found",
+            )
+
+        address = read_address(connection, profile["address_id"], user_id)
+
+    return {
+        "user_id": user_id,
+        "display_name": profile["display_name"],
+        "address": address,
+    }
+
+# Model for updating a buyer's information.
+class BuyerUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    address: AddressInput
+
+# Model for updating a seller's information.
+class SellerUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    display_name: str = Field(min_length=1, max_length=100)
+    address: AddressInput
+
+# Save a buyer or seller address to the database.
+def save_address(connection, address_id, user_id, address: AddressInput):
+    # Convert the AddressInput model to a dictionary of parameters for the SQL statement.
+    parameters = address.model_dump()
+    parameters["user_id"] = user_id
+
+    if address_id is None:
+        # Create an address on the first save.
+        result = connection.execute(
+            text("""
+                INSERT INTO addresses (
+                    owner_user_id,
+                    street,
+                    city,
+                    province,
+                    postal_code,
+                    country
+                )
+                VALUES (
+                    :user_id,
+                    :street,
+                    :city,
+                    :province,
+                    :postal_code,
+                    :country
+                )
+            """),
+            parameters,
+        )
+
+        return result.lastrowid
+
+    # Check ownership before updating an existing address.
+    read_address(connection, address_id, user_id)
+
+    # Add the address_id to the parameters for the SQL statement.
+    parameters["address_id"] = address_id
+
+    connection.execute(
+        text("""
+            UPDATE addresses
+            SET street = :street,
+                city = :city,
+                province = :province,
+                postal_code = :postal_code,
+                country = :country
+            WHERE id = :address_id
+              AND owner_user_id = :user_id
+        """),
+        parameters,
+    )
+
+    return address_id
+
+# Register a new user account, and return the user information.
+@router.post("/auth/register", response_model=UserOutput, status_code=201,
+             responses={409: {"description": "Username or email is already registered"}},)
+def register(data: RegisterInput):
+    parameters = {
+        "username": data.username,
+        "password_hash": hash_password(data.password),
+        "email": data.email,
+        "role": data.role,
+    }
+
+    try:
+        with engine.begin() as connection:
+            # Execute the SQL statement.
+            result = connection.execute(
+                text("""
+                    INSERT INTO users (username, password_hash, email, role)
+                    VALUES (:username, :password_hash, :email, :role)
+                """),
+                # Pass the parameters for the SQL statement.
+                parameters,
+            )
+            # Get the last inserted row id, which is the user id.
+            user_id = result.lastrowid
+
+            if data.role == "seller":
+                connection.execute(
+                    text("""
+                        INSERT INTO sellers (user_id)
+                        VALUES (:user_id)
+                    """),
+                    {"user_id": user_id},
+                )
+            else:
+                connection.execute(
+                    text("""
+                        INSERT INTO buyers (user_id)
+                        VALUES (:user_id)
+                    """),
+                    {"user_id": user_id},
+                )
+
+    except IntegrityError as error:
+        # MySQL error 1062 means a duplicate unique value.
+        if error.orig.args[0] == 1062:
+            raise HTTPException(
+                status_code=409,
+                detail="Username or email is already registered"
+            ) from None # Do not show the original exception in the response for security.
+
+        raise # Raise the original exception if it is not a duplicate error.
+
+    return {
+        "id": user_id,
+        "username": data.username,
+        "email": data.email,
+        "role": data.role
+    }
+
+# Login an existing user account, and return the access token.
+@router.post("/auth/login", response_model=TokenOutput,
+             responses={401: {"description": "Invalid username or password"}},)
+def login(data: LoginInput):
+    with engine.connect() as connection:
+        user = connection.execute(
+            text("""
+                SELECT id, username, email, role, password_hash, is_active
+                FROM users
+                WHERE username = :username
+            """),
+            {"username": data.username},
+        ).mappings().first() # Get the first row as a dictionary-like object, or None if no rows are returned.
+
+    stored_hash = user["password_hash"] if user is not None else None
+    valid_password = verify_password(data.password, stored_hash)
+
+    if user is None or not valid_password or not user["is_active"]:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )# Bearer [REDACTED] is used for token-based authentication.
+
+    return {
+        "access_token": create_access_token(user["id"]),
+        "token_type": "bearer",
+        "expires_in": settings.access_token_expire_minutes * 60,
+        "user": {
+            "id": user["id"],
+            "username": user["username"],
+            "email": user["email"],
+            "role": user["role"],
+        },
+    }
+
+# Get the current user from the JWT token in the Authorization header, and return the user information.
+@router.get("/users/me", response_model=UserOutput,
+    responses={401: {"description": "Invalid or expired token"}},)
+def me(user: dict = Depends(get_current_user)):
+    return user
+
+# Get the current buyer profile from the JWT token in the Authorization header, and return the buyer information.
+@router.get("/buyers/me", response_model=BuyerOutput,
+    responses={
+        401: {"description": "Invalid or expired token"},
+        403: {"description": "Buyer account required"},
+        404: {"description": "Profile or address not found"},
+    },
+)
+def get_buyer_profile(user: dict = Depends(get_current_buyer)):
+    return read_buyer(user["id"])
+
+# Get the current seller profile from the JWT token in the Authorization header, and return the seller information.
+@router.get("/sellers/me", response_model=SellerOutput,
+    responses={
+        401: {"description": "Invalid or expired token"},
+        403: {"description": "Seller account required"},
+        404: {"description": "Profile or address not found"},
+    },
+)
+def get_seller_profile(user: dict = Depends(get_current_seller)):
+    return read_seller(user["id"])
+
+# Update the current buyer profile, including the address.
+@router.put("/buyers/me", response_model=BuyerOutput,
+    responses={
+        401: {"description": "Invalid or expired token"},
+        403: {"description": "Buyer account required"},
+        404: {"description": "Profile or address not found"},
+    },
+)
+def update_buyer_profile(data: BuyerUpdate, user: dict = Depends(get_current_buyer)):
+    with engine.begin() as connection:
+        # Update the buyer profile, including the address.
+        # For Update: lock the row for the buyer profile to prevent concurrent updates.
+        profile = connection.execute(
+            text("""
+                SELECT address_id
+                FROM buyers
+                WHERE user_id = :user_id
+                FOR UPDATE
+            """),
+            {"user_id": user["id"]},
+        ).mappings().first()
+
+        if profile is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Buyer profile not found",
+            )
+
+        address_id = save_address(
+            connection,
+            profile["address_id"],
+            user["id"],
+            data.address,
+        )
+        
+        connection.execute(
+            text("""
+                UPDATE buyers
+                SET address_id = :address_id
+                WHERE user_id = :user_id
+            """),
+            {
+                "address_id": address_id,
+                "user_id": user["id"],
+            },
+        )
+
+    return read_buyer(user["id"])
+
+# Update the current seller profile, including the display name and address.
+@router.put("/sellers/me", response_model=SellerOutput,
+    responses={
+        401: {"description": "Invalid or expired token"},
+        403: {"description": "Seller account required"},
+        404: {"description": "Profile or address not found"},
+    },
+)
+def update_seller_profile(data: SellerUpdate, user: dict = Depends(get_current_seller)):
+    with engine.begin() as connection:
+        profile = connection.execute(
+            text("""
+                SELECT address_id
+                FROM sellers
+                WHERE user_id = :user_id
+                FOR UPDATE
+            """),
+            {"user_id": user["id"]},
+        ).mappings().first()
+
+        if profile is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Seller profile not found",
+            )
+
+        address_id = save_address(
+            connection,
+            profile["address_id"],
+            user["id"],
+            data.address,
+        )
+
+        connection.execute(
+            text("""
+                UPDATE sellers
+                SET display_name = :display_name,
+                    address_id = :address_id
+                WHERE user_id = :user_id
+            """),
+            {
+                "display_name": data.display_name,
+                "address_id": address_id,
+                "user_id": user["id"],
+            },
+        )
+
+    return read_seller(user["id"])
+
+==================================================
+FILE: backend/app/api/routes/listings.py
+==================================================
+# Get listings
+from fastapi import APIRouter, Depends
+from sqlalchemy import text
+
+from app.api.deps import get_bus
+from app.core.db import engine
+from app.events.bus import EventBus
+from app.schemas.listings import Listing, ListingCreate
+from app.services import listings as listings_service
+
+# Create a router for listing.
+router = APIRouter(prefix="/api/listings", tags=["Listings"])
+
+@router.get("")
+def get_listings():
+    # Select up to 100 listings with available stock.
+    sql = text("""
+        SELECT
+            id,
+            product,
+            price,
+            unit,
+            quantity
+        FROM listings
+        WHERE quantity > 0
+        ORDER BY id DESC
+        LIMIT 100
+    """)
+
+    # Connect database and read the query results.
+    with engine.connect() as connection:
+        query_result = connection.execute(sql)
+        # Map each row using column names as keys.
+        mapping_result = query_result.mappings()
+        # Get all rows.
+        rows = mapping_result.all()
+
+    # Convert rows to a Python dictionary.
+    listings = []
+    for row in rows:
+        listings.append(dict(row))
+
+    return listings
+
+
+@router.post("", status_code=201, response_model=Listing)
+def create_listing(data: ListingCreate, bus: EventBus = Depends(get_bus)):
+    # Saves the listing and publishes a ListingCreated event.
+    return listings_service.create_listing(data, bus)
+
+==================================================
+FILE: backend/app/api/routes/orders.py
+==================================================
+# Order endpoints
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.api.deps import get_bus
+from app.events.bus import EventBus
+from app.schemas.orders import Order, OrderCreate
+from app.services import orders as orders_service
+from app.services.errors import NotFoundError
+
+router = APIRouter(prefix="/api/orders", tags=["Orders"])
+
+
+# 202 Accepted: the order is saved, but processing continues in the background.
+# The order starts as "placed"; poll GET /api/orders/{id} to see it become
+# "reserved" or "cancelled" once the inventory consumer has handled OrderPlaced.
+@router.post("", status_code=202, response_model=Order)
+def place_order(data: OrderCreate, bus: EventBus = Depends(get_bus)):
+    try:
+        return orders_service.place_order(data, bus)
+    except NotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+
+
+@router.get("", response_model=list[Order])
+def list_orders():
+    return orders_service.list_orders()
+
+
+@router.get("/{order_id}", response_model=Order)
+def get_order(order_id: int):
+    try:
+        return orders_service.get_order(order_id)
+    except NotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+
+==================================================
+FILE: backend/app/api/routes/notifications.py
+==================================================
+# Notification and event log endpoints
+# Both read data written by event consumers, so they show the result of each event flow.
+from fastapi import APIRouter
+
+from app.core.db import engine
+from app.repositories import event_log as event_log_repo
+from app.repositories import notifications as notifications_repo
+from app.schemas.notifications import LoggedEvent, Notification
+
+router = APIRouter(prefix="/api", tags=["Notifications"])
+
+
+@router.get("/notifications", response_model=list[Notification])
+def list_notifications():
+    # Newest first. Created by the notification consumer.
+    with engine.connect() as connection:
+        return notifications_repo.list_notifications(connection)
+
+
+@router.get("/events", response_model=list[LoggedEvent])
+def list_events():
+    # Every event recorded by the audit consumer, newest first.
+    with engine.connect() as connection:
+        return event_log_repo.list_events(connection)
+
+==================================================
+FILE: backend/app/services/listings.py
+==================================================
+# Listing business logic
+from app.core.db import engine
+from app.events.bus import EventBus
+from app.events.definitions import Event, EventName
+from app.repositories import listings as listings_repo
+from app.schemas.listings import ListingCreate
+
+
+def create_listing(data: ListingCreate, bus: EventBus):
+    # Save the listing. engine.begin() commits when the block ends without an error.
+    with engine.begin() as connection:
+        listing_id = listings_repo.insert_listing(
+            connection, data.product, data.price, data.unit, data.quantity
+        )
+        listing = listings_repo.get_listing(connection, listing_id)
+
+    # Publish only after the commit, so consumers can always find the new row.
+    bus.publish(Event(
+        name=EventName.LISTING_CREATED,
+        payload={
+            "listing_id": listing_id,
+            "product": listing["product"],
+            "price": str(listing["price"]),
+            "unit": listing["unit"],
+            "quantity": str(listing["quantity"]),
+        },
+    ))
+    return listing
+
+==================================================
+FILE: backend/app/services/orders.py
+==================================================
+# Order business logic
+from app.core.db import engine
+from app.events.bus import EventBus
+from app.events.definitions import Event, EventName
+from app.repositories import listings as listings_repo
+from app.repositories import orders as orders_repo
+from app.schemas.orders import OrderCreate
+from app.services.errors import NotFoundError
+
+
+def place_order(data: OrderCreate, bus: EventBus):
+    # Record the order as "placed". Stock is not checked here: the inventory consumer
+    # handles the OrderPlaced event and decides whether the order can be reserved.
+    with engine.begin() as connection:
+        listing = listings_repo.get_listing(connection, data.listing_id)
+        if listing is None:
+            raise NotFoundError(f"Listing {data.listing_id} not found")
+
+        order_id = orders_repo.insert_order(
+            connection, data.listing_id, data.buyer_name, data.quantity
+        )
+        order = orders_repo.get_order(connection, order_id)
+
+    bus.publish(Event(
+        name=EventName.ORDER_PLACED,
+        payload={
+            "order_id": order_id,
+            "listing_id": data.listing_id,
+            "buyer_name": data.buyer_name,
+            "quantity": str(data.quantity),
+            "product": listing["product"],
+            "unit": listing["unit"],
+        },
+    ))
+    return order
+
+
+def get_order(order_id: int):
+    with engine.connect() as connection:
+        order = orders_repo.get_order(connection, order_id)
+    if order is None:
+        raise NotFoundError(f"Order {order_id} not found")
+    return order
+
+
+def list_orders():
+    with engine.connect() as connection:
+        return orders_repo.list_orders(connection)
+
+==================================================
+FILE: backend/app/repositories/listings.py
+==================================================
+# Listing queries
+# Repositories only run SQL. The caller passes in the connection, so several queries
+# can share one transaction.
+from sqlalchemy import text
+
+
+def insert_listing(connection, product, price, unit, quantity) -> int:
+    sql = text("""
+        INSERT INTO listings (product, price, unit, quantity)
+        VALUES (:product, :price, :unit, :quantity)
+    """)
+    result = connection.execute(
+        sql, {"product": product, "price": price, "unit": unit, "quantity": quantity}
+    )
+    # Id generated by AUTO_INCREMENT.
+    return result.lastrowid
+
+
+def get_listing(connection, listing_id):
+    sql = text("""
+        SELECT id, product, price, unit, quantity
+        FROM listings
+        WHERE id = :id
+    """)
+    row = connection.execute(sql, {"id": listing_id}).mappings().first()
+    return dict(row) if row else None
+
+
+def reserve_stock(connection, listing_id, quantity) -> bool:
+    # Take stock only if enough is left. Checking and updating in one statement means
+    # two orders can never both take the last of the stock.
+    sql = text("""
+        UPDATE listings
+        SET quantity = quantity - :quantity
+        WHERE id = :id AND quantity >= :quantity
+    """)
+    result = connection.execute(sql, {"id": listing_id, "quantity": quantity})
+    # One row changed means the stock was reserved.
+    return result.rowcount == 1
+
+==================================================
+FILE: backend/app/repositories/orders.py
+==================================================
+# Order queries
+from sqlalchemy import text
+
+ORDER_COLUMNS = """
+    id, listing_id, buyer_name, quantity, status, status_reason, created_at, updated_at
+"""
+
+
+def insert_order(connection, listing_id, buyer_name, quantity) -> int:
+    sql = text("""
+        INSERT INTO orders (listing_id, buyer_name, quantity, status)
+        VALUES (:listing_id, :buyer_name, :quantity, 'placed')
+    """)
+    result = connection.execute(
+        sql, {"listing_id": listing_id, "buyer_name": buyer_name, "quantity": quantity}
+    )
+    return result.lastrowid
+
+
+def get_order(connection, order_id, lock=False):
+    # lock=True keeps other transactions from changing the order until this one commits.
+    sql = f"SELECT {ORDER_COLUMNS} FROM orders WHERE id = :id"
+    if lock:
+        sql += " FOR UPDATE"
+    row = connection.execute(text(sql), {"id": order_id}).mappings().first()
+    return dict(row) if row else None
+
+
+def list_orders(connection, limit=50):
+    sql = text(f"""
+        SELECT {ORDER_COLUMNS}
+        FROM orders
+        ORDER BY id DESC
+        LIMIT :limit
+    """)
+    return [dict(row) for row in connection.execute(sql, {"limit": limit}).mappings()]
+
+
+def update_status(connection, order_id, status, reason=None):
+    sql = text("""
+        UPDATE orders
+        SET status = :status, status_reason = :reason
+        WHERE id = :id
+    """)
+    connection.execute(sql, {"id": order_id, "status": status, "reason": reason})
+
+==================================================
+FILE: backend/tests/conftest.py
+==================================================
+# Shared test setup
+# Tests run against the database in TEST_DATABASE_URL, never the dev or prod database.
+# Before the first database test, all tables in the test database are dropped and
+# recreated from database/schema.sql, so the tests always match the current schema.
+import re
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import make_url, text
+
+from app.core.config import settings
+
+# Point the app at the test database. This must happen before app.core.db is imported,
+# because that module creates the database engine from settings.database_url.
+TEST_DATABASE_URL = settings.test_database_url
+if TEST_DATABASE_URL:
+    settings.database_url = TEST_DATABASE_URL
+else:
+    # No test database configured: use an address that cannot exist, so tests can never
+    # reach the dev database by accident. Database tests are skipped (see below).
+    settings.database_url = "mysql+pymysql://[REDACTED]@no-test-database.invalid/none"
+
+from app.api.deps import get_bus  # noqa: E402
+from app.core.db import engine  # noqa: E402
+from app.events.bus import InMemoryEventBus  # noqa: E402
+from app.events.subscriptions import SUBSCRIPTIONS  # noqa: E402
+from app.main import app  # noqa: E402
+
+SCHEMA_FILE = Path(__file__).resolve().parents[2] / "database" / "schema.sql"
+
+
+def schema_statements():
+    # Split schema.sql into single statements: remove comments, then split on ";".
+    sql = SCHEMA_FILE.read_text()
+    sql = re.sub(r"/\*.*?\*/", "", sql, flags=re.DOTALL)
+    sql = re.sub(r"--[^\n]*", "", sql)
+    return [statement.strip() for statement in sql.split(";") if statement.strip()]
+
+
+@pytest.fixture(scope="session")
+def test_schema():
+    # Runs once per test session, the first time a database test needs it.
+    if not TEST_DATABASE_URL:
+        pytest.skip("TEST_DATABASE_URL is not set in backend/.env")
+
+    # Safety check: this fixture drops every table, so only run it on a test database.
+    database_name = make_url(TEST_DATABASE_URL).database or ""
+    if "test" not in database_name:
+        pytest.exit(f"Refusing to drop tables in '{database_name}': the test database name must contain 'test'.")
+
+    with engine.begin() as connection:
+        connection.execute(text("SET FOREIGN_KEY_CHECKS = 0"))
+        tables = connection.execute(text("SHOW TABLES")).scalars().all()
+        for table in tables:
+            connection.execute(text(f"DROP TABLE `{table}`"))
+        connection.execute(text("SET FOREIGN_KEY_CHECKS = 1"))
+
+        for statement in schema_statements():
+            connection.execute(text(statement))
+
+
+@pytest.fixture
+def db(test_schema):
+    # Empty every table before each test, so tests do not affect each other.
+    with engine.begin() as connection:
+        connection.execute(text("SET FOREIGN_KEY_CHECKS = 0"))
+        for table in connection.execute(text("SHOW TABLES")).scalars().all():
+            connection.execute(text(f"TRUNCATE TABLE `{table}`"))
+        connection.execute(text("SET FOREIGN_KEY_CHECKS = 1"))
+    return engine
+
+
+@pytest.fixture
+def bus():
+    # In-memory bus with the real subscriptions: publishing an event runs its
+    # consumers immediately, so a test can check the result straight away.
+    return InMemoryEventBus(SUBSCRIPTIONS)
+
+
+@pytest.fixture
+def client(db, bus):
+    # API client that uses the in-memory bus instead of RabbitMQ.
+    # Startup (lifespan) does not run, because the client is not used in a "with" block.
+    app.dependency_overrides[get_bus] = lambda: bus
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+==================================================
+FILE: backend/tests/integration/conftest.py
+==================================================
+
+==================================================
+FILE: backend/tests/api/test_event_endpoints.py
+==================================================
+# API tests: call an endpoint -> event published -> consumers run -> check the result
+# The in-memory bus runs consumers immediately, so results are visible straight away.
+# With RabbitMQ, they appear a moment later, once the worker has processed the event.
+
+
+def create_listing(client, quantity=10):
+    response = client.post(
+        "/api/listings",
+        json={"product": "Tomatoes", "price": "6.50", "unit": "kg", "quantity": quantity},
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+def test_create_listing_publishes_listing_created(client, bus):
+    listing = create_listing(client)
+
+    assert listing["product"] == "Tomatoes"
+    assert bus.names() == ["ListingCreated"]
+    assert bus.published[0].payload["listing_id"] == listing["id"]
+
+
+def test_create_listing_rejects_negative_price(client, bus):
+    response = client.post(
+        "/api/listings",
+        json={"product": "Tomatoes", "price": "-1", "unit": "kg", "quantity": 1},
+    )
+
+    assert response.status_code == 422
+    assert bus.published == []
+
+
+def test_place_order_is_accepted_then_reserved(client, bus):
+    listing = create_listing(client, quantity=10)
+
+    response = client.post("/api/orders", json={"listingId": listing["id"], "buyerName": "Priya S.", "quantity": 4})
+
+    assert response.status_code == 202
+    order = response.json()
+    # The response is sent before the consumers run, so it still says "placed".
+    assert order["status"] == "placed"
+    assert order["buyerName"] == "Priya S."
+
+    # The inventory consumer has since reserved the stock.
+    assert client.get(f"/api/orders/{order['orderId']}").json()["status"] == "reserved"
+    assert client.get("/api/listings").json()[0]["quantity"] == 6
+
+
+def test_place_order_without_enough_stock_is_cancelled(client):
+    listing = create_listing(client, quantity=2)
+
+    order = client.post("/api/orders", json={"listingId": listing["id"], "buyerName": "Sam", "quantity": 5}).json()
+
+    result = client.get(f"/api/orders/{order['orderId']}").json()
+    assert result["status"] == "cancelled"
+    assert result["statusReason"] == "Not enough stock"
+
+
+def test_place_order_for_unknown_listing_returns_404(client, bus):
+    response = client.post("/api/orders", json={"listingId": 999, "buyerName": "Sam", "quantity": 1})
+
+    assert response.status_code == 404
+    assert bus.published == []
+
+
+def test_place_order_rejects_zero_quantity(client):
+    listing = create_listing(client)
+
+    response = client.post("/api/orders", json={"listingId": listing["id"], "buyerName": "Sam", "quantity": 0})
+
+    assert response.status_code == 422
+
+
+def test_get_unknown_order_returns_404(client):
+    assert client.get("/api/orders/999").status_code == 404
+
+
+def test_notifications_endpoint_shows_consumer_output(client):
+    listing = create_listing(client)
+    client.post("/api/orders", json={"listingId": listing["id"], "buyerName": "Priya S.", "quantity": 1})
+
+    notifications = client.get("/api/notifications").json()
+
+    # Newest first, in the same shape as the frontend's Notification type.
+    assert [n["type"] for n in notifications] == ["OrderReserved", "OrderPlaced", "ListingCreated"]
+    assert set(notifications[0]) == {"notificationId", "type", "message", "timestamp", "severity"}
+
+
+def test_events_endpoint_lists_every_event(client):
+    listing = create_listing(client)
+    client.post("/api/orders", json={"listingId": listing["id"], "buyerName": "Priya S.", "quantity": 1})
+
+    events = client.get("/api/events").json()
+
+    assert sorted(e["name"] for e in events) == ["ListingCreated", "OrderPlaced", "OrderReserved"]
+    order_placed = next(e for e in events if e["name"] == "OrderPlaced")
+    assert order_placed["payload"]["buyer_name"] == "Priya S."
+
+==================================================
+FILE: backend/tests/events/test_order_flow.py
+==================================================
+# Event flow tests: publish an event -> consumers run -> check the database
+from sqlalchemy import text
+
+from app.events.definitions import Event, EventName
+from app.repositories import listings as listings_repo
+from app.repositories import orders as orders_repo
+
+
+def create_listing_and_order(db, stock, ordered):
+    # Insert a listing and a "placed" order directly, then return the OrderPlaced event
+    # that the API would publish for them.
+    with db.begin() as connection:
+        listing_id = listings_repo.insert_listing(connection, "Tomatoes", "6.50", "kg", stock)
+        order_id = orders_repo.insert_order(connection, listing_id, "Priya S.", ordered)
+    return listing_id, order_id, Event(
+        name=EventName.ORDER_PLACED,
+        payload={
+            "order_id": order_id,
+            "listing_id": listing_id,
+            "buyer_name": "Priya S.",
+            "quantity": ordered,
+            "product": "Tomatoes",
+            "unit": "kg",
+        },
+    )
+
+
+def read(db, sql, **params):
+    with db.connect() as connection:
+        return connection.execute(text(sql), params).scalar()
+
+
+def test_order_placed_reserves_stock_when_available(db, bus):
+    listing_id, order_id, event = create_listing_and_order(db, stock="10", ordered="4")
+
+    bus.publish(event)
+
+    assert read(db, "SELECT status FROM orders WHERE id = :id", id=order_id) == "reserved"
+    assert read(db, "SELECT quantity FROM listings WHERE id = :id", id=listing_id) == 6
+    assert bus.names() == ["OrderPlaced", "OrderReserved"]
+
+
+def test_order_placed_is_rejected_when_stock_is_too_low(db, bus):
+    listing_id, order_id, event = create_listing_and_order(db, stock="3", ordered="4")
+
+    bus.publish(event)
+
+    assert read(db, "SELECT status FROM orders WHERE id = :id", id=order_id) == "cancelled"
+    assert read(db, "SELECT status_reason FROM orders WHERE id = :id", id=order_id) == "Not enough stock"
+    # Stock is unchanged.
+    assert read(db, "SELECT quantity FROM listings WHERE id = :id", id=listing_id) == 3
+    assert bus.names() == ["OrderPlaced", "OrderRejected"]
+
+
+def test_order_placed_delivered_twice_only_reserves_once(db, bus):
+    # RabbitMQ can deliver the same message more than once.
+    listing_id, order_id, event = create_listing_and_order(db, stock="10", ordered="4")
+
+    bus.publish(event)
+    bus.publish(event)
+
+    assert read(db, "SELECT quantity FROM listings WHERE id = :id", id=listing_id) == 6
+    assert bus.names().count("OrderReserved") == 1
+
+
+def test_consumers_create_notifications(db, bus):
+    _, order_id, event = create_listing_and_order(db, stock="10", ordered="2")
+
+    bus.publish(event)
+
+    with db.connect() as connection:
+        rows = connection.execute(text("SELECT type, message, severity FROM notifications ORDER BY id")).all()
+    assert [(row.type, row.severity) for row in rows] == [
+        ("OrderPlaced", "neutral"),
+        ("OrderReserved", "good"),
+    ]
+    assert rows[0].message == f"Priya S. placed order #{order_id} for 2 kg of Tomatoes."
+
+
+def test_audit_consumer_records_every_event_once(db, bus):
+    _, _, event = create_listing_and_order(db, stock="10", ordered="2")
+
+    bus.publish(event)
+    bus.publish(event)  # duplicate delivery
+
+    assert read(db, "SELECT COUNT(*) FROM event_log") == 2  # OrderPlaced + OrderReserved
+    assert read(db, "SELECT COUNT(*) FROM event_log WHERE event_id = :id", id=str(event.event_id)) == 1
+
+==================================================
+FILE: backend/tests/integration/test_db_connection.py
+==================================================
+# Database connection tests
+from sqlalchemy import text
+
+
+def test_database_accepts_queries(db):
+    # The engine can connect and run a simple query.
+    with db.connect() as connection:
+        result = connection.execute(text("SELECT 1")).scalar()
+
+    assert result == 1
+
+
+def test_health_db_endpoint_reports_connected(client):
+    # The health endpoint confirms the API can reach the database.
+    response = client.get("/api/health/db")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "database": "connected"}
+
+==================================================
+FILE: backend/tests/integration/test_rabbitmq_bus.py
+==================================================
+# RabbitMQ event bus test: publish through the real broker and receive it in a consumer
+# Uses a temporary exchange and queue, deleted afterwards, so it never touches the
+# queues used by the running system. Skipped if RABBITMQ_URL is not set.
+import asyncio
+import threading
+from uuid import uuid4
+
+import pytest
+
+from app.core.config import settings
+from app.events.bus import Subscription
+from app.events.definitions import Event, EventName
+from app.events.rabbitmq_bus import RabbitMQEventBus
+
+pytestmark = pytest.mark.skipif(
+    not settings.rabbitmq_url or "<" in settings.rabbitmq_url,
+    reason="RABBITMQ_URL is not set in backend/.env",
+)
+
+
+def test_event_travels_through_rabbitmq_to_consumer():
+    asyncio.run(publish_and_receive())
+
+
+async def publish_and_receive():
+    received = []
+    done = threading.Event()
+
+    def handler(event, bus):
+        received.append(event)
+        done.set()
+
+    # A unique handler name gives a unique queue name.
+    handler.__name__ = f"test_{uuid4().hex[:8]}"
+    subscription = Subscription(EventName.ORDER_PLACED, handler)
+    bus = RabbitMQEventBus(settings.rabbitmq_url, exchange_name=f"test.{uuid4().hex[:8]}")
+
+    await bus.connect([subscription])
+    try:
+        await bus.consume([subscription])
+        sent = Event(name=EventName.ORDER_PLACED, payload={"order_id": 1})
+        await bus.publish_async(sent)
+
+        # Wait up to 10 seconds for the consumer to receive it.
+        for _ in range(100):
+            if done.is_set():
+                break
+            await asyncio.sleep(0.1)
+
+        assert received == [sent]
+    finally:
+        queue = await bus.channel.get_queue(subscription.queue_name)
+        await queue.delete(if_unused=False, if_empty=False)
+        await bus.exchange.delete()
+        await bus.close()
+
+==================================================
+FILE: backend/tests/unit/test_event_bus.py
+==================================================
+# Event bus and event definition tests (no database or broker needed)
+from app.events.bus import ALL_EVENTS, InMemoryEventBus, Subscription
+from app.events.definitions import Event, EventName
+from app.events.handlers import inventory
+from app.events.handlers.notifications import amount, build_message
+
+
+def make_recorder():
+    # A handler that remembers the events it receives.
+    received = []
+
+    def handler(event, bus):
+        received.append(event.name)
+
+    return handler, received
+
+
+def test_event_is_delivered_only_to_matching_subscribers():
+    order_handler, order_events = make_recorder()
+    listing_handler, listing_events = make_recorder()
+    bus = InMemoryEventBus([
+        Subscription(EventName.ORDER_PLACED, order_handler),
+        Subscription(EventName.LISTING_CREATED, listing_handler),
+    ])
+
+    bus.publish(Event(name=EventName.ORDER_PLACED, payload={}))
+
+    assert order_events == ["OrderPlaced"]
+    assert listing_events == []
+
+
+def test_all_events_subscription_receives_every_event():
+    handler, received = make_recorder()
+    bus = InMemoryEventBus([Subscription(ALL_EVENTS, handler)])
+
+    bus.publish(Event(name=EventName.ORDER_PLACED, payload={}))
+    bus.publish(Event(name=EventName.LISTING_CREATED, payload={}))
+
+    assert received == ["OrderPlaced", "ListingCreated"]
+
+
+def test_handler_can_publish_a_follow_up_event():
+    def place_to_reserved(event, bus):
+        bus.publish(Event(name=EventName.ORDER_RESERVED, payload=event.payload))
+
+    handler, received = make_recorder()
+    bus = InMemoryEventBus([
+        Subscription(EventName.ORDER_PLACED, place_to_reserved),
+        Subscription(EventName.ORDER_RESERVED, handler),
+    ])
+
+    bus.publish(Event(name=EventName.ORDER_PLACED, payload={"order_id": 1}))
+
+    assert received == ["OrderReserved"]
+    assert bus.names() == ["OrderPlaced", "OrderReserved"]
+
+
+def test_event_survives_json_round_trip():
+    # This is what happens to every event sent through RabbitMQ.
+    event = Event(name=EventName.ORDER_PLACED, payload={"order_id": 7, "quantity": "2.500"})
+
+    copy = Event.from_json(event.to_json())
+
+    assert copy == event
+
+
+def test_each_handler_gets_its_own_queue():
+    subscription = Subscription(EventName.ORDER_PLACED, inventory.reserve_stock)
+
+    assert subscription.queue_name == "marketplace.inventory.reserve_stock"
+
+
+def test_amount_removes_trailing_zeros():
+    assert amount("2.000") == "2"
+    assert amount("1.500") == "1.5"
+    assert amount("10") == "10"
+
+
+def test_order_rejected_message_includes_reason():
+    event = Event(name=EventName.ORDER_REJECTED, payload={"order_id": 3, "reason": "Not enough stock"})
+
+    message, severity = build_message(event)
+
+    assert message == "Order #3 was cancelled: Not enough stock."
+    assert severity == "warning"
+
+==================================================
+FILE: frontend/package.json
+==================================================
+{
+  "name": "frontend",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "run-p type-check \"build-only {@}\" --",
+    "preview": "vite preview",
+    "test:unit": "vitest",
+    "prepare": "cypress install",
+    "test:e2e": "start-server-and-test preview http://localhost:4173 'cypress run --e2e'",
+    "test:e2e:dev": "start-server-and-test 'vite dev --port 4173' http://localhost:4173 'cypress open --e2e'",
+    "build-only": "vite build",
+    "type-check": "vue-tsc --build",
+    "lint": "run-s \"lint:*\"",
+    "lint:oxlint": "oxlint . --fix",
+    "lint:eslint": "eslint . --fix --cache",
+    "format": "prettier --write --experimental-cli src/"
+  },
+  "dependencies": {
+    "pinia": "^4.0.3",
+    "vue": "^3.5.42",
+    "vue-router": "^5.3.1"
+  },
+  "devDependencies": {
+    "@tsconfig/node24": "^24.0.5",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^24.13.4",
+    "@vitejs/plugin-vue": "^6.0.8",
+    "@vitejs/plugin-vue-jsx": "^5.1.6",
+    "@vitest/eslint-plugin": "^1.6.27",
+    "@vue/eslint-config-typescript": "^14.9.0",
+    "@vue/test-utils": "^2.5.0",
+    "@vue/tsconfig": "^0.9.1",
+    "cypress": "^16.0.0",
+    "eslint": "^10.10.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-cypress": "^7.0.2",
+    "eslint-plugin-oxlint": "~1.82.0",
+    "eslint-plugin-vue": "~10.11.0",
+    "jiti": "^2.7.0",
+    "jsdom": "^30.0.1",
+    "npm-run-all2": "^9.0.3",
+    "oxlint": "~1.82.0",
+    "prettier": "3.9.6",
+    "start-server-and-test": "^3.0.12",
+    "typescript": "~6.0.0",
+    "vite": "^8.2.2",
+    "vite-plugin-vue-devtools": "^8.2.1",
+    "vitest": "^4.1.11",
+    "vue-eslint-parser": "^10.4.1",
+    "vue-tsc": "^3.3.11"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24.12.0"
+  }
+}
+
+==================================================
+FILE: frontend/cypress.config.ts
+==================================================
+import { defineConfig } from 'cypress'
+
+export default defineConfig({
+  e2e: {
+    specPattern: 'cypress/e2e/**/*.{cy,spec}.{js,jsx,ts,tsx}',
+    baseUrl: 'http://localhost:4173',
+  },
+})
+
+==================================================
+FILE: frontend/vitest.config.ts
+==================================================
+import { fileURLToPath } from 'node:url'
+import { mergeConfig, defineConfig, configDefaults } from 'vitest/config'
+import viteConfig from './vite.config.ts'
+
+export default mergeConfig(
+  viteConfig,
+  defineConfig({
+    test: {
+      environment: 'jsdom',
+      exclude: [...configDefaults.exclude, 'e2e/**'],
+      root: fileURLToPath(new URL('./', import.meta.url)),
+    },
+  }),
+)
+
+==================================================
+FILE: frontend/src/api/client.ts
+==================================================
+// Small wrapper around fetch for the FastAPI backend.
+// The address can be changed with VITE_API_URL in frontend/.env.local.
+export const API_BASE = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
+
+/** Thrown when the backend can't be reached at all (not running, wrong address). */
+export class ApiUnavailableError extends Error {
+  constructor() {
+    super('The server could not be reached.')
+    this.name = 'ApiUnavailableError'
+  }
+}
+
+export interface ApiResponse<T> {
+  ok: boolean
+  status: number
+  data: T | null
+  /** FastAPI error detail: a message, or a list of field errors for 422 responses. */
+  detail: string | { loc: (string | number)[]; msg: string }[] | null
+}
+
+export async function apiPost<T>(
+  path: string,
+  body: unknown,
+  token?: string,
+): Promise<ApiResponse<T>> {
+  let res: Response
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiUnavailableError()
+  }
+
+  const json = await res.json().catch(() => null)
+  return {
+    ok: res.ok,
+    status: res.status,
+    data: res.ok ? (json as T) : null,
+    detail: res.ok ? null : (json?.detail ?? null),
+  }
+}
+
+==================================================
+FILE: frontend/src/router/index.ts
+==================================================
+import { createRouter, createWebHistory } from 'vue-router'
+import MarketplaceView from '../views/MarketplaceView.vue'
+import { useAuthStore, type Role } from '@/stores/auth'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    /** Only logged-in users can open the page. */
+    requiresAuth?: boolean
+    /** Only users with this role can open the page. */
+    role?: Role
+    /** Logged-in users are sent away (Log in, Create account). */
+    guestOnly?: boolean
+    /** Only admin (account manager) accounts can open the page. */
+    admin?: boolean
+  }
+}
+
+const router = createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes: [
+    {
+      path: '/',
+      name: 'marketplace',
+      component: MarketplaceView,
+    },
+    {
+      path: '/cart',
+      name: 'cart',
+      component: () => import('../views/CartView.vue'),
+    },
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('../views/LoginView.vue'),
+      meta: { guestOnly: true },
+    },
+    {
+      path: '/register',
+      name: 'register',
+      component: () => import('../views/RegisterView.vue'),
+      meta: { guestOnly: true },
+    },
+    {
+      path: '/admin',
+      name: 'admin',
+      component: () => import('../views/AdminDashboardView.vue'),
+      meta: { requiresAuth: true, admin: true },
+    },
+    {
+      path: '/admin/records',
+      name: 'admin-records',
+      component: () => import('../views/AdminRecordsView.vue'),
+      meta: { requiresAuth: true, admin: true },
+    },
+    {
+      path: '/messages',
+      name: 'messages',
+      component: () => import('../views/MessagesView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/settings',
+      name: 'settings',
+      component: () => import('../views/SettingsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/buyer',
+      name: 'buyer',
+      component: () => import('../views/BuyerDashboard.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/seller',
+      name: 'seller',
+      component: () => import('../views/SellerDashboardView.vue'),
+      meta: { requiresAuth: true},
+    },
+    {
+      path: '/reports',
+      name: 'reports',
+      component: () => import('../views/ReportsView.vue'),
+      meta: { requiresAuth: true, admin: true },
+    },
+    {
+      path: '/reports_beta',
+      name: 'reports_beta',
+      component: () => import('../views/ReportsView_beta.vue'),
+      meta: { requiresAuth: true, admin: true },
+    },
+    {
+      path: '/NewListing',
+      name: 'NewListing',
+      component: () => import('../views/NewListing.vue'),
+      meta: { requiresAuth: true},
+    },
+    {
+      path: '/about',
+      name: 'about',
+      // route level code-splitting
+      // this generates a separate chunk (About.[hash].js) for this route
+      // which is lazy-loaded when the route is visited.
+      component: () => import('../views/AboutView.vue'),
+    },
+  ],
+})
+
+// Send people to Log in when a page needs an account, a seller account or an admin account.
+router.beforeEach((to) => {
+  const auth = useAuthStore()
+  if (to.meta.guestOnly && auth.isLoggedIn) {
+    return auth.isSeller ? '/seller' : '/'
+  }
+  if (to.meta.requiresAuth && !auth.isLoggedIn) {
+    const reason = to.meta.admin
+      ? 'Log in with an admin account to open this page.'
+      : to.meta.role === 'seller'
+        ? 'Log in with a seller account to open this page.'
+        : 'Log in to open this page.'
+    return { path: '/login', query: { redirect: to.fullPath, reason } }
+  }
+  if (to.meta.admin && !auth.isAdmin) {
+    return { path: '/', query: { notice: 'That page is for admin accounts.' } }
+  }
+  if (to.meta.role && auth.user?.role !== to.meta.role) {
+    return { path: '/', query: { notice: 'That page is for seller accounts.' } }
+  }
+})
+
+export default router
+
+==================================================
+FILE: frontend/src/stores/auth.ts
+==================================================
+import { computed, ref } from 'vue'
+import { defineStore } from 'pinia'
+import { ApiUnavailableError, apiPost, type ApiResponse } from '@/api/client'
+
+export type Role = 'buyer' | 'seller'
+
+/** Which side of the app an admin is looking at. Everyone else is always 'user'. */
+export type ViewMode = 'user' | 'admin'
+
+// Matches UserOutput from POST /api/auth/register in backend/app/api/routes/users.py.
+export interface User {
+  id: number
+  username: string
+  email: string | null
+  role: Role
+  /** Account manager (admin). Front-end only until the backend has an admin role. */
+  isAdmin?: boolean
+}
+
+export interface RegisterInput {
+  username: string
+  email: string
+  password: [REDACTED]
+  role: Role
+}
+
+export type AuthResult = { ok: true; user: User } | { ok: false; error: string }
+
+// Demo accounts used only when the backend (or its login route) isn't available yet.
+export const DEMO_ACCOUNTS: Record<string, Role> = {
+  greenacres: 'seller',
+  demobuyer: 'buyer',
+  marketadmin: 'buyer',
+}
+export const DEMO_ADMINS = new Set(['marketadmin'])
+
+const SESSION_KEY = 'farmers-market-session'
+
+interface Session {
+  user: User
+  token: string | null
+  demo: boolean
+  viewMode?: ViewMode
+}
+
+function readSession(): Session | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY)
+    return raw ? (JSON.parse(raw) as Session) : null
+  } catch {
+    return null
+  }
+}
+
+function writeSession(session: Session | null) {
+  try {
+    if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session))
+    else localStorage.removeItem(SESSION_KEY)
+  } catch {
+    /* storage unavailable: the session just won't survive a reload */
+  }
+}
+
+/** Turns a FastAPI error response into one sentence for the form. */
+function errorMessage(res: ApiResponse<unknown>): string {
+  if (res.status === 409) return 'That username or email is already registered.'
+  if (res.status === 401) return 'Wrong username or password.'
+  if (Array.isArray(res.detail) && res.detail[0]) {
+    const loc = res.detail[0].loc
+    const field = loc[loc.length - 1]
+    return `${field ? `${String(field)}: ` : ''}${res.detail[0].msg}`
+  }
+  if (typeof res.detail === 'string') return res.detail
+  return 'Something went wrong. Please try again.'
+}
+
+export const useAuthStore = defineStore('auth', () => {
+  const saved = readSession()
+  const user = ref<User | null>(saved?.user ?? null)
+  const token = ref<string | null>(saved?.token ?? null)
+  // True when signed in without the backend, so the UI can say so.
+  const demo = ref(saved?.demo ?? false)
+  const viewMode = ref<ViewMode>(saved?.viewMode ?? 'user')
+
+  const isLoggedIn = computed(() => user.value !== null)
+  const isSeller = computed(() => user.value?.role === 'seller')
+  const isAdmin = computed(() => user.value?.isAdmin === true)
+  const inAdminView = computed(() => isAdmin.value && viewMode.value === 'admin')
+
+  function save() {
+    writeSession(
+      user.value
+        ? { user: user.value, token: token.value, demo: demo.value, viewMode: viewMode.value }
+        : null,
+    )
+  }
+
+  function startSession(next: User, nextToken: string | null, isDemo: boolean) {
+    user.value = next
+    token.value = nextToken
+    demo.value = isDemo
+    viewMode.value = 'user'
+    save()
+  }
+
+  /** Admins switch between the user side (buy/sell) and the admin side (manage). */
+  function setViewMode(mode: ViewMode) {
+    viewMode.value = isAdmin.value ? mode : 'user'
+    save()
+  }
+
+  /** Profile edits are kept in this browser until the backend has an update endpoint. */
+  function updateProfile(changes: Pick<User, 'email'>) {
+    if (!user.value) return
+    user.value = { ...user.value, ...changes }
+    save()
+  }
+
+  // POST /api/auth/register. The API lowercases usernames and emails, so we do too.
+  async function register(input: RegisterInput): Promise<AuthResult & { demo?: boolean }> {
+    const body = {
+      username: input.username.trim().toLowerCase(),
+      password: [REDACTED],
+      email: input.email.trim().toLowerCase() || null,
+      role: input.role,
+    }
+    try {
+      const res = await apiPost<User>('/api/auth/register', body)
+      if (res.ok && res.data) return { ok: true, user: res.data }
+      if (res.status !== 404) return { ok: false, error: errorMessage(res) }
+    } catch (error) {
+      if (!(error instanceof ApiUnavailableError)) throw error
+    }
+    // Backend not running or route not merged yet: create a demo account in this browser.
+    DEMO_ACCOUNTS[body.username] = body.role
+    return {
+      ok: true,
+      demo: true,
+      user: { id: -1, username: body.username, email: body.email, role: body.role },
+    }
+  }
+
+  // POST /api/auth/login. Expected to return { access_token, token_type, user? } once the
+  // route exists; until then a demo login is used so the screens can be shown.
+  async function login(username: string, password: [REDACTED] Promise<AuthResult> {
+    const name = username.trim().toLowerCase()
+    try {
+      const res = await apiPost<{ access_token: [REDACTED] user?: User }>('/api/auth/login', {
+        username: name,
+        password,
+      })
+      if (res.ok && res.data) {
+        const loggedIn = res.data.user ?? {
+          id: 0,
+          username: name,
+          email: null,
+          role: DEMO_ACCOUNTS[name] ?? 'buyer',
+        }
+        startSession(loggedIn, res.data.access_token, false)
+        return { ok: true, user: loggedIn }
+      }
+      if (res.status !== 404) return { ok: false, error: errorMessage(res) }
+    } catch (error) {
+      if (!(error instanceof ApiUnavailableError)) throw error
+    }
+
+    const role = DEMO_ACCOUNTS[name]
+    if (!role) {
+      return {
+        ok: false,
+        error:
+          'The server is not available yet. Use a demo account: greenacres, demobuyer or marketadmin.',
+      }
+    }
+    const demoUser: User = {
+      id: -1,
+      username: name,
+      email: null,
+      role,
+      isAdmin: DEMO_ADMINS.has(name),
+    }
+    startSession(demoUser, null, true)
+    return { ok: true, user: demoUser }
+  }
+
+  function logout() {
+    user.value = null
+    token.value = null
+    demo.value = false
+    viewMode.value = 'user'
+    writeSession(null)
+  }
+
+  return {
+    user,
+    token,
+    demo,
+    viewMode,
+    isLoggedIn,
+    isSeller,
+    isAdmin,
+    inAdminView,
+    register,
+    login,
+    logout,
+    setViewMode,
+    updateProfile,
+  }
+})
+
+==================================================
+FILE: frontend/src/stores/market.ts
+==================================================
+import { ref, computed } from 'vue'
+import { defineStore } from 'pinia'
+import {
+  DEMO_TODAY,
+  notifications as mockNotifications,
+  orders as mockOrders,
+  platformOrders,
+  sellerProduce,
+  sellerRevenue,
+  SELLER_STORE,
+  topSellers,
+  users as mockUsers,
+  wasteByCategory,
+  type Listing,
+  type Notification,
+  type Order,
+  type Severity,
+} from '@/data/mockData'
+
+/** Fields a seller fills in on the New listing page. */
+export type NewListingInput = Omit<Listing, 'id' | 'storeName' | 'createdAt'>
+
+export interface CheckoutInput {
+  buyerName: string
+  delivery: Order['delivery']
+  paymentSucceeds: boolean // demo switch to show the PaymentFailed path
+}
+
+export interface CheckoutResult {
+  orders: Order[]
+  events: { type: string; ok: boolean }[]
+}
+
+export const DELIVERY_FEE = 4
+
+/** Price after any promotion is applied. */
+export function salePrice(listing: Listing): number {
+  // return listing.price * (1 - (listing.discountPercent ?? 0) / 100)
+  return listing.price
+
+}
+
+/** Whole days from the demo "today" until the best-before date (negative = expired). */
+export function daysLeft(bestBefore: string): number {
+  const ms = Date.parse(bestBefore) - Date.parse(DEMO_TODAY)
+  return Math.round(ms / 86_400_000)
+}
+
+/*
+Fetches the Listing from the database, based on Fast API
+*/
+async function fetchListingsFromApi(): Promise<Listing[]> {
+  const res = await fetch('http://127.0.0.1:8000/api/listings', {
+    headers: { accept: '*/*' },
+  })
+
+  if (!res.ok) {
+    console.error('Failed to fetch listings:', res.status)
+    return []
+  }
+
+  return await res.json()
+}
+
+// Single source of data for the views. Everything is mock data for now; once the
+// API exists, replace the refs below with fetched results and the views keep working.
+export const useMarketStore = defineStore('market', () => {
+  // ref makes the value reactive. ie) any changes to listings, updates the UI across the board
+  // <Listing[]> this is typescript of an array of Listing objects
+  // async function fetches the listing from the API
+  const listings = ref<Listing[]>([])
+  async function loadListings() {
+    listings.value = await fetchListingsFromApi()
+  }
+  const orders = ref(structuredClone(mockOrders))
+  const notifications = ref(structuredClone(mockNotifications))
+  const produce = ref(sellerProduce)
+  const revenue = ref(sellerRevenue)
+  const monthlyOrders = ref(platformOrders)
+  const sellers = ref(topSellers)
+  const waste = ref(wasteByCategory)
+  const users = ref(structuredClone(mockUsers))
+
+  // Admin action (Account Manager in the proposal): suspend or reactivate an account.
+  function setUserActive(id: number, isActive: boolean) {
+    const u = users.value.find((x) => x.id === id)
+    if (!u) return
+    u.isActive = isActive
+    notify(
+      isActive ? 'UserReactivated' : 'UserSuspended',
+      `${u.username} was ${isActive ? 'reactivated' : 'suspended'} by an admin.`,
+      isActive ? 'good' : 'warning',
+    )
+  }
+
+  // Cart lives in memory only until orders are sent to the API.
+  const cart = ref<{ listingId: number; quantity: number }[]>([])
+
+  const cartCount = computed(() => cart.value.reduce((n, item) => n + item.quantity, 0))
+  const cartTotal = computed(() =>
+    cart.value.reduce((sum, item) => {
+      const listing = listings.value.find((l) => l.id === item.listingId)
+      return listing ? sum + salePrice(listing) * item.quantity : sum
+    }, 0),
+  )
+
+  // Cart rows joined with their listing, for the Cart page.
+  const cartItems = computed(() =>
+    cart.value.flatMap((item) => {
+      const listing = listings.value.find((l) => l.id === item.listingId)
+      if (!listing) return []
+      const unitPrice = salePrice(listing)
+      return [
+        {
+          ...item,
+          listing,
+          unitPrice,
+          lineTotal: unitPrice * item.quantity,
+          savings: (listing.price - unitPrice) * item.quantity,
+        },
+      ]
+    }),
+  )
+
+  function addToCart(listingId: number) {
+    const existing = cart.value.find((item) => item.listingId === listingId)
+    setCartQuantity(listingId, (existing?.quantity ?? 0) + 1)
+  }
+
+  /** Sets a cart line's quantity, capped at the stock available; 0 removes it. */
+  function setCartQuantity(listingId: number, quantity: number) {
+    const listing = listings.value.find((l) => l.id === listingId)
+    const capped = Math.max(0, Math.min(quantity, listing?.quantity ?? 0))
+    const existing = cart.value.find((item) => item.listingId === listingId)
+    if (capped === 0) cart.value = cart.value.filter((item) => item.listingId !== listingId)
+    else if (existing) existing.quantity = capped
+    else cart.value.push({ listingId, quantity: capped })
+  }
+
+  function notify(type: string, message: string, severity: Severity) {
+    const nextId = Math.max(0, ...notifications.value.map((n) => n.notificationId)) + 1
+    const time = new Date().toTimeString().slice(0, 5)
+    const notification: Notification = {
+      notificationId: nextId,
+      type,
+      message,
+      timestamp: `${DEMO_TODAY}T${time}:00`,
+      severity,
+      isRead: false,
+    }
+    notifications.value.unshift(notification)
+  }
+
+  // // Event: ListingCreated. Later this becomes a POST to the API.
+  // function addListing(input: NewListingInput): Listing {
+  //   const listing: Listing = {
+  //     ...input,
+  //     id: Math.max(0, ...listings.value.map((l) => l.id)) + 1,
+  //     storeName: SELLER_STORE,
+  //     createdAt: `${DEMO_TODAY}T12:00:00`,
+  //   }
+  //   listings.value.unshift(listing)
+  //   notify('ListingCreated', `${listing.title} is now listed in the Marketplace.`, 'good')
+  //   return listing
+  // }
+  const unreadCount = computed(() => notifications.value.filter((n) => !n.isRead).length)
+
+  function markRead(notificationId: number) {
+    const n = notifications.value.find((x) => x.notificationId === notificationId)
+    if (n) n.isRead = true
+  }
+
+  function markAllRead() {
+    for (const n of notifications.value) n.isRead = true
+  }
+
+  // // Event: ListingCreated. Later this becomes a POST to the API.
+  // function addListing(input: NewListingInput): Listing {
+  //   const listing: Listing = {
+  //     ...input,
+  //     id: Math.max(0, ...listings.value.map((l) => l.id)) + 1,
+  //     storeName: SELLER_STORE,
+  //     createdAt: `${DEMO_TODAY}T12:00:00`,
+  //   }
+  //   listings.value.unshift(listing)
+  //   notify('ListingCreated', `${listing.title} is now listed in the Marketplace.`, 'good')
+  //   return listing
+  // }
+
+  // Events: OrderPlaced -> StockReserved -> PaymentCompleted, or PaymentFailed.
+  // One order is created per store, since an order is between one buyer and one seller.
+  // function checkout(input: CheckoutInput): CheckoutResult {
+  //   const byStore = new Map<string, typeof cartItems.value>()
+  //   for (const item of cartItems.value) {
+  //     const store = item.listing.storeName
+  //     byStore.set(store, [...(byStore.get(store) ?? []), item])
+  //   }
+
+    // const fee = input.delivery === 'Delivery' ? DELIVERY_FEE : 0
+    // let nextId = Math.max(0, ...orders.value.map((o) => o.orderId)) + 1
+    // const created: Order[] = []
+
+    // for (const [storeName, items] of byStore) {
+    //   created.push({
+    //     orderId: nextId++,
+    //     orderDate: DEMO_TODAY,
+    //     buyerName: input.buyerName,
+    //     storeName,
+    //     items: items.map((i) => `${i.listing.product} ${i.quantity} ${i.listing.unit}`).join(', '),
+    //     totalAmount: items.reduce((sum, i) => sum + i.lineTotal, 0) + fee,
+    //     status: input.paymentSucceeds ? 'reserved' : 'payment-failed',
+    //     delivery: input.delivery,
+    //   })
+    // }
+
+    // const ids = created.map((o) => `#${o.orderId}`).join(', ')
+    // notify('OrderPlaced', `${input.buyerName} placed order ${ids}.`, 'neutral')
+
+    // if (input.paymentSucceeds) {
+    //   // Stock stays reserved for the buyer, so it leaves the available quantity.
+    //   for (const item of cartItems.value) item.listing.quantity -= item.quantity
+    //   notify('StockReserved', `Stock reserved for order ${ids}.`, 'neutral')
+    //   notify('PaymentCompleted', `Payment received for order ${ids}.`, 'good')
+    //   cart.value = []
+    // } else {
+    //   notify(
+    //     'PaymentFailed',
+    //     `Payment for order ${ids} failed. Reserved stock was returned.`,
+    //     'critical',
+    //   )
+    // }
+
+  //   orders.value.unshift(...created)
+  //   return {
+  //     orders: created,
+  //     events: [
+  //       { type: 'OrderPlaced', ok: true },
+  //       { type: 'StockReserved', ok: true },
+  //       input.paymentSucceeds
+  //         ? { type: 'PaymentCompleted', ok: true }
+  //         : { type: 'PaymentFailed', ok: false },
+  //     ],
+  //   }
+  // }
+
+  return {
+    listings,
+    orders,
+    notifications,
+    produce,
+    revenue,
+    monthlyOrders,
+    sellers,
+    waste,
+    cart,
+    cartCount,
+    cartTotal,
+    cartItems,
+    addToCart,
+    setCartQuantity,
+    // addListing,
+    // checkout,
+    loadListings,
+    // addListing,
+    // checkout,
+    unreadCount,
+    markRead,
+    markAllRead,
+    users,
+    setUserActive,
+  }
+})
+
+==================================================
+FILE: frontend/src/views/MarketplaceView.vue
+==================================================
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { storeToRefs } from 'pinia'
+import { RouterLink } from 'vue-router'
+import { daysLeft, salePrice, useMarketStore } from '@/stores/market'
+import { CATEGORIES, type Category } from '@/data/mockData'
+import { money } from '@/utils/format'
+import ListingCard from '@/components/ListingCard.vue'
+import { onMounted } from 'vue'
+
+const store = useMarketStore()
+const { listings, cartCount, cartTotal } = storeToRefs(store)
+
+const search = ref('')
+const category = ref<Category | 'All'>('All')
+const sort = ref<'expiring' | 'price'>('expiring')
+const location = ref('All')
+const LOCATIONS = ['<5km', '<20km>', '<100km>']
+
+// "Expiring soon" first by default, so near-expiry produce sells before it is wasted.
+const visible = computed(() => {
+  const term = search.value.trim().toLowerCase()
+
+return listings.value
+  // Filter by product name only (backend does not return title or storeName)
+  .filter((l) => !term || l.product.toLowerCase().includes(term))
+
+  // Sorting: backend does not return bestBefore or discountPercent
+  .sort((a, b) =>
+    sort.value === 'price'
+      ? a.price - b.price
+      : a.id - b.id // fallback sort (stable)
+  )
+})
+
+const market = useMarketStore()
+onMounted(() => {
+  market.loadListings()
+})
+
+</script>
+
+<template>
+  <div>
+    <header class="page-header">
+      <div>
+        <h1>Marketplace</h1>
+        <p>Fresh produce from local farms. Discounted items are close to their best-before date.</p>
+      </div>
+      <RouterLink to="/cart" class="cart" aria-live="polite">
+        <span class="cart-count">{{ cartCount }}</span>
+        <span>{{ cartCount === 1 ? 'item' : 'items' }} in cart</span>
+        <strong>{{ money(cartTotal) }}</strong>
+        <span class="go">View cart →</span>
+      </RouterLink>
+    </header>
+
+    <div class="filters">
+      <label class="search">
+        <span class="visually-hidden">Search listings</span>
+        <input v-model="search" type="search" placeholder="Search produce or farms" />
+      </label>
+      <select v-model="category" aria-label="Category">
+        <option value="All">All categories</option>
+        <option v-for="c in CATEGORIES" :key="c">{{ c }}</option>
+      </select>
+      <select v-model="location" aria-label="Location">
+        <option value="All">All locations</option>
+        <option v-for="loc in LOCATIONS" :key="loc">{{ loc }}</option>
+      </select>
+      <div class="segmented" role="group" aria-label="Sort by">
+        <button type="button" :aria-pressed="sort === 'expiring'" @click="sort = 'expiring'">
+          Expiring soon
+        </button>
+        <button type="button" :aria-pressed="sort === 'price'" @click="sort = 'price'">
+          Lowest price
+        </button>
+      </div>
+    </div>
+
+    <section class="listings">
+      <ListingCard v-for="l in visible" :key="l.id" :listing="l" @add="store.addToCart" />
+      <p v-if="visible.length === 0" class="empty">No listings match your search.</p>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.cart {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.cart {
+  text-decoration: none;
+}
+
+.cart:hover {
+  border-color: var(--brand);
+}
+
+.cart strong {
+  color: var(--text-primary);
+}
+
+.cart .go {
+  font-weight: 600;
+  color: var(--brand);
+}
+
+.cart-count {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.search {
+  flex: 1 1 220px;
+}
+
+input,
+select {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+
+select {
+  width: auto;
+}
+
+.listings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
+}
+
+.empty {
+  color: var(--text-muted);
+}
+</style>
+
+==================================================
+FILE: frontend/src/views/NewListing.vue
+==================================================
+<script setup lang="ts">
+import { computed, reactive, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import { daysLeft, useMarketStore, type NewListingInput } from '@/stores/market'
+import { CATEGORIES, DEMO_TODAY, SELLER_STORE, type Listing } from '@/data/mockData'
+import ListingCard from '@/components/ListingCard.vue'
+
+const store = useMarketStore()
+
+const UNITS = ['kg', 'bunch', 'bag', 'loaf', 'jar', 'each']
+
+function emptyForm(): NewListingInput {
+  return {
+    product: '',
+    title: '',
+    description: '',
+    category: 'Vegetables',
+    price: 0,
+    unit: 'kg',
+    quantity: 0,
+    bestBefore: '',
+    discountPercent: undefined,
+  }
+}
+
+const form = reactive<NewListingInput>(emptyForm())
+const submitted = ref(false)
+const published = ref<Listing | null>(null)
+
+// Shown in the preview exactly as buyers will see it in the Marketplace.
+const preview = computed<Listing>(() => ({
+  ...form,
+  id: 0,
+  storeName: SELLER_STORE,
+  createdAt: DEMO_TODAY,
+}))
+
+const errors = computed(() => {
+  const e: Partial<Record<keyof NewListingInput, string>> = {}
+  if (!form.product.trim()) e.product = 'Enter the product name.'
+  if (!form.title.trim()) e.title = 'Enter a title buyers will see.'
+  if (!(form.price > 0)) e.price = 'Price must be more than $0.'
+  if (!(form.quantity > 0)) e.quantity = 'Quantity must be more than 0.'
+  if (!form.bestBefore) e.bestBefore = 'Choose a best-before date.'
+  else if (daysLeft(form.bestBefore) < 0) e.bestBefore = 'The date cannot be in the past.'
+  const d = form.discountPercent
+  if (d !== undefined && d !== null && (d < 0 || d > 90)) {
+    e.discountPercent = 'Discount must be between 0% and 90%.'
+  }
+  return e
+})
+
+// Suggest a discount when the produce is close to expiring (SDG 12.3: less food waste).
+const suggestDiscount = computed(
+  () => form.bestBefore && daysLeft(form.bestBefore) <= 2 && !form.discountPercent,
+)
+
+function publish() {
+  submitted.value = true
+  if (Object.keys(errors.value).length > 0) return
+  published.value = store.addListing({
+    ...form,
+    product: form.product.trim(),
+    title: form.title.trim(),
+    description: form.description.trim(),
+    discountPercent: form.discountPercent || undefined,
+  })
+}
+
+function startAgain() {
+  Object.assign(form, emptyForm())
+  submitted.value = false
+  published.value = null
+}
+</script>
+
+<template>
+  <div>
+    <header class="page-header">
+      <div>
+        <h1>New listing</h1>
+        <p>Add produce to the Marketplace for {{ SELLER_STORE }}.</p>
+      </div>
+      <RouterLink to="/seller" class="btn">Back to dashboard</RouterLink>
+    </header>
+
+    <section v-if="published" class="card done" role="status">
+      <h2>Listing published</h2>
+      <p>
+        <strong>{{ published.title }}</strong> is now in the Marketplace and in your inventory.
+      </p>
+      <div class="actions">
+        <RouterLink to="/" class="btn btn-primary">View in Marketplace</RouterLink>
+        <RouterLink to="/seller" class="btn">Back to dashboard</RouterLink>
+        <button type="button" class="btn" @click="startAgain">Add another listing</button>
+      </div>
+    </section>
+
+    <div v-else class="layout">
+      <form class="card form" novalidate @submit.prevent="publish">
+        <fieldset>
+          <legend>Product</legend>
+          <label>
+            Product name
+            <input v-model="form.product" type="text" placeholder="e.g. Tomatoes" />
+            <span v-if="submitted && errors.product" class="error">{{ errors.product }}</span>
+          </label>
+          <label>
+            Listing title
+            <input v-model="form.title" type="text" placeholder="e.g. Heirloom tomatoes" />
+            <span v-if="submitted && errors.title" class="error">{{ errors.title }}</span>
+          </label>
+          <label>
+            Description
+            <textarea
+              v-model="form.description"
+              rows="3"
+              placeholder="How it was grown, when it was picked…"
+            />
+          </label>
+          <label>
+            Category
+            <select v-model="form.category">
+              <option v-for="c in CATEGORIES" :key="c">{{ c }}</option>
+            </select>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Price and stock</legend>
+          <div class="row">
+            <label>
+              Price per unit ($)
+              <input v-model.number="form.price" type="number" min="0" step="0.25" />
+              <span v-if="submitted && errors.price" class="error">{{ errors.price }}</span>
+            </label>
+            <label>
+              Unit
+              <select v-model="form.unit">
+                <option v-for="u in UNITS" :key="u">{{ u }}</option>
+              </select>
+            </label>
+            <label>
+              Quantity available
+              <input v-model.number="form.quantity" type="number" min="0" step="1" />
+              <span v-if="submitted && errors.quantity" class="error">{{ errors.quantity }}</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Freshness and promotion</legend>
+          <div class="row">
+            <label>
+              Best before
+              <input v-model="form.bestBefore" type="date" :min="DEMO_TODAY" />
+              <span v-if="submitted && errors.bestBefore" class="error">
+                {{ errors.bestBefore }}
+              </span>
+            </label>
+            <label>
+              <span>Discount (%) <span class="optional">optional</span></span>
+              <input
+                v-model.number="form.discountPercent"
+                type="number"
+                min="0"
+                max="90"
+                step="5"
+              />
+              <span v-if="submitted && errors.discountPercent" class="error">
+                {{ errors.discountPercent }}
+              </span>
+            </label>
+          </div>
+          <p v-if="suggestDiscount" class="hint">
+            This expires within 2 days. A discount helps it sell before it goes to waste.
+          </p>
+        </fieldset>
+
+        <div class="actions">
+          <RouterLink to="/seller" class="btn">Cancel</RouterLink>
+          <button type="submit" class="btn btn-primary">Publish listing</button>
+        </div>
+      </form>
+
+      <aside class="preview">
+        <h2>Preview</h2>
+        <p class="preview-note">How buyers will see it in the Marketplace.</p>
+        <ListingCard :listing="preview" preview />
+      </aside>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 16px;
+  align-items: start;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+fieldset {
+  border: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+legend {
+  font-weight: 620;
+  margin-bottom: 10px;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  font-size: 0.85rem;
+  font-weight: 550;
+  color: var(--text-secondary);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.row label {
+  min-width: 150px;
+}
+
+input,
+select,
+textarea {
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-weight: 400;
+}
+
+textarea {
+  resize: vertical;
+}
+
+.optional {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.error {
+  color: var(--delta-bad);
+  font-weight: 500;
+  font-size: 0.8rem;
+}
+
+.hint {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  background: var(--brand-soft);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.btn {
+  text-decoration: none;
+}
+
+.preview {
+  position: sticky;
+  top: 24px;
+}
+
+.preview h2 {
+  font-size: 1rem;
+  font-weight: 620;
+}
+
+.preview-note {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  margin-bottom: 10px;
+}
+
+.done {
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.done h2 {
+  font-size: 1.1rem;
+  font-weight: 650;
+}
+
+.done .actions {
+  justify-content: flex-start;
+}
+
+@media (max-width: 860px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .preview {
+    position: static;
+  }
+}
+</style>
+
+==================================================
+FILE: frontend/src/views/LoginView.vue
+==================================================
+<script setup lang="ts">
+import { reactive, ref } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import AuthLayout from '@/components/layout/AuthLayout.vue'
+
+const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+
+// Set by the router when a page needs you to log in, or by Create account after signing up.
+const notice = typeof route.query.reason === 'string' ? route.query.reason : ''
+const justRegistered = typeof route.query.registered === 'string' ? route.query.registered : ''
+
+const form = reactive({ username: justRegistered, password: '' })
+const error = ref('')
+const busy = ref(false)
+
+async function submit() {
+  error.value = ''
+  if (!form.username.trim() || !form.password) {
+    error.value = 'Enter your username and password.'
+    return
+  }
+  busy.value = true
+  const result = await auth.login(form.username, form.password)
+  busy.value = false
+  if (!result.ok) {
+    error.value = result.error
+    return
+  }
+  // Go back to the page that asked for login, or to the right home page for the role.
+  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  router.push(redirect || (result.user.role === 'seller' ? '/seller' : '/'))
+}
+</script>
+
+<template>
+  <AuthLayout title="Log in" subtitle="Welcome back to the Farmers Market.">
+    <p v-if="justRegistered" class="banner success" role="status">
+      Account created. Log in to continue.
+    </p>
+    <p v-else-if="notice" class="banner" role="status">{{ notice }}</p>
+
+    <form class="form" novalidate @submit.prevent="submit">
+      <label>
+        Username
+        <input v-model="form.username" type="text" autocomplete="username" autocapitalize="off" />
+      </label>
+      <label>
+        Password
+        <input v-model="form.password" type="password" autocomplete="current-password" />
+      </label>
+
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+
+      <button type="submit" class="btn btn-primary submit" :disabled="busy">
+        {{ busy ? 'Logging in…' : 'Log in' }}
+      </button>
+    </form>
+
+    <p class="switch">New here? <RouterLink to="/register">Create an account</RouterLink></p>
+    <p class="demo-hint">
+      Testing without the backend? Use <code>greenacres</code> (seller),
+      <code>demobuyer</code> (buyer) or <code>marketadmin</code> (admin) with any password.
+    </p>
+  </AuthLayout>
+</template>
+
+<style scoped src="./auth-form.css"></style>
+
+==================================================
+FILE: frontend/src/views/RegisterView.vue
+==================================================
+<script setup lang="ts">
+import { computed, reactive, ref } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
+import { useAuthStore, type Role } from '@/stores/auth'
+import AuthLayout from '@/components/layout/AuthLayout.vue'
+
+const auth = useAuthStore()
+const router = useRouter()
+
+const ROLES: { value: Role; title: string; text: string }[] = [
+  { value: 'buyer', title: 'I want to buy', text: 'Browse local produce, order and pick up.' },
+  { value: 'seller', title: 'I want to sell', text: 'List your harvest and manage orders.' },
+]
+
+const form = reactive({
+  role: 'buyer' as Role,
+  username: '',
+  email: '',
+  password: '',
+  confirm: '',
+})
+const submitted = ref(false)
+const serverError = ref('')
+const busy = ref(false)
+
+// Same rules as RegisterInput in backend/app/api/routes/users.py.
+const errors = computed(() => {
+  const e: Partial<Record<'username' | 'email' | 'password' | 'confirm', string>> = {}
+  const name = form.username.trim()
+  if (name.length < 3 || name.length > 32) e.username = 'Use 3 to 32 characters.'
+  if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+    e.email = 'Enter a valid email, or leave it empty.'
+  }
+  if (form.password.length < 8) e.password = '[REDACTED] at least 8 characters.'
+  else if (form.password.length > 128) e.password = '[REDACTED] 128 characters or fewer.'
+  if (form.confirm !== form.password) e.confirm = 'Passwords do not match.'
+  return e
+})
+
+async function submit() {
+  submitted.value = true
+  serverError.value = ''
+  if (Object.keys(errors.value).length > 0) return
+  busy.value = true
+  const result = await auth.register(form)
+  busy.value = false
+  if (!result.ok) {
+    serverError.value = result.error
+    return
+  }
+  router.push({ path: '/login', query: { registered: result.user.username } })
+}
+</script>
+
+<template>
+  <AuthLayout title="Create an account" subtitle="Join as a buyer or a seller.">
+    <form class="form" novalidate @submit.prevent="submit">
+      <fieldset class="roles">
+        <legend>I'm joining to…</legend>
+        <label
+          v-for="r in ROLES"
+          :key="r.value"
+          class="role"
+          :class="{ selected: form.role === r.value }"
+        >
+          <input v-model="form.role" type="radio" name="role" :value="r.value" />
+          <strong>{{ r.title }}</strong>
+          <span>{{ r.text }}</span>
+        </label>
+      </fieldset>
+
+      <label>
+        Username
+        <input v-model="form.username" type="text" autocomplete="username" autocapitalize="off" />
+        <span class="help">3 to 32 characters. Saved in lowercase.</span>
+        <span v-if="submitted && errors.username" class="field-error">{{ errors.username }}</span>
+      </label>
+
+      <label>
+        <span>Email <span class="help">optional</span></span>
+        <input v-model="form.email" type="email" autocomplete="email" />
+        <span v-if="submitted && errors.email" class="field-error">{{ errors.email }}</span>
+      </label>
+
+      <label>
+        Password
+        <input v-model="form.password" type="password" autocomplete="new-password" />
+        <span class="help">At least 8 characters.</span>
+        <span v-if="submitted && errors.password" class="field-error">{{ errors.password }}</span>
+      </label>
+
+      <label>
+        Confirm password
+        <input v-model="form.confirm" type="password" autocomplete="new-password" />
+        <span v-if="submitted && errors.confirm" class="field-error">{{ errors.confirm }}</span>
+      </label>
+
+      <p v-if="serverError" class="error" role="alert">{{ serverError }}</p>
+
+      <button type="submit" class="btn btn-primary submit" :disabled="busy">
+        {{ busy ? 'Creating account…' : 'Create account' }}
+      </button>
+    </form>
+
+    <p class="switch">Already have an account? <RouterLink to="/login">Log in</RouterLink></p>
+  </AuthLayout>
+</template>
+
+<style scoped src="./auth-form.css"></style>
+
+<style scoped>
+.roles {
+  border: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.roles legend {
+  font-size: 0.85rem;
+  font-weight: 550;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.role {
+  position: relative;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  cursor: pointer;
+  gap: 2px;
+  background: var(--surface-raised);
+}
+
+.role input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.role strong {
+  color: var(--text-primary);
+  font-size: 0.95rem;
+}
+
+.role span {
+  font-weight: 400;
+  font-size: 0.8rem;
+}
+
+.role.selected {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  box-shadow: 0 0 0 1px var(--brand);
+}
+
+.role:has(input:focus-visible) {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+</style>
+
+==================================================
+FILE: frontend/cypress/e2e/example.cy.ts
+==================================================
+// https://on.cypress.io/api
+
+describe('Farmers market', () => {
+  it('visits the app root url', () => {
+    cy.visit('/')
+    cy.contains('h1', 'Marketplace')
+  })
+
+  it('navigates to the reports page', () => {
+    cy.visit('/')
+    cy.contains('nav a', 'Reports').click()
+    cy.contains('h1', 'Reports')
+  })
+})
+
+==================================================
+FILE: frontend/cypress/support/commands.ts
+==================================================
+/// <reference types="cypress" />
+// ***********************************************
+// This example commands.ts shows you how to
+// create various custom commands and overwrite
+// existing commands.
+//
+// For more comprehensive examples of custom
+// commands please read more here:
+// https://on.cypress.io/custom-commands
+// ***********************************************
+//
+//
+// -- This is a parent command --
+// Cypress.Commands.add('login', (email, password) => { ... })
+//
+//
+// -- This is a child command --
+// Cypress.Commands.add('drag', { prevSubject: 'element'}, (subject, options) => { ... })
+//
+//
+// -- This is a dual command --
+// Cypress.Commands.add('dismiss', { prevSubject: 'optional'}, (subject, options) => { ... })
+//
+//
+// -- This will overwrite an existing command --
+// Cypress.Commands.overwrite('visit', (originalFn, url, options) => { ... })
+//
+// declare global {
+//   namespace Cypress {
+//     interface Chainable {
+//       login(email: string, password: [REDACTED] Chainable<void>
+//       drag(subject: string, options?: Partial<TypeOptions>): Chainable<Element>
+//       dismiss(subject: string, options?: Partial<TypeOptions>): Chainable<Element>
+//       visit(originalFn: CommandOriginalFn, url: string, options: Partial<VisitOptions>): Chainable<Element>
+//     }
+//   }
+// }
+
+export {}
+
+==================================================
+FILE: frontend/cypress/support/e2e.ts
+==================================================
+// ***********************************************************
+// This example support/index.js is processed and
+// loaded automatically before your test files.
+//
+// This is a great place to put global configuration and
+// behavior that modifies Cypress.
+//
+// You can change the location of this file or turn off
+// automatically serving support files with the
+// 'supportFile' configuration option.
+//
+// You can read more here:
+// https://on.cypress.io/configuration
+// ***********************************************************
+
+// Import commands.js using ES2015 syntax:
+import './commands'
+
+// Alternatively you can use CommonJS syntax:
+// require('./commands')
