@@ -26,6 +26,7 @@ from app.core.db import engine  # noqa: E402
 from app.events.bus import InMemoryEventBus  # noqa: E402
 from app.events.subscriptions import SUBSCRIPTIONS  # noqa: E402
 from app.main import app  # noqa: E402
+from app.core.security import get_current_seller
 
 SCHEMA_FILE = Path(__file__).resolve().parents[2] / "database" / "schema.sql"
 
@@ -60,14 +61,67 @@ def test_schema():
             connection.execute(text(statement))
 
 
+
 @pytest.fixture
 def db(test_schema):
-    # Empty every table before each test, so tests do not affect each other.
+    # Clear all tables before each test.
     with engine.begin() as connection:
         connection.execute(text("SET FOREIGN_KEY_CHECKS = 0"))
         for table in connection.execute(text("SHOW TABLES")).scalars().all():
             connection.execute(text(f"TRUNCATE TABLE `{table}`"))
         connection.execute(text("SET FOREIGN_KEY_CHECKS = 1"))
+
+        # Create a user for the authenticated test seller.
+        connection.execute(
+            text("""
+                INSERT INTO users
+                    (id, username, password_hash, email, role, is_active)
+                VALUES
+                    (1, 'test_seller', 'test_password_hash',
+                     'seller@example.com', 'seller', TRUE)
+            """)
+        )
+
+        # Create an address owned by the test seller.
+        connection.execute(
+            text("""
+                INSERT INTO addresses
+                    (id, owner_user_id, street, city, province, postal_code, country)
+                VALUES
+                    (1, 1, '123 Test Street', 'Calgary', 'AB',
+                     'T2P 1A1', 'Canada')
+            """)
+        )
+
+        # Create the seller profile.
+        connection.execute(
+            text("""
+                INSERT INTO sellers (user_id, display_name, address_id)
+                VALUES (1, 'Test Seller', 1)
+            """)
+        )
+
+        # Create an active store owned by seller 1.
+        connection.execute(
+            text("""
+                INSERT INTO stores
+                    (id, seller_user_id, name, description, address_id, is_active)
+                VALUES
+                    (1, 1, 'Test Farm Store', 'Store for API tests', 1, TRUE)
+            """)
+        )
+
+         # Create a product owned by seller 1.
+        connection.execute(
+            text("""
+                INSERT INTO products
+                    (id, seller_user_id, name, description, category, is_active)
+                VALUES
+                    (1, 1, 'Tomatoes', 'Test product for API tests',
+                     'Vegetables', TRUE)
+            """)
+        )
+
     return engine
 
 
@@ -83,5 +137,15 @@ def client(db, bus):
     # API client that uses the in-memory bus instead of RabbitMQ.
     # Startup (lifespan) does not run, because the client is not used in a "with" block.
     app.dependency_overrides[get_bus] = lambda: bus
+
+        # Simulate an authenticated seller for listing API tests.
+    app.dependency_overrides[get_current_seller] = lambda: {
+        "id": 1,
+        "username": "test_seller",
+        "email": "seller@example.com",
+        "role": "seller",
+        "is_active": True,
+    }
+
     yield TestClient(app)
     app.dependency_overrides.clear()
