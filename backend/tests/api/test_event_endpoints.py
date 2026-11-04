@@ -6,9 +6,9 @@
 def create_listing(client, quantity=10):
     response = client.post(
         "/api/listings",
-        json={"product": "Tomatoes", "price": "6.50", "unit": "kg", "quantity": quantity},
+        json={"storeId": 1, "productId": 1, "price": "6.50", "unit": "kg", "quantity": quantity},
     )
-    assert response.status_code == 201
+    assert response.status_code == 201, response.text #Added response.text to print API validation errors if the test fails
     return response.json()
 
 
@@ -23,7 +23,7 @@ def test_create_listing_publishes_listing_created(client, bus):
 def test_create_listing_rejects_negative_price(client, bus):
     response = client.post(
         "/api/listings",
-        json={"product": "Tomatoes", "price": "-1", "unit": "kg", "quantity": 1},
+        json={"storeId": 1, "productId": 1, "price": "-1", "unit": "kg", "quantity": 1},
     )
 
     assert response.status_code == 422
