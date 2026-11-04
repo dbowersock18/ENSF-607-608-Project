@@ -67,11 +67,13 @@ def db(test_schema):
     # Clear all tables before each test.
     with engine.begin() as connection:
         connection.execute(text("SET FOREIGN_KEY_CHECKS = 0"))
+
         for table in connection.execute(text("SHOW TABLES")).scalars().all():
             connection.execute(text(f"TRUNCATE TABLE `{table}`"))
+
         connection.execute(text("SET FOREIGN_KEY_CHECKS = 1"))
 
-        # Create a user for the authenticated test seller.
+        # Create a seller user.
         connection.execute(
             text("""
                 INSERT INTO users
@@ -82,7 +84,7 @@ def db(test_schema):
             """)
         )
 
-        # Create an address owned by the test seller.
+        # Create an address owned by the seller.
         connection.execute(
             text("""
                 INSERT INTO addresses
@@ -101,7 +103,8 @@ def db(test_schema):
             """)
         )
 
-        # Create an active store owned by seller 1.
+        # Create a store using the existing address.
+        # address_id is required and UNIQUE in the updated schema.
         connection.execute(
             text("""
                 INSERT INTO stores
@@ -111,7 +114,7 @@ def db(test_schema):
             """)
         )
 
-         # Create a product owned by seller 1.
+        # Create a product owned by the same seller.
         connection.execute(
             text("""
                 INSERT INTO products

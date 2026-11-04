@@ -23,7 +23,7 @@ def test_create_listing_publishes_listing_created(client, bus):
 def test_create_listing_rejects_negative_price(client, bus):
     response = client.post(
         "/api/listings",
-        json={"productId": 1, "price": "-1", "unit": "kg", "quantity": 1},
+        json={"storeId": 1, "productId": 1, "price": "-1", "unit": "kg", "quantity": 1},
     )
 
     assert response.status_code == 422
