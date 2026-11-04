@@ -82,7 +82,7 @@ cd ENSF-607-608-Project
 
 ```bash
 cd backend
-cp ../.env.example .env                  # then fill in the dev connection URLs
+cp .env.example .env                  # then fill in the dev connection URLs
 uv sync
 uv run fastapi dev app/main.py        # API on http://localhost:8000, docs at /docs
 ```
@@ -112,7 +112,7 @@ _TODO: describe the main user workflows once implemented, e.g. how to sign in, t
 
 ```bash
 # Backend (uses the hosted app_test database)
-cd backend && uv run pytest
+cd backend && uv run pytest -v
 
 # Frontend unit tests
 cd frontend && npm run test:unit
@@ -121,7 +121,7 @@ cd frontend && npm run test:unit
 cd frontend && npm run test:e2e
 ```
 
-Test plans and saved results are in [docs/quality/](docs/quality/).
+Test plans, Test strategy, and proposed tests cases are saved in [Docs/](docs/TestPlan.md), (docs/TestStrategy.md), and (docs/Proposed Test cases for Entity.xlsx)
 
 ## Documentation
 
