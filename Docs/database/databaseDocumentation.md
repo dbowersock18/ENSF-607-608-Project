@@ -19,6 +19,7 @@ The schema contains 10 tables:
 | `stores` | Stores seller-owned storefronts. |
 | `products` | Stores reusable products created by sellers. |
 | `listings` | Stores products offered for sale, including price, unit, and available quantity. |
+| `item_requests` | Stores buyer requests for products that may not yet have an existing product or listing. |
 | `orders` | Stores orders placed against listings and their processing status. |
 | `notifications` | Stores application notifications. |
 | `event_log` | Stores event records for audit and event-processing traceability. |
@@ -46,6 +47,7 @@ erDiagram
     ADDRESSES o|--o{ SELLERS : "profile address"
     SELLERS ||--o{ STORES : "owns"
     ADDRESSES ||--o| STORES : "store address"
+    BUYERS ||--o{ ITEM_REQUESTS : "creates"
     SELLERS ||--o{ PRODUCTS : "creates"
     STORES o|--o{ LISTINGS : "contains"
     PRODUCTS o|--o{ LISTINGS : "is offered in"
@@ -100,6 +102,17 @@ erDiagram
         varchar category
         boolean is_active
         datetime created_at
+    }
+
+    ITEM_REQUESTS {
+        int id PK
+        int buyer_user_id FK
+        varchar item_name
+        text description
+        decimal quantity
+        varchar unit
+        decimal max_unit_price
+        varchar status
     }
 
     LISTINGS {
@@ -215,7 +228,11 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `is_active` | `BOOLEAN` | No | DEFAULT `TRUE` | Indicates whether the store is active. |
 | `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | Date and time the store was created. |
 
-**Design note:** `address_id` is unique, so one address record cannot be assigned to multiple stores. Different address records can still describe the same physical location.
+**Design considerations:**
+- `address_id` is required (`NOT NULL`) and UNIQUE.
+- Each store must reference an existing address in the `addresses` table.
+- An address record can be assigned to only one store.
+- Different address records may represent the same physical location, allowing different sellers to operate stores at the same location.
 
 ### 3.6 `products`
 
@@ -233,7 +250,30 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 
 **Constraint:** `chk_products_category` permits `Vegetables`, `Fruit`, `Bakery`, and `Preserves`.
 
-### 3.7 `listings`
+### 3.7 `item_requests`
+
+**Purpose:** Stores requests submitted by buyers for items that may not yet be available as products or listings.
+
+| Column | Data type | Null? | Key / default | Description |
+|---|---|---:|---|---|
+| `id` | `INT` | No | PK, AUTO_INCREMENT | Unique item request identifier. |
+| `buyer_user_id` | `INT` | No | FK → `buyer.user_id` | Buyer who submitted the request. |
+| `item_name` | `VARCHAR(200)` | No | - | Name of the requested item. |
+| `description` | `TEXT` | Yes | — | Optional description of the requested item. |
+| `quantity` | `DECIMAL(10,3)` | No | Check `> 0` | Requested quantity. |
+| `unit` | `VARCHAR(20)` | No | — | Unit of measurement. |
+| `max_unit_price` | `DECIMAL(10,2)` | Yes | Check `IS NULL OR > 0` | Optional maximum price per unit. |
+| `status` | `VARCHAR(10)` | No | DEFAULT `'open'` | 	Request status: open, fulfilled, or cancelled. |
+| `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | Date and time the request was created. |
+| `updated_at` | `DATETIME` | No | DEFAULT and ON UPDATE `CURRENT_TIMESTAMP` | Date and time the request was last updated. |
+
+**Constraints:**
+- `fk_item_requests_buyer`: Requires the buyer to exist in the `buyers` table.
+- `chk_item_requests_status`: Restricts the status to `open`, `fulfilled`, or `cancelled`.
+- `chk_item_requests_quantity`: Requires the requested quantity to be greater than zero.
+- `chk_item_requests_price`: Allows `max_unit_price` to be `NULL` or a value greater than zero.
+
+### 3.8 `listings`
 
 **Purpose:** Stores offers for products, including price, unit, and available quantity. Nullable references support older records that have not yet been linked to a store or product.
 
@@ -247,12 +287,13 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `unit` | `VARCHAR(20)` | No | — | Unit used to describe the quantity, such as kg or item. |
 | `quantity` | `DECIMAL(10,3)` | No | DEFAULT `0` | Available listing quantity. |
 
-**Design notes:**
-- `product` retains the listing's text product name, including for older listings that are not linked to `products`.
-- A product can be reused in multiple listings.
-- The schema does not itself verify that the seller owning the selected product is the same seller who owns the selected store.
+**Design considerations:**
+- `store_id` is nullable to support older listings that have not been assigned to a store.
+- `product_id` is nullable to support older listings that have not been linked to a product record.
+- The `product` text column is required (`NOT NULL`) and stores the product name.
+- New listings created through the API must provide both `store_id` and `product_id`, even though the database permits NULL values for older records.
 
-### 3.8 `orders`
+### 3.9 `orders`
 
 **Purpose:** Stores an order placed against one listing. Order status can be updated by event consumers as stock is checked and the order is processed.
 
@@ -274,7 +315,7 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 - `chk_orders_quantity` requires the requested quantity to be greater than zero.
 - `buyer_name` is stored as text; there is no buyer foreign key in this table.
 
-### 3.9 `notifications`
+### 3.10 `notifications`
 
 **Purpose:** Stores notifications created by the notification event consumer.
 
@@ -288,7 +329,7 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 
 **Design note:** The application design describes one notification per relevant event. However, the table has no event identifier or uniqueness constraint, so the database does not enforce that rule.
 
-### 3.10 `event_log`
+### 3.11 `event_log`
 
 **Purpose:** Records events that pass through the broker for audit and traceability. The audit consumer records the event details.
 
@@ -311,6 +352,7 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `users` | `addresses` | 1 to many | Each address belongs to one user; a user can own multiple addresses. |
 | `addresses` | `buyers` | 1 to 0..many | A buyer may reference zero or one address; an address may be referenced by multiple buyer profiles. |
 | `addresses` | `sellers` | 1 to 0..many | A seller may reference zero or one address; an address may be referenced by multiple seller profiles. |
+| `buyers` | `item_requests` | 1 to many (1:M) | Each item request belongs to one buyer; a buyer can submit multiple requests. |
 | `sellers` | `stores` | 1 to many | Each store belongs to one seller; a seller can own multiple stores. |
 | `addresses` | `stores` | 1 to 0..1 | Each store must reference one address; an address record can be used by at most one store. |
 | `sellers` | `products` | 1 to many | Each product belongs to one seller; a seller can create multiple products. |
@@ -319,6 +361,8 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `listings` | `orders` | 1 to many | Each order references one listing; a listing can be referenced by multiple orders. |
 
 `notifications` and `event_log` have no declared foreign keys to the other tables.
+
+**Store and address relationship:** The relationship between `stores` and `addresses` is one-to-zero-or-one (1:0..1) because `stores.address_id` is both a foreign key and UNIQUE. Each store must have one address, while an address can be associated with at most one store.
 
 ## 5. Primary Keys, Foreign Keys, and Other Constraints
 
@@ -332,6 +376,7 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `sellers` | `user_id` |
 | `stores` | `id` |
 | `products` | `id` |
+| `item_requests` | `id` |
 | `listings` | `id` |
 | `orders` | `id` |
 | `notifications` | `id` |
@@ -347,6 +392,7 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `fk_sellers_user` | `sellers.user_id` | `users.id` |
 | `fk_sellers_address` | `sellers.address_id` | `addresses.id` |
 | `fk_stores_seller` | `stores.seller_user_id` | `sellers.user_id` |
+| `fk_item_requests_buyer` | `item_requests.buyer_user_id` | `buyers.user_id` |
 | `fk_stores_address` | `stores.address_id` | `addresses.id` |
 | `fk_products_seller` | `products.seller_user_id` | `sellers.user_id` |
 | `fk_listings_store` | `listings.store_id` | `stores.id` |
@@ -365,6 +411,10 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `orders` | `status` | Must be one of the five declared ENUM values. |
 | `orders` | `chk_orders_quantity` | Quantity must be greater than zero. |
 | `notifications` | `severity` | Must be one of the four declared ENUM values. |
+| `item_requests` | `chk_item_requests_status` | Status must be `open`, `fulfilled`, or `cancelled`. |
+| `item_requests` | `chk_item_requests_quantity` | Quantity must be greater than zero. |
+| `item_requests` | `chk_item_requests_price` | Maximum unit price must be NULL or greater than zero. |
+| `stores` | `address_id` | Foreign key referencing `addresses.id`; must be NOT NULL and UNIQUE. |
 
 ## 6. Event-Driven Database Behaviour
 
