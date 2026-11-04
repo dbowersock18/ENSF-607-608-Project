@@ -48,6 +48,8 @@ class Product(ApiModel):
     created_at: datetime
     listing_id: int
     price: Decimal
+    discount_percent: Decimal
+    sale_price: Decimal
     unit: str
     quantity_available: Decimal
     quantity_reserved: Decimal
