@@ -111,6 +111,12 @@ If either check fails, the API logs the reason and exits with `Application start
 | POST | `/api/products` | Seller JWT; create a product; returns `201` | |
 | PATCH | `/api/products/{id}` | Owner JWT; update a product | |
 | DELETE | `/api/products/{id}` | Owner JWT; deactivate a product; returns `204` | |
+| GET | `/api/item-requests` | Seller JWT; browse open item requests | |
+| GET | `/api/item-requests/mine` | Buyer JWT; own requests in all statuses | |
+| GET | `/api/item-requests/{id}` | Owner buyer, or seller while the request is open | |
+| POST | `/api/item-requests` | Buyer JWT; create a request; returns `201` | |
+| PATCH | `/api/item-requests/{id}` | Owner buyer; edit, fulfill, or reopen a request | |
+| DELETE | `/api/item-requests/{id}` | Owner buyer; cancel a request; returns `204` | |
 | POST | `/api/orders` | Place an order; returns `202` with status `placed` | `OrderPlaced` |
 | GET | `/api/orders` | Recent orders, newest first | |
 | GET | `/api/orders/{id}` | One order; poll this to see `placed` change to `reserved` or `cancelled` | |
@@ -124,6 +130,8 @@ Stores use a name, optional description, and a public pickup `address` with stre
 Products belong to sellers and hold a name, optional description, and category (`Vegetables`, `Fruit`, `Bakery`, or `Preserves`, matching the frontend categories). A seller can reuse a product at several owned stores. Prices, units, and quantities belong to listings. Product management uses the same seller JWT/ownership checks as Store management.
 
 New listings require `productId` instead of a text `product` input. Responses still include the product name as `product`, and now include `productId`; renaming a product updates the displayed name on its linked listings. Older listings retain their text names with `productId: null`. Deactivating a product hides its linked listings and blocks new listings and orders for it; accepted orders continue processing. Use `PATCH {"isActive": true}` to reactivate it. Product changes do not publish events; `ListingCreated` includes `product_id`.
+
+Item requests require a buyer token, `itemName`, positive `quantity`, and `unit`; `description` and positive `maxUnitPrice` are optional. Owners can edit requests, PATCH `status` to `fulfilled` or `open`, and DELETE to cancel. Sellers can browse open requests. Fulfillment is manual; no matching, notifications, or orders are triggered.
 
 ### 4. Run the event worker
 
@@ -176,6 +184,8 @@ ALTER TABLE listings
 ```
 
 Existing listing names, quantities, and orders are preserved; do not drop or recreate `listings`. Older store-linked listings remain available using their text names and can be linked to a verified product owned by the same seller later. Fresh databases include the relationship in `schema.sql`; rerunning its `CREATE TABLE IF NOT EXISTS` statements does not alter existing tables.
+
+For Item Requests, create the `item_requests` table from `schema.sql` after `buyers` exists; no existing tables need changes.
 
 ## Production
 
