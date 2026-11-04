@@ -46,7 +46,21 @@ See Details on URL: `http://localhost:8000/docs`
 | PATCH | `/api/products/{product_id}` | Update a product owned by the current Seller | 200, 401, 403, 404, 422 | |
 | DELETE | `/api/products/{product_id}` | Deactivate a product owned by the current Seller | 204, 401, 403, 404, 422 | |
 
-## 5. Order APIs
+## 5. Promotion APIs
+
+All endpoints require a seller token; sellers can manage only promotions for their own products.
+
+| Method | Endpoint | Description | Status Codes |
+|---|---|---|---|
+| GET | `/api/promotions` | List own promotions, including inactive records | 200, 401, 403 |
+| GET | `/api/promotions/{id}` | Get an owned promotion | 200, 401, 403, 404, 422 |
+| POST | `/api/promotions` | Create with `productId` and `discountPercent`; one per product | 201, 400, 401, 403, 404, 422 |
+| PATCH | `/api/promotions/{id}` | Update `discountPercent` or `isActive` | 200, 401, 403, 404, 422 |
+| DELETE | `/api/promotions/{id}` | Deactivate an owned promotion | 204, 401, 403, 404, 422 |
+
+Product responses include `price` (original), `discountPercent` (zero without an active promotion), and `salePrice`. The same fields appear inside listings. Orders calculate their totals from `salePrice` and save that unit price; clients cannot set purchase prices. No dates or stacked discounts are supported in this version.
+
+## 6. Order APIs
 
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
@@ -54,7 +68,7 @@ See Details on URL: `http://localhost:8000/docs`
 | GET | `/api/orders` | List the current Buyer's orders or orders assigned to the current Seller's stores | 200, 401 | |
 | GET | `/api/orders/{order_id}` | Get an order and its items as the Buyer or the Seller of the assigned store | 200, 401, 403, 404, 422 | |
 
-## 6. Notification and Event APIs
+## 7. Notification and Event APIs
 
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
