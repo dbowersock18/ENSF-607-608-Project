@@ -1,8 +1,14 @@
 // https://on.cypress.io/api
 
-describe('My First Test', () => {
+describe('Farmers market', () => {
   it('visits the app root url', () => {
     cy.visit('/')
-    cy.contains('h1', 'You did it!')
+    cy.contains('h1', 'Marketplace')
+  })
+
+  it('navigates to the reports page', () => {
+    cy.visit('/')
+    cy.contains('nav a', 'Reports').click()
+    cy.contains('h1', 'Reports')
   })
 })

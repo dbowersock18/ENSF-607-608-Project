@@ -1,0 +1,60 @@
+# Item request business logic
+from app.core.db import engine
+from app.repositories import item_requests as requests_repo
+from app.schemas.item_requests import ItemRequestCreate, ItemRequestUpdate
+from app.services.errors import ForbiddenError, NotFoundError
+
+
+def list_open_requests():
+    with engine.connect() as connection:
+        return requests_repo.list_open_requests(connection)
+
+
+def list_my_requests(user_id):
+    with engine.connect() as connection:
+        return requests_repo.list_my_requests(connection, user_id)
+
+
+def get_request(request_id, user):
+    with engine.connect() as connection:
+        item_request = requests_repo.get_request(connection, request_id)
+    if item_request is None:
+        raise NotFoundError("Item request not found")
+    if user["role"] == "buyer" and item_request["buyer_user_id"] != user["id"]:
+        raise ForbiddenError("You do not own this item request")
+    if user["role"] == "seller" and item_request["status"] != "open":
+        raise NotFoundError("Item request not found")
+    return item_request
+
+
+def create_request(data: ItemRequestCreate, user_id):
+    with engine.begin() as connection:
+        if not requests_repo.buyer_exists(connection, user_id):
+            raise NotFoundError("Buyer profile not found")
+        request_id = requests_repo.insert_request(connection, user_id, data.model_dump())
+        return requests_repo.get_request(connection, request_id)
+
+
+def owned_request(connection, request_id, user_id):
+    # Lock the row so an edit and a status change cannot overlap.
+    item_request = requests_repo.get_request(connection, request_id, lock=True)
+    if item_request is None:
+        raise NotFoundError("Item request not found")
+    if item_request["buyer_user_id"] != user_id:
+        raise ForbiddenError("You do not own this item request")
+    return item_request
+
+
+def update_request(request_id, data: ItemRequestUpdate, user_id):
+    with engine.begin() as connection:
+        item_request = owned_request(connection, request_id, user_id)
+        item_request.update(data.model_dump(exclude_unset=True))
+        requests_repo.update_request(connection, request_id, item_request)
+        return requests_repo.get_request(connection, request_id)
+
+
+def cancel_request(request_id, user_id):
+    with engine.begin() as connection:
+        item_request = owned_request(connection, request_id, user_id)
+        item_request["status"] = "cancelled"
+        requests_repo.update_request(connection, request_id, item_request)

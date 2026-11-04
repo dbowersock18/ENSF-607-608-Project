@@ -1,0 +1,62 @@
+# API Docs
+
+See Details on URL: `http://localhost:8000/docs`
+## 1. User APIs
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| POST | `/api/auth/register` | Register an account | 201, 409, 422 | |
+| POST | `/api/auth/login` | Log in | 200, 401, 422 | |
+| GET | `/api/users/me` | Get the current account | 200, 401 | |
+| GET | `/api/buyers/me` | Get own buyer profile | 200, 401, 403, 404 | |
+| PUT | `/api/buyers/me` | Save own buyer address | 200, 401, 403, 404, 422 | |
+| GET | `/api/sellers/me` | Get own seller profile | 200, 401, 403, 404 | |
+| PUT | `/api/sellers/me` | Save own seller profile | 200, 401, 403, 404, 422 | |
+
+## 2. Store APIs
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| GET | `/api/stores` | List active stores, with an optional `sellerUserId` filter | 200, 422 | |
+| GET | `/api/stores/mine` | List the current Seller's stores, including inactive stores | 200, 401, 403 | |
+| GET | `/api/stores/{store_id}` | Get an active store | 200, 404, 422 | |
+| POST | `/api/stores` | Create a store for the current Seller | 201, 401, 403, 404, 422 | |
+| PATCH | `/api/stores/{store_id}` | Update a store owned by the current Seller | 200, 401, 403, 404, 422 | |
+| DELETE | `/api/stores/{store_id}` | Deactivate a store owned by the current Seller | 204, 401, 403, 404, 422 | |
+
+## 3. Listing APIs
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| GET | `/api/listings` | List active listings and their active products, with an optional `storeId` filter | 200, 422 | |
+| GET | `/api/listings/mine` | List the current Seller's listings and products, including inactive records | 200, 401, 403 | |
+| GET | `/api/listings/{listing_id}` | Get an active listing and its active products | 200, 404, 422 | |
+| POST | `/api/listings` | Create a listing with products and initial inventory in a store owned by the current Seller | 201, 401, 403, 404, 422 | `ListingCreated` |
+| PATCH | `/api/listings/{listing_id}` | Update the title, description, or active status of an owned listing | 200, 401, 403, 404, 422 | |
+| DELETE | `/api/listings/{listing_id}` | Deactivate a listing owned by the current Seller | 204, 401, 403, 404, 422 | |
+
+## 4. Product APIs
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| GET | `/api/products` | List active products from active listings and stores, with an optional `sellerUserId` filter | 200, 422 | |
+| GET | `/api/products/mine` | List the current Seller's products, including inactive products | 200, 401, 403 | |
+| GET | `/api/products/{product_id}` | Get an active product from an active listing and store | 200, 404, 422 | |
+| POST | `/api/products` | Add a product and its initial inventory to an owned listing | 201, 401, 403, 404, 422 | |
+| PATCH | `/api/products/{product_id}` | Update a product owned by the current Seller | 200, 401, 403, 404, 422 | |
+| DELETE | `/api/products/{product_id}` | Deactivate a product owned by the current Seller | 204, 401, 403, 404, 422 | |
+
+## 5. Order APIs
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| POST | `/api/orders` | Submit a multi-item order as an authenticated Buyer | 202, 400, 401, 403, 404, 422 | `OrderPlaced` |
+| GET | `/api/orders` | List the current Buyer's orders or orders assigned to the current Seller's stores | 200, 401 | |
+| GET | `/api/orders/{order_id}` | Get an order and its items as the Buyer or the Seller of the assigned store | 200, 401, 403, 404, 422 | |
+
+## 6. Notification and Event APIs
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| GET | `/api/notifications` | List notifications created by the notification worker | 200 | |
+| GET | `/api/events` | List events recorded by the audit worker | 200 | |
