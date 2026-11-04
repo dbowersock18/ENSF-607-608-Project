@@ -187,6 +187,7 @@ erDiagram
 
 **ERD notes**
 
+- `users` is the parent account table. A user may have a buyer profile, a seller profile, or neither; the database does not enforce that the role and profile row always match.
 - A seller can own multiple stores.
 - Each listing belongs to one store and can contain multiple products.
 - Each product belongs to one listing and stores its name, category, price, and unit.
