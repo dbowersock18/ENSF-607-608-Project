@@ -8,7 +8,7 @@
 
 The database uses **MySQL 8** with the **InnoDB** storage engine and `utf8mb4` character encoding.
 
-The schema contains 10 tables:
+The schema contains 13 tables:
 
 | Table | Purpose |
 |---|---|
