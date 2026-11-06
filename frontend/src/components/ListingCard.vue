@@ -21,12 +21,12 @@ defineEmits<{ add: [id: number] }>()
     </div>
 
     <div class="price">
-      <strong>{{ (parseFloat(product.price)) }}</strong>
+      <strong>{{ money((parseFloat(product.price))) }}</strong>
       <span class="unit">/ {{ product.unit }}</span>
     </div>
 
     <div class="meta">
-      <span>{{ parseFloat(product.quantityAvailable) }} available</span>
+      <span>{{ parseFloat(product.quantityAvailable) }} {{product.unit}} available</span>
     </div>
 
     <button

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
 import { DELIVERY_FEE, useMarketStore, type CheckoutResult } from '@/stores/market'
@@ -12,6 +12,24 @@ const store = useMarketStore()
 const auth = useAuthStore()
 const { cartItems } = storeToRefs(store)
 
+onMounted(async () => {
+  const response = await fetch(
+    'http://127.0.0.1:8000/api/stores'
+  )
+
+  const stores = await response.json()
+
+  console.log(stores)
+
+  storeNames.value = Object.fromEntries(
+    stores.map((s: any) => [
+      s.sellerUserId,
+      s.name,
+    ])
+  )
+})
+
+const storeNames = ref<Record<number, string>>({})
 const form = reactive({
   buyerName: auth.user?.username ?? '',
   delivery: usePreferencesStore().prefs.defaultDelivery,
@@ -25,6 +43,7 @@ const form = reactive({
 })
 const submitted = ref(false)
 const result = ref<CheckoutResult | null>(null)
+const successMessage = ref('')
 
 const stores = computed(() => new Set(cartItems.value.map((i) => i.listing.storeName)))
 const subtotal = computed(() =>
@@ -50,14 +69,100 @@ const errors = computed(() => {
   return e
 })
 
-function placeOrder() {
-  submitted.value = true
-  if (Object.keys(errors.value).length > 0) return
-  result.value = store.checkout({
-    buyerName: form.buyerName.trim(),
-    delivery: form.delivery,
-    paymentSucceeds: !form.simulateFailure,
+function resetCheckout() {
+  // Clear cart
+  cartItems.value.forEach(item => {
+    store.setCartQuantity(item.listingId, 0)
   })
+
+  // Reset form
+  Object.assign(form, {
+    buyerName: auth.user?.username ?? '',
+    delivery: usePreferencesStore().prefs.defaultDelivery,
+    address: '',
+    payment: 'card',
+    cardName: '',
+    cardNumber: '',
+    expiry: '',
+    cvc: '',
+    simulateFailure: false,
+  })
+
+  // Reset page state
+  submitted.value = false
+  result.value = null
+}
+
+async function placeOrder() {
+  submitted.value = true
+
+  if (Object.keys(errors.value).length > 0) return
+
+  try {
+    for (const item of cartItems.value) {
+      // Find seller's store
+      const storeResponse = await fetch(
+        `http://127.0.0.1:8000/api/stores?sellerUserId=${item.listing.sellerUserId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${auth.token}`,
+          },
+        }
+      )
+
+      const stores = await storeResponse.json()
+
+      if (!stores.length) {
+        throw new Error(
+          `No store found for seller ${item.listing.sellerUserId}`
+        )
+      }
+
+      const payload = {
+        storeId: stores[0].id,
+        items: [
+          {
+            productId: item.listing.id,
+            quantity: item.quantity,
+          },
+        ],
+      }
+
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/orders',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+          body: JSON.stringify(payload),
+        }
+      )
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.detail)
+      }
+
+      const order = await response.json()
+
+      console.log('Created order:', order)
+    }
+
+    successMessage.value = '✅ Order placed successfully!'
+
+    setTimeout(() => {
+      successMessage.value = ''
+    }, 5000)
+
+    // Clear cart if desired
+    resetCheckout()
+
+  } catch (error) {
+    console.error(error)
+    alert('Failed to place order')
+  }
 }
 
 const succeeded = computed(() => result.value?.events.every((e) => e.ok) ?? false)
@@ -77,6 +182,9 @@ function tryAgain() {
       </div>
       <RouterLink to="/" class="btn">Continue shopping</RouterLink>
     </header>
+    <div v-if="successMessage" class="success-banner">
+      {{ successMessage }}
+    </div>
 
     <!-- After checkout: show each event the order went through. -->
     <section v-if="result" class="card confirmation" role="status">
@@ -127,14 +235,16 @@ function tryAgain() {
         <ul class="items">
           <li v-for="item in cartItems" :key="item.listingId" class="item">
             <div class="info">
-              <strong>{{ item.listing.title }}</strong>
-              <span class="store">{{ item.listing.storeName }}</span>
+              <strong>{{ item.listing.name }}</strong>
+             <span class="store">
+              {{ storeNames[item.listing.sellerUserId] ?? 'Loading store...' }}
+            </span>
               <span class="unit-price">
                 {{ money(item.unitPrice) }} / {{ item.listing.unit }}
-                <s v-if="item.savings > 0">{{ money(item.listing.price) }}</s>
+                <s v-if="item.savings > 0">{{ money(parseFloat(item.listing.price)) }}</s>
               </span>
             </div>
-            <div class="qty" role="group" :aria-label="`Quantity of ${item.listing.title}`">
+            <div class="qty" role="group" :aria-label="`Quantity of ${item.listing.name}`">
               <button
                 type="button"
                 aria-label="Decrease"
@@ -146,7 +256,7 @@ function tryAgain() {
               <button
                 type="button"
                 aria-label="Increase"
-                :disabled="item.quantity >= item.listing.quantity"
+                :disabled="item.quantity >= parseFloat(item.listing.quantityAvailable)"
                 @click="store.setCartQuantity(item.listingId, item.quantity + 1)"
               >
                 +
@@ -169,7 +279,7 @@ function tryAgain() {
           <span v-if="submitted && errors.buyerName" class="error">{{ errors.buyerName }}</span>
         </label>
 
-        <fieldset>
+        <!-- <fieldset>
           <legend>Pickup or delivery</legend>
           <div class="choices">
             <label class="choice">
@@ -181,12 +291,12 @@ function tryAgain() {
               Delivery <span class="muted">{{ money(DELIVERY_FEE) }} per farm</span>
             </label>
           </div>
-        </fieldset>
-        <label v-if="form.delivery === 'Delivery'">
+        </fieldset> -->
+        <!-- <label v-if="form.delivery === 'Delivery'">
           Delivery address
           <input v-model="form.address" type="text" autocomplete="street-address" />
           <span v-if="submitted && errors.address" class="error">{{ errors.address }}</span>
-        </label>
+        </label> -->
 
         <fieldset>
           <legend>Payment</legend>
@@ -255,10 +365,10 @@ function tryAgain() {
           </div>
         </dl>
 
-        <label class="choice simulate">
+        <!-- <label class="choice simulate">
           <input v-model="form.simulateFailure" type="checkbox" />
           Demo: simulate a failed payment
-        </label>
+        </label> -->
 
         <button v-if="auth.isLoggedIn" type="submit" class="btn btn-primary place">
           Place order
@@ -307,6 +417,16 @@ h2,
   border-radius: var(--radius-sm);
   padding: 8px 10px;
   margin-bottom: 8px;
+}
+
+.success-banner {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: #d1fae5;
+  color: #065f46;
+  border: 1px solid #10b981;
+  font-weight: 600;
 }
 
 .items {
