@@ -3,42 +3,46 @@ import type { Product } from '@/data/mockData'
 import { money } from '@/utils/format'
 
 // Props: listing from backend
-defineProps<{ listing: Product; preview?: boolean }>()
+defineProps<{ product: Product; preview?: boolean }>()
 defineEmits<{ add: [id: number] }>()
 </script>
 
 
 <template>
-  <article class="card listing">
-    <h2>{{ listing.name }}</h2>
+  <article class="card product">
+    <h2>{{ product.name }}</h2>
+
+    <div class= "category">
+      <strong> {{ product.category}} </strong>
+    </div>
 
     <div class = "store">
-      <strong> {{ listing.sellerUserId }}</strong>
+      <strong> {{ product.description }}</strong>
     </div>
 
     <div class="price">
-      <strong>{{ money(parseFloat(listing.price)) }}</strong>
-      <span class="unit">/ {{ listing.unit }}</span>
+      <strong>{{ (parseFloat(product.price)) }}</strong>
+      <span class="unit">/ {{ product.unit }}</span>
     </div>
 
     <div class="meta">
-      <span>{{ listing.quantityAvailable }} available</span>
+      <span>{{ parseFloat(product.quantityAvailable) }} available</span>
     </div>
 
     <button
       type="button"
       class="btn btn-primary"
-      :disabled="preview || parseFloat(listing.quantityAvailable) <= 0"
-      @click="$emit('add', listing.id)"
+      :disabled="preview || parseFloat(product.quantityAvailable) <= 0"
+      @click="$emit('add', product.id)"
     >
-      {{ !preview && parseFloat(listing.quantityAvailable) <= 0 ? 'Sold out' : 'Add to cart' }}
+      {{ !preview && parseFloat(product.quantityAvailable) <= 0 ? 'Sold out' : 'Add to cart' }}
     </button>
   </article>
 </template>
 
 
 <style scoped>
-.listing {
+.product {
   display: flex;
   flex-direction: column;
   gap: 6px;
