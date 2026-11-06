@@ -36,6 +36,8 @@ return products.value
         category.value === 'All' ||
         p.category === category.value
     )
+    // filter sold / no inventory items
+  .filter((p) => Number(p.quantityAvailable) > 0)
 })
 
 const market = useMarketStore()

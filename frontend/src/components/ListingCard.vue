@@ -28,6 +28,9 @@ defineEmits<{ add: [id: number] }>()
     <div class="meta">
       <span>{{ parseFloat(product.quantityAvailable) }} {{product.unit}} available</span>
     </div>
+    <div class="meta">
+      <span>{{ parseFloat(product.quantityReserved) }} {{product.unit}} reserved </span>
+    </div>
 
     <button
       type="button"
