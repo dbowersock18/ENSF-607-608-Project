@@ -30,17 +30,16 @@ def create_listing(data: ListingCreate, bus: EventBus, user_id):
         store = stores_repo.get_store_for_update(connection, data.store_id)
         if store is None:
             raise NotFoundError("Store not found")
-        # print("CURRENT USER:", user_id)
-        # print("STORE OWNER:", store["seller_user_id"])
-        # print("STORE ID:", data.store_id)
-        # commenting out code for now to see if it works
         if store["seller_user_id"] != user_id:
             raise ForbiddenError("You do not own this store")
         if not store["is_active"]:
             raise NotFoundError("Store is inactive")
 
-        listing_id = listings_repo.insert_listing(connection, data.store_id, 
-                                                  data.title, data.description)
+        listing_id = listings_repo.insert_listing(
+            connection,
+            data.store_id,
+            data.title,
+            data.description)
 
         for product in data.products:
             product_id = products_repo.insert_product(
