@@ -1,171 +1,62 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from 'vue'
+import { useAuthStore } from '@/stores/auth'
 import { storeToRefs } from 'pinia'
-import { daysLeft, useMarketStore } from '@/stores/market'
-import { SELLER_STORE } from '@/data/mockData'
-import { compact, formatDate, formatMonth, full, kg, money, percent } from '@/utils/format'
-// RECOMMEND TO DELETE
-// import ChartCard from '@/components/charts/ChartCard.vue'
-// import StatTile from '@/components/charts/StatTile.vue'
-// import StackedColumnChart from '@/components/charts/StackedColumnChart.vue'
-// import LineChart from '@/components/charts/LineChart.vue'
-// import NotificationFeed from '@/components/NotificationFeed.vue'
+import { useMarketStore } from '@/stores/market'
 import StatusBadge from '@/components/StatusBadge.vue'
-import type { Series } from '@/components/charts/chartUtils'
-import type { OrderStatus, Severity } from '@/data/mockData'
+import type { OrderStatus} from '@/data/mockData'
 import { RouterLink } from 'vue-router'
+import {money} from '@/utils/format'
 
-const { produce, revenue, products, notifications } = storeToRefs(useMarketStore())
-
-// RECOMMEND TO DELETE
-// const monthLabels = computed(() => produce.value.map((m) => formatMonth(m.month)))
-// const monthTitles = computed(() => produce.value.map((m) => formatMonth(m.month, true)))
+const {products} = storeToRefs(useMarketStore())
+const authStore = useAuthStore()
 
 // Grabs orders from the store
 const marketStore = useMarketStore()
 const { orders } = storeToRefs(marketStore)
 
+const sellerStore = ref<{
+  id: number
+  name: string
+  sellerUserId: number
+} | null>(null)
+
 onMounted(async () => {
   await marketStore.loadListings()
   await marketStore.loadOrders()
+  const response = await fetch(
+    'http://127.0.0.1:8000/api/stores/mine',
+    {
+      headers: {
+        Authorization: `Bearer ${authStore.token}`,
+      },
+    }
+  )
+
+  const stores = await response.json()
+
+  if (stores.length > 0) {
+    sellerStore.value = stores[0]
+  }
 })
 
-// Each outcome keeps the same color everywhere: sold, sold at a discount, disposed.
-const outcomeSeries = computed<Series[]>(() => [
-  {
-    key: 'sold',
-    name: 'Sold',
-    color: 'var(--series-1)',
-    values: produce.value.map((m) => m.sold),
-  },
-  {
-    key: 'discounted',
-    name: 'Sold at a discount',
-    color: 'var(--series-3)',
-    values: produce.value.map((m) => m.discounted),
-  },
-  {
-    key: 'disposed',
-    name: 'Disposed',
-    color: 'var(--series-2)',
-    values: produce.value.map((m) => m.disposed),
-  },
-])
-const legend = computed(() => outcomeSeries.value.map((s) => ({ name: s.name, color: s.color })))
-
-const wasteRate = computed(() =>
-  produce.value.map((m) => (m.disposed / (m.sold + m.discounted + m.disposed)) * 100),
-)
-
-const revenueSeries = computed<Series[]>(() => [
-  { key: 'revenue', name: 'Revenue', color: 'var(--series-1)', values: revenue.value },
-])
-
-// Stat tiles compare the latest month with the one before it.
-const tiles = computed(() => {
-  const cur = produce.value[produce.value.length - 1]
-  const prev = produce.value[produce.value.length - 2]
-  const revNow = revenue.value[revenue.value.length - 1] ?? 0
-  const revPrev = revenue.value[revenue.value.length - 2] ?? 0
-  const rateNow = wasteRate.value[wasteRate.value.length - 1] ?? 0
-  const ratePrev = wasteRate.value[wasteRate.value.length - 2] ?? 0
-  if (!cur || !prev) return []
-  const pctChange = (a: number, b: number) => ((a - b) / b) * 100
-  const comparison = `vs ${formatMonth(prev.month)}`
-
-  return [
-    {
-      label: 'Revenue',
-      value: `$${full(revNow)}`,
-      delta: pctChange(revNow, revPrev),
-      deltaText: percent(Math.abs(pctChange(revNow, revPrev)), 1),
-      upIsGood: true,
-      comparison,
-      trend: revenue.value,
-    },
-    {
-      label: 'Sold at a discount',
-      value: kg(cur.discounted),
-      delta: pctChange(cur.discounted, prev.discounted),
-      deltaText: percent(Math.abs(pctChange(cur.discounted, prev.discounted)), 1),
-      upIsGood: true,
-      comparison,
-      trend: produce.value.map((m) => m.discounted),
-    },
-    {
-      label: 'Disposed',
-      value: kg(cur.disposed),
-      delta: pctChange(cur.disposed, prev.disposed),
-      deltaText: percent(Math.abs(pctChange(cur.disposed, prev.disposed)), 1),
-      upIsGood: false,
-      comparison,
-      trend: produce.value.map((m) => m.disposed),
-    },
-    {
-      label: 'Waste rate',
-      value: percent(rateNow, 1),
-      delta: rateNow - ratePrev,
-      deltaText: `${Math.abs(rateNow - ratePrev).toFixed(1)} pts`,
-      upIsGood: false,
-      comparison,
-      trend: wasteRate.value,
-    },
-  ]
-})
-
-const outcomeTable = computed(() => ({
-  columns: ['Month', 'Sold (kg)', 'Discounted (kg)', 'Disposed (kg)', 'Waste rate'],
-  numeric: [false, true, true, true, true],
-  rows: produce.value.map((m, i) => [
-    formatMonth(m.month, true),
-    full(m.sold),
-    full(m.discounted),
-    full(m.disposed),
-    percent(wasteRate.value[i] ?? 0, 1),
-  ]),
-}))
 
 const inventory = computed(() =>
-  products.value
-    .filter((l) => l.storeName === SELLER_STORE)
-    .sort((a, b) => daysLeft(a.bestBefore) - daysLeft(b.bestBefore)),
+  products.value.filter(
+    (p) =>
+      sellerStore.value &&
+      p.sellerUserId === sellerStore.value.sellerUserId
+  )
 )
 
-function expiry(bestBefore: string) {
-  const days = daysLeft(bestBefore)
-  if (days < 0) return { status: 'critical' as const, label: 'Expired' }
-  if (days <= 2)
-    return { status: 'warning' as const, label: `${days} day${days === 1 ? '' : 's'} left` }
-  return { status: 'good' as const, label: 'Fresh' }
-}
-
-// Each status matches an order event in the proposal (OrderPlaced, StockReserved, ...).
-const STATUS: Record<OrderStatus, { status: Severity; label: string }> = {
-  placed: { status: 'neutral', label: 'Placed' },
-  reserved: { status: 'neutral', label: 'Stock reserved' },
-  completed: { status: 'good', label: 'Completed' },
-  cancelled: { status: 'warning', label: 'Cancelled' },
-  'payment-failed': { status: 'critical', label: 'Payment failed' },
-}
-
-const FILTERS = {
-  all: () => true,
-  active: (s: OrderStatus) => s === 'placed' || s === 'reserved',
-  completed: (s: OrderStatus) => s === 'completed',
-  problems: (s: OrderStatus) => s === 'cancelled' || s === 'payment-failed',
-}
-type Filter = keyof typeof FILTERS
-
-const filter = ref<Filter>('all')
-const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](o.status as OrderStatus)))
-</script>
+const visible = computed(() => orders.value)</script>
 
 <template>
   <div>
     <header class="page-header">
       <div>
         <h1>Seller dashboard</h1>
-        <p>{{ SELLER_STORE }}. Sample data for layout preview.</p>
+        <p>{{ sellerStore?.name ?? 'Loading store...' }}</p>
       </div>
       <RouterLink to="/NewListing">
       <button type="button" class="btn btn-primary">+ New listing</button>
@@ -184,20 +75,21 @@ const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](
                   <th>Listing Reference</th>
                   <th>Available</th>
                   <th>Price</th>
-                  <th>Promotion</th>
-                  <th>Best before</th>
                   <th>Status</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="l in inventory" :key="l.id">
-                  <td>{{ l.title }}</td>
-                  <td> </td>
-                  <td class="num">{{ l.quantity }} {{ l.unit }}</td>
-                  <td class="num">{{ money(l.price) }}</td>
-                  <td>{{ l.discountPercent ? `${l.discountPercent}% off` : 'None' }}</td>
-                  <td>{{ formatDate(l.bestBefore) }}</td>
-                  <td><StatusBadge v-bind="expiry(l.bestBefore)" /></td>
+                  <td>{{ l.name }}</td>
+                  <td>{{ l.listingId }}</td>
+                  <td class="num">{{ parseFloat(l.quantityAvailable) }} {{ l.unit }}</td>
+                  <td class="num"> {{ money(parseFloat(l.price)) }}/{{ l.unit }} </td>                
+                  <td>
+                    <StatusBadge
+                      :status="Number(l.quantityAvailable) > 0 ? 'good' : 'warning'"
+                      :label="Number(l.quantityAvailable) > 0 ? 'In Stock' : 'Out of Stock'"
+                      />
+                    </td>
                 </tr>
               </tbody>
             </table>
@@ -207,29 +99,6 @@ const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](
         <section class="card span-2">
           <div class="table-head">
             <h2>Orders</h2>
-            <!-- REMOVED ABILITY TO FILTER. ADD LATER IF REQUIRED-->
-            <!-- <div class="segmented" role="group" aria-label="Filter orders">
-              <button type="button" :aria-pressed="filter === 'all'" @click="filter = 'all'">
-                All
-              </button>
-              <button type="button" :aria-pressed="filter === 'active'" @click="filter = 'active'">
-                Active
-              </button>
-              <button
-                type="button"
-                :aria-pressed="filter === 'completed'"
-                @click="filter = 'completed'"
-              >
-                Completed
-              </button>
-              <button
-                type="button"
-                :aria-pressed="filter === 'problems'"
-                @click="filter = 'problems'"
-              >
-                Cancelled or failed
-              </button>
-            </div> -->
           </div>
 
           <div class="table-scroll">
@@ -270,45 +139,6 @@ const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](
         </section>
       </div>
       <br />
-
-      <!-- NOTE! TODO! EVERYTHING COMMENTED OUT IS GRAPHS/CHARTS THAT WE DONT NEED-->
-      <!-- <section class="grid tiles" aria-label="Key figures">
-        <StatTile v-for="t in tiles" :key="t.label" v-bind="t" />
-      </section> -->
-
-      <!-- <div class="grid main-row"> -->
-      <!-- <ChartCard
-        class="span-2"
-        title="What happened to your produce"
-        subtitle="Kilograms per month. Discounts on near-expiry produce reduce what gets disposed."
-        :legend="legend"
-        :table="outcomeTable"
-      >
-        <StackedColumnChart
-          :labels="monthLabels"
-          :tooltip-titles="monthTitles"
-          :series="outcomeSeries"
-          :format="kg"
-        />
-      </ChartCard> -->
-      <!--
-      <ChartCard title="Revenue" subtitle="Completed orders per month, CAD">
-        <LineChart
-          :labels="monthLabels"
-          :tooltip-titles="monthTitles"
-          :series="revenueSeries"
-          :height="292"
-          :format="(v: number) => `$${full(v)}`"
-          :tick-format="(v: number) => `$${compact(v)}`"
-        />
-      </ChartCard>
-      </div> -->
-
-
-      <!-- <section class="card">
-        <h2 class="card-title">Notifications</h2>
-        <NotificationFeed :notifications="notifications" />
-      </section> -->
     </div>
   </div>
 </template>
