@@ -15,7 +15,7 @@ import type { Series } from '@/components/charts/chartUtils'
 import type { OrderStatus, Severity } from '@/data/mockData'
 import { RouterLink } from 'vue-router'
 
-const { produce, revenue, listings, notifications } = storeToRefs(useMarketStore())
+const { produce, revenue, products, notifications } = storeToRefs(useMarketStore())
 
 // RECOMMEND TO DELETE
 // const monthLabels = computed(() => produce.value.map((m) => formatMonth(m.month)))
@@ -126,7 +126,7 @@ const outcomeTable = computed(() => ({
 }))
 
 const inventory = computed(() =>
-  listings.value
+  products.value
     .filter((l) => l.storeName === SELLER_STORE)
     .sort((a, b) => daysLeft(a.bestBefore) - daysLeft(b.bestBefore)),
 )

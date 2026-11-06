@@ -44,13 +44,13 @@ const router = createRouter({
       path: '/admin',
       name: 'admin',
       component: () => import('../views/AdminDashboardView.vue'),
-      meta: { requiresAuth: true, admin: true },
+      meta: { requiresAuth: true},
     },
     {
       path: '/admin/records',
       name: 'admin-records',
       component: () => import('../views/AdminRecordsView.vue'),
-      meta: { requiresAuth: true, admin: true },
+      meta: { requiresAuth: true },
     },
     {
       path: '/messages',
@@ -80,13 +80,13 @@ const router = createRouter({
       path: '/reports',
       name: 'reports',
       component: () => import('../views/ReportsView.vue'),
-      meta: { requiresAuth: true, admin: true },
+      meta: { requiresAuth: true},
     },
     {
       path: '/reports_beta',
       name: 'reports_beta',
       component: () => import('../views/ReportsView_beta.vue'),
-      meta: { requiresAuth: true, admin: true },
+      meta: { requiresAuth: true},
     },
     {
       path: '/NewListing',
