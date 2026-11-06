@@ -2,7 +2,7 @@
 import { computed, reactive, ref, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
-import { DELIVERY_FEE, useMarketStore, type CheckoutResult } from '@/stores/market'
+import {useMarketStore, type CheckoutResult } from '@/stores/market'
 import { money } from '@/utils/format'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -45,16 +45,16 @@ const submitted = ref(false)
 const result = ref<CheckoutResult | null>(null)
 const successMessage = ref('')
 
-const stores = computed(() => new Set(cartItems.value.map((i) => i.listing.storeName)))
+const stores = computed(() => new Set(cartItems.value.map((i) => i.listing.name)))
 const subtotal = computed(() =>
-  cartItems.value.reduce((sum, i) => sum + i.listing.price * i.quantity, 0),
+  cartItems.value.reduce((sum, i) => sum + i.lineTotal * i.quantity, 0),
 )
 const savings = computed(() => cartItems.value.reduce((sum, i) => sum + i.savings, 0))
 // Delivery is charged once per farm, because each farm's order is delivered separately.
-const deliveryFee = computed(() =>
-  form.delivery === 'Delivery' ? DELIVERY_FEE * stores.value.size : 0,
-)
-const total = computed(() => subtotal.value - savings.value + deliveryFee.value)
+// const deliveryFee = computed(() =>
+//   form.delivery === 'Delivery' ? DELIVERY_FEE * stores.value.size : 0,
+// )
+const total = computed(() => subtotal.value - savings.value)
 
 const errors = computed(() => {
   const e: Record<string, string> = {}
@@ -193,8 +193,7 @@ function tryAgain() {
         <span class="ids">{{ result.orders.map((o) => `#${o.orderId}`).join(', ') }}</span>
       </h2>
       <p v-if="succeeded">
-        Thank you! Your stock is reserved. You'll get a notification when it's ready for
-        {{ result.orders[0]?.delivery === 'Delivery' ? 'delivery' : 'pickup' }}.
+        Thank you! Your stock is reserved. You'll get a notification when it's ready
       </p>
       <p v-else>
         Your card was not charged and the reserved stock was returned. Your cart is still saved.
@@ -355,10 +354,10 @@ function tryAgain() {
             <dt>Near-expiry discounts</dt>
             <dd class="saving">−{{ money(savings) }}</dd>
           </div>
-          <div v-if="deliveryFee > 0">
+          <!-- <div v-if="deliveryFee > 0">
             <dt>Delivery</dt>
             <dd>{{ money(deliveryFee) }}</dd>
-          </div>
+          </div> -->
           <div class="total">
             <dt>Total</dt>
             <dd>{{ money(total) }}</dd>

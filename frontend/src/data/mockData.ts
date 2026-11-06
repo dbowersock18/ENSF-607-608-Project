@@ -27,14 +27,25 @@ export interface Product {
 }
 
 export interface Order {
-    "orderId": number,
-    "listingId": number,
-    "buyerName": string,
-    "quantity": number,
-    "status": string,
-    "statusReason": string,
-    "createdAt": string,
-    "updatedAt": string
+  orderId: number
+  buyerName: string
+  buyerUserId: number
+  storeId: number
+  totalAmount: string
+  items: OrderItem[]
+  status: string
+  statusReason: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface OrderItem {
+  productId: number
+  productName: string
+  quantity: string
+  unitPrice: string
+  unit: string
+  lineTotal: string
 }
 
 /** Kilograms of a seller's produce by outcome, per month. */
@@ -159,109 +170,109 @@ export const notifications: Notification[] = [
 ]
 
 // Fixed "today" so the sample best-before dates always look the same in demos.
-export const DEMO_TODAY = '2026-10-11'
+// export const DEMO_TODAY = '2026-10-11'
 
-export const users: UserRecord[] = [
-  {
-    id: 1,
-    username: 'marketadmin',
-    email: 'admin@farmersmarket.ca',
-    role: 'buyer',
-    isAdmin: true,
-    isActive: true,
-    createdAt: '2026-05-01',
-    orders: 0,
-    spent: 0,
-  },
-  {
-    id: 2,
-    username: 'greenacres',
-    email: 'hello@greenacres.ca',
-    role: 'seller',
-    isAdmin: false,
-    isActive: true,
-    createdAt: '2026-05-03',
-    storeName: 'Green Acres Farm',
-    orders: 71,
-    spent: 0,
-  },
-  {
-    id: 3,
-    username: 'prairieorchard',
-    email: 'orders@prairieorchard.ca',
-    role: 'seller',
-    isAdmin: false,
-    isActive: true,
-    createdAt: '2026-05-04',
-    storeName: 'Prairie Orchard',
-    orders: 58,
-    spent: 0,
-  },
-  {
-    id: 4,
-    username: 'bowriverbakery',
-    email: null,
-    role: 'seller',
-    isAdmin: false,
-    isActive: true,
-    createdAt: '2026-05-10',
-    storeName: 'Bow River Bakery',
-    orders: 49,
-    spent: 0,
-  },
-  {
-    id: 5,
-    username: 'priya',
-    email: 'priya@example.ca',
-    role: 'buyer',
-    isAdmin: false,
-    isActive: true,
-    createdAt: '2026-06-02',
-    orders: 14,
-    spent: 186.4,
-  },
-  {
-    id: 6,
-    username: 'marcus',
-    email: 'marcus@example.ca',
-    role: 'buyer',
-    isAdmin: false,
-    isActive: true,
-    createdAt: '2026-06-15',
-    orders: 9,
-    spent: 102.75,
-  },
-  {
-    id: 7,
-    username: 'aisha',
-    email: null,
-    role: 'buyer',
-    isAdmin: false,
-    isActive: true,
-    createdAt: '2026-07-21',
-    orders: 6,
-    spent: 71.3,
-  },
-  {
-    id: 8,
-    username: 'tom',
-    email: 'tom@example.ca',
-    role: 'buyer',
-    isAdmin: false,
-    isActive: true,
-    createdAt: '2026-08-08',
-    orders: 11,
-    spent: 129.9,
-  },
-  {
-    id: 9,
-    username: 'chen',
-    email: 'chen@example.ca',
-    role: 'buyer',
-    isAdmin: false,
-    isActive: false,
-    createdAt: '2026-09-12',
-    orders: 2,
-    spent: 21.25,
-  },
-]
+// export const users: UserRecord[] = [
+//   {
+//     id: 1,
+//     username: 'marketadmin',
+//     email: 'admin@farmersmarket.ca',
+//     role: 'buyer',
+//     isAdmin: true,
+//     isActive: true,
+//     createdAt: '2026-05-01',
+//     orders: 0,
+//     spent: 0,
+//   },
+//   {
+//     id: 2,
+//     username: 'greenacres',
+//     email: 'hello@greenacres.ca',
+//     role: 'seller',
+//     isAdmin: false,
+//     isActive: true,
+//     createdAt: '2026-05-03',
+//     storeName: 'Green Acres Farm',
+//     orders: 71,
+//     spent: 0,
+//   },
+//   {
+//     id: 3,
+//     username: 'prairieorchard',
+//     email: 'orders@prairieorchard.ca',
+//     role: 'seller',
+//     isAdmin: false,
+//     isActive: true,
+//     createdAt: '2026-05-04',
+//     storeName: 'Prairie Orchard',
+//     orders: 58,
+//     spent: 0,
+//   },
+//   {
+//     id: 4,
+//     username: 'bowriverbakery',
+//     email: null,
+//     role: 'seller',
+//     isAdmin: false,
+//     isActive: true,
+//     createdAt: '2026-05-10',
+//     storeName: 'Bow River Bakery',
+//     orders: 49,
+//     spent: 0,
+//   },
+//   {
+//     id: 5,
+//     username: 'priya',
+//     email: 'priya@example.ca',
+//     role: 'buyer',
+//     isAdmin: false,
+//     isActive: true,
+//     createdAt: '2026-06-02',
+//     orders: 14,
+//     spent: 186.4,
+//   },
+//   {
+//     id: 6,
+//     username: 'marcus',
+//     email: 'marcus@example.ca',
+//     role: 'buyer',
+//     isAdmin: false,
+//     isActive: true,
+//     createdAt: '2026-06-15',
+//     orders: 9,
+//     spent: 102.75,
+//   },
+//   {
+//     id: 7,
+//     username: 'aisha',
+//     email: null,
+//     role: 'buyer',
+//     isAdmin: false,
+//     isActive: true,
+//     createdAt: '2026-07-21',
+//     orders: 6,
+//     spent: 71.3,
+//   },
+//   {
+//     id: 8,
+//     username: 'tom',
+//     email: 'tom@example.ca',
+//     role: 'buyer',
+//     isAdmin: false,
+//     isActive: true,
+//     createdAt: '2026-08-08',
+//     orders: 11,
+//     spent: 129.9,
+//   },
+//   {
+//     id: 9,
+//     username: 'chen',
+//     email: 'chen@example.ca',
+//     role: 'buyer',
+//     isAdmin: false,
+//     isActive: false,
+//     createdAt: '2026-09-12',
+//     orders: 2,
+//     spent: 21.25,
+//   },
+// ]

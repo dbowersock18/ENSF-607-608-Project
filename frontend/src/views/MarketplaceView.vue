@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
-import { daysLeft, salePrice, useMarketStore } from '@/stores/market'
+import { useMarketStore } from '@/stores/market'
 import { CATEGORIES, type Category } from '@/data/mockData'
 import { money } from '@/utils/format'
 import ListingCard from '@/components/ListingCard.vue'

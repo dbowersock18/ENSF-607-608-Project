@@ -10,14 +10,10 @@ export type Role = 'buyer' | 'seller'
 
 // Matches UserOutput from POST /api/auth/register in backend/app/api/routes/users.py.
 export interface User {
-  // ID NOT PART OF USER TEAM RECOMMENDATION
-  // id: number
+  id: number
   username: string
   email: string | null
   role: Role
-  // NOT PART OF SETUP FROM THE TEAM, RECOMMEND TO DELETE
-  // /** Account manager (admin). Front-end only until the backend has an admin role. */
-  // isAdmin?: boolean
 }
 
 export interface RegisterInput {
