@@ -1,37 +1,37 @@
 <script setup lang="ts">
-import type { Listing } from '@/data/mockData'
+import type { Product } from '@/data/mockData'
 import { money } from '@/utils/format'
 
 // Props: listing from backend
-defineProps<{ listing: Listing; preview?: boolean }>()
+defineProps<{ listing: Product; preview?: boolean }>()
 defineEmits<{ add: [id: number] }>()
 </script>
 
 
 <template>
   <article class="card listing">
-    <h2>{{ listing.product }}</h2>
+    <h2>{{ listing.name }}</h2>
 
     <div class = "store">
-      <strong> {{ listing.storeName }}</strong>
+      <strong> {{ listing.sellerUserId }}</strong>
     </div>
 
     <div class="price">
-      <strong>{{ money(listing.price) }}</strong>
+      <strong>{{ money(parseFloat(listing.price)) }}</strong>
       <span class="unit">/ {{ listing.unit }}</span>
     </div>
 
     <div class="meta">
-      <span>{{ listing.quantity }} available</span>
+      <span>{{ listing.quantityAvailable }} available</span>
     </div>
 
     <button
       type="button"
       class="btn btn-primary"
-      :disabled="preview || listing.quantity <= 0"
+      :disabled="preview || parseFloat(listing.quantityAvailable) <= 0"
       @click="$emit('add', listing.id)"
     >
-      {{ !preview && listing.quantity <= 0 ? 'Sold out' : 'Add to cart' }}
+      {{ !preview && parseFloat(listing.quantityAvailable) <= 0 ? 'Sold out' : 'Add to cart' }}
     </button>
   </article>
 </template>

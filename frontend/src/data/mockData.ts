@@ -9,14 +9,21 @@ export type OrderStatus = 'placed' | 'reserved' | 'completed' | 'cancelled' | 'p
 export type Severity = 'neutral' | 'good' | 'warning' | 'critical'
 
 // Database structure for listing. Establishes the template
-export interface Listing {
-    "id": number,
-    "storeID": number,
-    "storeName": string,
-    "product": string,
-    "price": number,
-    "unit": number,
-    "quantity": number
+export interface Product {
+    "id": number
+    "sellerUserId": number,
+    "name": string,
+    "description": string,
+    "category": string,
+    "isActive": true,
+    "createdAt": string,
+    "listingId": number,
+    "price": string,
+    "discountPercent": string,
+    "salePrice": string,
+    "unit": string,
+    "quantityAvailable": string,
+    "quantityReserved": string
 }
 
 export interface Order {

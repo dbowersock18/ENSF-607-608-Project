@@ -11,14 +11,14 @@ import {
   topSellers,
   users as mockUsers,
   wasteByCategory,
-  type Listing,
+  type Product,
   type Notification,
   type Order,
   type Severity,
 } from '@/data/mockData'
 
 /** Fields a seller fills in on the New listing page. */
-export type NewListingInput = Omit<Listing, 'id' | 'storeID'>
+export type NewProductInput = Omit<Product, 'id' | 'storeID'>
 
 export interface CheckoutInput {
   buyerName: string
@@ -34,9 +34,9 @@ export interface CheckoutResult {
 export const DELIVERY_FEE = 4
 
 /** Price after any promotion is applied. */
-export function salePrice(listing: Listing): number {
+export function salePrice(listing: Product): number {
   // return listing.price * (1 - (listing.discountPercent ?? 0) / 100)
-  return listing.price
+  return parseFloat(listing.price)
 
 }
 
@@ -49,13 +49,13 @@ export function daysLeft(bestBefore: string): number {
 /*
 Fetches the Listing from the database, based on Fast API
 */
-async function fetchListingsFromApi(): Promise<Listing[]> {
-  const res = await fetch('http://127.0.0.1:8000/api/listings', {
+async function fetchListingsFromApi(): Promise<Product[]> {
+  const res = await fetch('http://127.0.0.1:8000/api/products', {
     headers: { accept: '*/*' },
   })
 
   if (!res.ok) {
-    console.error('Failed to fetch listings:', res.status)
+    console.error('Failed to fetch products:', res.status)
     return []
   }
 
@@ -80,13 +80,13 @@ async function fetchOrdersFromApi(): Promise<Order[]> {
 // Single source of data for the views. Everything is mock data for now; once the
 // API exists, replace the refs below with fetched results and the views keep working.
 export const useMarketStore = defineStore('market', () => {
-  // Below code explains how to fetch listings
-  // ref makes the value reactive. ie) any changes to listings, updates the UI across the board
+  // Below code explains how to fetch products
+  // ref makes the value reactive. ie) any changes to products, updates the UI across the board
   // <Listing[]> this is typescript of an array of Listing objects
   // async function fetches the listing from the API
-  const listings = ref<Listing[]>([])
+  const products = ref<Product[]>([])
   async function loadListings() {
-    listings.value = await fetchListingsFromApi()
+    products.value = await fetchListingsFromApi()
   }
   // Below code fetches orders
   const orders = ref<Order[]>([])
@@ -120,7 +120,7 @@ export const useMarketStore = defineStore('market', () => {
   const cartCount = computed(() => cart.value.reduce((n, item) => n + item.quantity, 0))
   const cartTotal = computed(() =>
     cart.value.reduce((sum, item) => {
-      const listing = listings.value.find((l) => l.id === item.listingId)
+      const listing = products.value.find((l) => l.id === item.listingId)
       return listing ? sum + salePrice(listing) * item.quantity : sum
     }, 0),
   )
@@ -128,7 +128,7 @@ export const useMarketStore = defineStore('market', () => {
   // Cart rows joined with their listing, for the Cart page.
   const cartItems = computed(() =>
     cart.value.flatMap((item) => {
-      const listing = listings.value.find((l) => l.id === item.listingId)
+      const listing = products.value.find((l) => l.id === item.listingId)
       if (!listing) return []
       const unitPrice = salePrice(listing)
       return [
@@ -137,7 +137,7 @@ export const useMarketStore = defineStore('market', () => {
           listing,
           unitPrice,
           lineTotal: unitPrice * item.quantity,
-          savings: (listing.price - unitPrice) * item.quantity,
+          savings: (parseFloat(listing.price) - unitPrice) * item.quantity,
         },
       ]
     }),
@@ -150,8 +150,8 @@ export const useMarketStore = defineStore('market', () => {
 
   /** Sets a cart line's quantity, capped at the stock available; 0 removes it. */
   function setCartQuantity(listingId: number, quantity: number) {
-    const listing = listings.value.find((l) => l.id === listingId)
-    const capped = Math.max(0, Math.min(quantity, listing?.quantity ?? 0))
+    const listing = products.value.find((l) => l.id === listingId)
+    const capped = Math.max(0, Math.min(quantity, parseFloat(listing.quantityAvailable) ?? 0))
     const existing = cart.value.find((item) => item.listingId === listingId)
     if (capped === 0) cart.value = cart.value.filter((item) => item.listingId !== listingId)
     else if (existing) existing.quantity = capped
@@ -177,11 +177,11 @@ export const useMarketStore = defineStore('market', () => {
   // function addListing(input: NewListingInput): Listing {
   //   const listing: Listing = {
   //     ...input,
-  //     id: Math.max(0, ...listings.value.map((l) => l.id)) + 1,
+  //     id: Math.max(0, ...products.value.map((l) => l.id)) + 1,
   //     storeName: SELLER_STORE,
   //     createdAt: `${DEMO_TODAY}T12:00:00`,
   //   }
-  //   listings.value.unshift(listing)
+  //   products.value.unshift(listing)
   //   notify('ListingCreated', `${listing.title} is now listed in the Marketplace.`, 'good')
   //   return listing
   // }
@@ -202,11 +202,11 @@ export const useMarketStore = defineStore('market', () => {
   // function addListing(input: NewListingInput): Listing {
   //   const listing: Listing = {
   //     ...input,
-  //     id: Math.max(0, ...listings.value.map((l) => l.id)) + 1,
+  //     id: Math.max(0, ...products.value.map((l) => l.id)) + 1,
   //     storeName: SELLER_STORE,
   //     createdAt: `${DEMO_TODAY}T12:00:00`,
   //   }
-  //   listings.value.unshift(listing)
+  //   products.value.unshift(listing)
   //   notify('ListingCreated', `${listing.title} is now listed in the Marketplace.`, 'good')
   //   return listing
   // }
@@ -268,7 +268,7 @@ export const useMarketStore = defineStore('market', () => {
   // }
 
   return {
-    listings,
+    products,
     orders,
     loadOrders,
     notifications,
