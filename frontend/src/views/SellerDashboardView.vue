@@ -4,11 +4,10 @@ import { useAuthStore } from '@/stores/auth'
 import { storeToRefs } from 'pinia'
 import { useMarketStore } from '@/stores/market'
 import StatusBadge from '@/components/StatusBadge.vue'
-import type { OrderStatus} from '@/data/mockData'
 import { RouterLink } from 'vue-router'
-import {money} from '@/utils/format'
+import { money, formatDate } from '@/utils/format'
 
-const {products} = storeToRefs(useMarketStore())
+const { products } = storeToRefs(useMarketStore())
 const authStore = useAuthStore()
 
 // Grabs orders from the store
@@ -49,7 +48,15 @@ const inventory = computed(() =>
   )
 )
 
-const visible = computed(() => orders.value)</script>
+const visible = computed(() => {
+  if (!sellerStore.value) return []
+
+  return orders.value.filter(
+    (order) => order.storeId === sellerStore.value!.id
+  )
+})
+
+</script>
 
 <template>
   <div>
@@ -62,7 +69,6 @@ const visible = computed(() => orders.value)</script>
       <button type="button" class="btn btn-primary">+ New listing</button>
     </RouterLink>
     </header>
-    
     <div>
       <div class="grid bottom-row">
         <section class="card span-2">
@@ -95,48 +101,86 @@ const visible = computed(() => orders.value)</script>
             </table>
           </div>
         </section>
-
         <section class="card span-2">
-          <div class="table-head">
-            <h2>Orders</h2>
-          </div>
+  <div class="table-head">
+    <h2>Orders</h2>
+  </div>
 
-          <div class="table-scroll">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Order ID</th>
-                  <th>Date</th>
-                  <th>Buyer Name</th>
-                  <th>Listing ID</th>
-                  <th>Quantity</th>
-                  <th>StatusReason</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="o in visible" :key="o.orderId">
-                <td>#{{ o.orderId }}</td>
-                <td>{{ formatDate(o.createdAt) }}</td>
-                <td>{{ o.buyerName }}</td>
-                <td>{{ o.listingId }}</td>
-                <td>{{ o.quantity }}</td>
-                <td>{{ o.statusReason }}</td>
-                <!-- RECOMMEND TO DELETE-->
-                <!-- <td>
-                  <StatusBadge
-                    v-if="STATUS[o.status as OrderStatus]"
-                    v-bind="STATUS[o.status as OrderStatus]"
-                  />
-                  <span v-else>{{ o.status }}</span>
-                </td> -->
-              </tr>
-                <tr v-if="visible.length === 0">
-                  <td colspan="7" class="empty">No orders in this view.</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Order ID</th>
+          <th>Date</th>
+          <th>Buyer</th>
+          <th>Items</th>
+          <th>Total</th>
+          <th>Status</th>
+          <th>Status Reason</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="order in visible"
+          :key="order.orderId"
+        >
+          <td>
+            #{{ order.orderId }}
+          </td>
+          <td>
+            {{ formatDate(order.createdAt) }}
+          </td>
+          <td>
+            {{ order.buyerName }}
+          </td>
+          <td>
+            <div
+              v-for="item in order.items"
+              :key="item.productId"
+              class="order-item"
+            >
+              <strong>{{ item.productName }}</strong>
+              <span>
+                {{ Number(item.quantity) }}
+                {{ item.unit }}
+              </span>
+              <span>
+                @ {{ money(Number(item.unitPrice)) }}/{{ item.unit }}
+              </span>
+              <span>
+                = {{ money(Number(item.lineTotal)) }}
+              </span>
+            </div>
+          </td>
+          <td class="num">
+            {{ money(Number(order.totalAmount)) }}
+          </td>
+          <td>
+            <StatusBadge
+              :status="
+                order.status === 'reserved' ||
+                order.status === 'completed'
+                  ? 'good'
+                  : order.status === 'cancelled'
+                    ? 'warning'
+                    : 'neutral'
+              "
+              :label="order.status"
+            />
+          </td>
+          <td>
+            {{ order.statusReason || '-' }}
+          </td>
+        </tr>
+        <tr v-if="visible.length === 0">
+          <td colspan="7" class="empty">
+            No orders for this store.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
       </div>
       <br />
     </div>
