@@ -10,14 +10,10 @@ export type Role = 'buyer' | 'seller'
 
 // Matches UserOutput from POST /api/auth/register in backend/app/api/routes/users.py.
 export interface User {
-  // ID NOT PART OF USER TEAM RECOMMENDATION
-  // id: number
+  id: number
   username: string
   email: string | null
   role: Role
-  // NOT PART OF SETUP FROM THE TEAM, RECOMMEND TO DELETE
-  // /** Account manager (admin). Front-end only until the backend has an admin role. */
-  // isAdmin?: boolean
 }
 
 export interface RegisterInput {
@@ -28,15 +24,6 @@ export interface RegisterInput {
 }
 
 export type AuthResult = { ok: true; user: User } | { ok: false; error: string }
-
-// Demo accounts used only when the backend (or its login route) isn't available yet.
-// RECOMMEND TO DELETE
-// export const DEMO_ACCOUNTS: Record<string, Role> = {
-//   greenacres: 'seller',
-//   demobuyer: 'buyer',
-//   marketadmin: 'buyer',
-// }
-// export const DEMO_ADMINS = new Set(['marketadmin'])
 
 const SESSION_KEY = 'farmers-market-session'
 
@@ -106,43 +93,12 @@ export const useAuthStore = defineStore('auth', () => {
     save()
   }
 
-  // /** Admins switch between the user side (buy/sell) and the admin side (manage). */
-  // function setViewMode(mode: ViewMode) {
-  //   viewMode.value = isAdmin.value ? mode : 'user'
-  //   save()
-  // }
-
   /** Profile edits are kept in this browser until the backend has an update endpoint. */
   function updateProfile(changes: Pick<User, 'email'>) {
     if (!user.value) return
     user.value = { ...user.value, ...changes }
     save()
   }
-
-  // RECOMMEND TO DELETE
-  // // POST /api/auth/register. The API lowercases usernames and emails, so we do too.
-  // async function register(input: RegisterInput): Promise<AuthResult & { demo?: boolean }> {
-  //   const body = {
-  //     username: input.username.trim().toLowerCase(),
-  //     password: input.password,
-  //     email: input.email.trim().toLowerCase() || null,
-  //     role: input.role,
-  //   }
-  //   try {
-  //     const res = await apiPost<User>('/api/auth/register', body)
-  //     if (res.ok && res.data) return { ok: true, user: res.data }
-  //     if (res.status !== 404) return { ok: false, error: errorMessage(res) }
-  //   } catch (error) {
-  //     if (!(error instanceof ApiUnavailableError)) throw error
-  //   }
-  //   // Backend not running or route not merged yet: create a demo account in this browser.
-  //   DEMO_ACCOUNTS[body.username] = body.role
-  //   return {
-  //     ok: true,
-  //     demo: true,
-  //     user: { id: -1, username: body.username, email: body.email, role: body.role },
-  //   }
-  // }
 
   async function register(input: RegisterInput) {
   try {
@@ -206,25 +162,6 @@ export const useAuthStore = defineStore('auth', () => {
     }
     return {ok:false, error: "Could not connect to server"}
   }
-
-    // RECOMMEND TO DELETE
-    // const role = DEMO_ACCOUNTS[name]
-    // if (!role) {
-    //   return {
-    //     ok: false,
-    //     error:
-    //       'The server is not available yet. Use a demo account: greenacres, demobuyer or marketadmin.',
-    //   }
-    // }
-    // const demoUser: User = {
-    //   id: -1,
-    //   username: name,
-    //   email: null,
-    //   role,
-    //   isAdmin: DEMO_ADMINS.has(name),
-    // }
-    // startSession(demoUser, null, true)
-    // return { ok: true, user: demoUser }
   
 
  function logout() {

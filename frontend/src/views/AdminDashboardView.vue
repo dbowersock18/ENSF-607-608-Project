@@ -16,7 +16,7 @@ import type { Series } from '@/components/charts/chartUtils'
 
 // Admin (Account Manager) overview: revenue, orders, listings, users and activity
 // across the whole market. Sample data until the matching API endpoints exist.
-const { monthlyOrders, sellers, waste, listings, orders, users, notifications } =
+const { monthlyOrders, sellers, waste, products, orders, notifications } =
   storeToRefs(useMarketStore())
 
 const monthLabels = computed(() => monthlyOrders.value.map((m) => formatMonth(m.month)))
@@ -34,8 +34,8 @@ const tiles = computed(() => {
   const change = (a = 0, b = 1) => ((a - b) / b) * 100
   const revChange = change(last?.revenue, prev?.revenue)
   const orderChange = change(last?.orders, prev?.orders)
-  const buyers = users.value.filter((u) => u.role === 'buyer' && !u.isAdmin).length
-  const sellersCount = users.value.filter((u) => u.role === 'seller').length
+  // const buyers = users.value.filter((u) => u.role === 'buyer' && !u.isAdmin).length
+  // const sellersCount = users.value.filter((u) => u.role === 'seller').length
   const comparison = prev ? `vs ${formatMonth(prev.month)}` : ''
 
   return [
@@ -61,14 +61,14 @@ const tiles = computed(() => {
       comparison,
       trend: monthlyOrders.value.map((m) => m.orders),
     },
-    {
-      label: 'Users',
-      value: full(users.value.length),
-      comparison: `${sellersCount} sellers · ${buyers} buyers`,
-    },
+    // {
+    //   label: 'Users',
+    //   value: full(users.value.length),
+    //   comparison: `${sellersCount} sellers · ${buyers} buyers`,
+    // },
     {
       label: 'Active listings',
-      value: full(listings.value.filter((l) => l.quantity > 0).length),
+      value: full(products.value.filter((l) => parseFloat(l.quantityAvailable)> 0).length),
     },
     {
       label: 'Food disposed, 30 days',
@@ -207,7 +207,7 @@ const recentOrders = computed(() => orders.value.slice(0, 6))
                 <th>Status</th>
               </tr>
             </thead>
-            <tbody>
+            <!-- <tbody>
               <tr v-for="o in recentOrders" :key="o.orderId">
                 <td>#{{ o.orderId }}</td>
                 <td>{{ formatDate(o.orderDate) }}</td>
@@ -216,7 +216,7 @@ const recentOrders = computed(() => orders.value.slice(0, 6))
                 <td class="num">{{ money(o.totalAmount) }}</td>
                 <td><StatusBadge v-bind="STATUS[o.status]" /></td>
               </tr>
-            </tbody>
+            </tbody> -->
           </table>
         </div>
       </section>

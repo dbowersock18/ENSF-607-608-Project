@@ -1,12 +1,19 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMarketStore } from '@/stores/market'
 import type { OrderStatus, Severity } from '@/data/mockData'
 import { formatDate, money } from '@/utils/format'
 import StatusBadge from '@/components/StatusBadge.vue'
+import { useAuthStore } from '@/stores/auth'
 
+const marketStore = useMarketStore()
 const { orders } = storeToRefs(useMarketStore())
+const auth = useAuthStore()
+
+onMounted(async () => {
+  await marketStore.loadOrders()
+})
 
 // Each status matches an order event in the proposal (OrderPlaced, StockReserved, ...).
 const STATUS: Record<OrderStatus, { status: Severity; label: string }> = {
@@ -26,7 +33,23 @@ const FILTERS = {
 type Filter = keyof typeof FILTERS
 
 const filter = ref<Filter>('all')
-const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](o.status)))
+
+const visible = computed(() =>
+  buyerOrders.value.filter((order) =>
+    FILTERS[filter.value](order.status as OrderStatus)
+  )
+)
+
+const buyerOrders = computed(() => {
+  const buyerId = auth.user?.id
+
+  if (!buyerId) return []
+
+  return orders.value.filter(
+    (order) => order.buyerUserId === buyerId
+  )
+})
+
 </script>
 
 <template>
@@ -62,21 +85,26 @@ const visible = computed(() => orders.value.filter((o) => FILTERS[filter.value](
               <th>Date</th>
               <th>Store</th>
               <th>Items</th>
-              <th>Pickup or delivery</th>
-              <th class="num">Total</th>
+              <th>Total</th>
               <th>Status</th>
+              <th>Status Reason</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="o in visible" :key="o.orderId">
-              <td>#{{ o.orderId }}</td>
-              <td>{{ formatDate(o.orderDate) }}</td>
-              <td>{{ o.storeName }}</td>
-              <td>{{ o.items }}</td>
-              <td>{{ o.delivery }}</td>
-              <td class="num">{{ money(o.totalAmount) }}</td>
-              <td><StatusBadge v-bind="STATUS[o.status]" /></td>
-            </tr>
+          <tr v-for="order in visible" :key="order.orderId">
+        <td>#{{ order.orderId }}</td>
+        <td>{{ formatDate(order.createdAt) }}</td>
+        <td>{{ order.storeId }}</td>
+        <td>
+          <div v-for="item in order.items" :key="item.productId">
+            {{ item.productName }} 
+            ({{ Number(item.quantity) }} {{ item.unit }})
+          </div>
+        </td>
+        <td class="num"> {{ money(Number(order.totalAmount)) }} </td>
+        <td> {{ order.status }} </td>
+        <td> {{ order.statusReason || '-' }} </td>
+      </tr>
             <tr v-if="visible.length === 0">
               <td colspan="7" class="empty">No orders in this view.</td>
             </tr>
