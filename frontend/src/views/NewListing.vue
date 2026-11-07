@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { daysLeft, useMarketStore, type NewListingInput } from '@/stores/market'
+import { useMarketStore} from '@/stores/market'
 import { useAuthStore } from '@/stores/auth'
-import { CATEGORIES, DEMO_TODAY, SELLER_STORE, type Listing } from '@/data/mockData'
+import { CATEGORIES } from '@/data/mockData'
 import ListingCard from '@/components/ListingCard.vue'
 
 const store = useMarketStore()
