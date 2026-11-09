@@ -35,7 +35,7 @@ defineEmits<{ add: [id: number] }>()
     <button
       type="button"
       class="btn btn-primary"
-      :disabled="preview || seller || parseFloat(product.quantityAvailable) <= 0"
+      :disabled="preview || seller || (parseFloat(product.quantityAvailable) - parseFloat(product.quantityReserved)) <= 0"
       @click="$emit('add', product.id)"
     >
       {{
