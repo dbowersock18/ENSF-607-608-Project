@@ -60,3 +60,15 @@ See Details on URL: `http://localhost:8000/docs`
 |---|---|---|---|---|
 | GET | `/api/notifications` | List notifications created by the notification worker | 200 | |
 | GET | `/api/events` | List events recorded by the audit worker | 200 | |
+
+## 7. Review APIs
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| GET | `/api/reviews?storeId=1` | List a store's reviews, newest first | 200, 404, 422 | |
+| GET | `/api/reviews/{review_id}` | Get a review | 200, 404, 422 | |
+| POST | `/api/reviews` | Buyer JWT; create one review per buyer per store | 201, 400, 401, 403, 404, 422 | |
+| PATCH | `/api/reviews/{review_id}` | Buyer JWT; update an owned review | 200, 401, 403, 404, 422 | |
+| DELETE | `/api/reviews/{review_id}` | Buyer JWT; delete an owned review | 204, 401, 403, 404, 422 | |
+
+Create with `storeId`, an integer `rating` from 1 to 5, and an optional `comment` (up to 2000 characters). PATCH accepts `rating` and/or `comment`; `comment: null` clears the comment. Only active stores accept new reviews. Existing reviews remain readable and manageable after store deactivation. Purchase verification is not included.
