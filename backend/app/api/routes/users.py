@@ -62,6 +62,7 @@ class UserOutput(BaseModel):
     username: str
     email: EmailStr | None
     role: Literal["buyer", "seller"]
+    is_admin: bool = False
 
 # Output model for user login.  
 class LoginInput(UsernameInput):
@@ -308,9 +309,10 @@ def login(data: LoginInput):
     with engine.connect() as connection:
         user = connection.execute(
             text("""
-                SELECT id, username, email, role, password_hash, is_active
-                FROM users
-                WHERE username = :username
+                SELECT u.id, u.username, u.email, u.role, u.password_hash, u.is_active,
+                EXISTS (SELECT 1 FROM admins a WHERE a.user_id = u.id) AS is_admin
+                FROM users u
+                WHERE u.username = :username
             """),
             {"username": data.username},
         ).mappings().first() # Get the first row as a dictionary-like object, or None if no rows are returned.
@@ -335,6 +337,7 @@ def login(data: LoginInput):
             "username": user["username"],
             "email": user["email"],
             "role": user["role"],
+            "is_admin": bool(user["is_admin"]),
         },
     }
 
