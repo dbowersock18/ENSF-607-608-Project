@@ -2,9 +2,8 @@ import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import {
   type Product,
-  // type Notification,
   type Order,
-  // type Severity,
+  type ItemRequest
 } from '@/data/Data'
 import { useAuthStore } from '@/stores/auth'
 
@@ -28,13 +27,6 @@ export function salePrice(listing: Product): number {
   // return listing.price * (1 - (listing.discountPercent ?? 0) / 100)
   return parseFloat(listing.price)
 }
-
-/** Whole days from the demo "today" until the best-before date (negative = expired). */
-// export function daysLeft(bestBefore: string): number {
-//   const ms = Date.parse(bestBefore) - Date.parse(DEMO_TODAY)
-//   return Math.round(ms / 86_400_000)
-// }
-
 /*
 Fetches the Listing from the database, based on Fast API
 */
@@ -111,25 +103,47 @@ export const useMarketStore = defineStore('market', () => {
     }
     orders.value = await response.json()
   }
-  // const notifications = ref(structuredClone(mockNotifications))
-  // const produce = ref(sellerProduce)
-  // const revenue = ref(sellerRevenue)
-  // const monthlyOrders = ref(platformOrders)
-  // const sellers = ref(topSellers)
-  // const waste = ref(wasteByCategory)
-  // const users = ref(structuredClone(mockUsers))
+  // Below code fetches item requests for the logged-in buyer
+const requests = ref<ItemRequest[]>([])
 
-  // Admin action (Account Manager in the proposal): suspend or reactivate an account.
-  // function setUserActive(id: number, isActive: boolean) {
-  //   const u = users.value.find((x) => x.id === id)
-  //   if (!u) return
-  //   u.isActive = isActive
-  //   notify(
-  //     isActive ? 'UserReactivated' : 'UserSuspended',
-  //     `${u.username} was ${isActive ? 'reactivated' : 'suspended'} by an admin.`,
-  //     isActive ? 'good' : 'warning',
-  //   )
-  // }
+async function loadRequests() {
+  const auth = useAuthStore()
+
+  if (!auth.token) {
+    console.error('No JWT available. User must log in again.')
+    requests.value = []
+    return
+  }
+
+  const response = await fetch(
+    'http://127.0.0.1:8000/api/item-requests/mine',
+    {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${auth.token}`,
+      },
+    },
+  )
+
+  if (!response.ok) {
+    const errorBody = await response.text()
+
+    console.error('GET /api/item-requests/mine failed:', {
+      status: response.status,
+      body: errorBody,
+    })
+
+    if (response.status === 401) {
+      auth.logout()
+    }
+
+    requests.value = []
+    return
+  }
+
+  requests.value = await response.json()
+}
 
   // Cart lives in memory only until orders are sent to the API.
   const cart = ref<{ listingId: number; quantity: number }[]>([])
@@ -185,50 +199,18 @@ export const useMarketStore = defineStore('market', () => {
     }
   }
 
-  // function notify(type: string, message: string, severity: Severity) {
-  //   const nextId = Math.max(0, ...notifications.value.map((n) => n.notificationId)) + 1
-  //   const time = new Date().toTimeString().slice(0, 5)
-  //   const notification: Notification = {
-  //     notificationId: nextId,
-  //     type,
-  //     message,
-  //     timestamp: `${DEMO_TODAY}T${time}:00`,
-  //     severity,
-  //     isRead: false,
-  //   }
-  //   notifications.value.unshift(notification)
-  // }
-
-  // const unreadCount = computed(() => notifications.value.filter((n) => !n.isRead).length)
-
-  // function markRead(notificationId: number) {
-  //   const n = notifications.value.find((x) => x.notificationId === notificationId)
-  //   if (n) n.isRead = true
-  // }
-
-  // function markAllRead() {
-  //   for (const n of notifications.value) n.isRead = true
-  // }
-
-  return {
-    products,
-    orders,
-    loadOrders,
-    // notifications,
-    // produce,
-    // revenue,
-    // monthlyOrders,
-    // sellers,
-    // waste,
-    cart,
-    cartCount,
-    cartTotal,
-    cartItems,
-    addToCart,
-    setCartQuantity,
-    loadListings,
-    // unreadCount,
-    // markRead,
-    // markAllRead,
-  }
+ return {
+  products,
+  orders,
+  loadOrders,
+  requests,
+  loadRequests,
+  cart,
+  cartCount,
+  cartTotal,
+  cartItems,
+  addToCart,
+  setCartQuantity,
+  loadListings,
+}
 })

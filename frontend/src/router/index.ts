@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import MarketplaceView from '../views/MarketplaceView.vue'
+import CreateRequestView from '@/views/CreateRequestView.vue'
 import { useAuthStore, type Role } from '@/stores/auth'
 
 declare module 'vue-router' {
@@ -97,6 +98,11 @@ const router = createRouter({
       component: () => import('../views/AboutView.vue'),
       meta: { requiresAuth: true}
     },
+    {
+      path: '/buyer/request/new',
+      name: 'create-request',
+      component: CreateRequestView,
+    }
   ],
 })
 

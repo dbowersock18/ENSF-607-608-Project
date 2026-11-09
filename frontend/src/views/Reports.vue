@@ -24,6 +24,7 @@ type Order = {
   items?: OrderItem[]
   orderItems?: OrderItem[]
   order_items?: OrderItem[]
+  createdAt?: string
 }
 
 type ProductSalesRow = {
@@ -34,6 +35,7 @@ type ProductSalesRow = {
   unitPrice: number
   totalSales: number
   orderCount: number
+  lastSoldAt?: string
 }
 
 const authStore = useAuthStore()
@@ -114,6 +116,17 @@ const productSales = computed<ProductSalesRow[]>(() => {
         if (!countedProducts.has(key)) {
           existing.orderCount += 1
         }
+
+        // Keep the newest timestamp for this product
+        if (order.createdAt) {
+          if (
+            !existing.lastSoldAt ||
+            new Date(order.createdAt).getTime() >
+              new Date(existing.lastSoldAt).getTime()
+          ) {
+            existing.lastSoldAt = order.createdAt
+          }
+        }
       } else {
         products.set(key, {
           productId,
@@ -123,6 +136,7 @@ const productSales = computed<ProductSalesRow[]>(() => {
           unitPrice,
           totalSales,
           orderCount: 1,
+          lastSoldAt: order.createdAt,
         })
       }
 
@@ -132,7 +146,7 @@ const productSales = computed<ProductSalesRow[]>(() => {
 
   return [...products.values()].sort(
     (a, b) => Number(a.productId) - Number(b.productId)
-)
+  )
 })
 
 const totalQuantitySold = computed(() => {
@@ -164,6 +178,15 @@ function formatQuantity(value: number): string {
   return new Intl.NumberFormat('en-CA', {
     maximumFractionDigits: 2,
   }).format(value)
+}
+
+function formatTimestamp(timestamp?: string): string {
+  if (!timestamp) return '-'
+
+  return new Intl.DateTimeFormat('en-CA', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(timestamp))
 }
 
 async function loadSalesReport() {
@@ -304,6 +327,7 @@ onMounted(() => {
                 <th>Quantity sold</th>
                 <th>Unit price</th>
                 <th>Total sales</th>
+                <th> Last Sold </th>
               </tr>
             </thead>
 
@@ -341,6 +365,9 @@ onMounted(() => {
 
                 <td class="row-total">
                   {{ money(product.totalSales) }}
+                </td>
+                <td>
+                  {{ formatTimestamp(product.lastSoldAt) }}
                 </td>
               </tr>
             </tbody>

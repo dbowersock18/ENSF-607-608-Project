@@ -39,6 +39,19 @@ export interface Order {
   updatedAt: string
 }
 
+export type ItemRequest = {
+  id: number
+  buyerUserId: number
+  itemName: string
+  description: string
+  quantity: number
+  unit: string
+  maxUnitPrice: number
+  status: string
+  createdAt: string
+  updatedAt: string
+}
+
 export interface OrderItem {
   productId: number
   productName: string

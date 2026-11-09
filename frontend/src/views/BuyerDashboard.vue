@@ -2,17 +2,19 @@
 import { computed, ref, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMarketStore } from '@/stores/market'
-import type { OrderStatus, Severity } from '@/data/Data'
+import type { OrderStatus, Severity, Product, Order, ItemRequest } from '@/data/Data'
 import { formatDate, money } from '@/utils/format'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { useAuthStore } from '@/stores/auth'
+import { RouterLink } from 'vue-router'
 
 const marketStore = useMarketStore()
-const { orders } = storeToRefs(useMarketStore())
+const { orders, requests } = storeToRefs(useMarketStore())
 const auth = useAuthStore()
 
 onMounted(async () => {
   await marketStore.loadOrders()
+  await marketStore.loadRequests()
 })
 
 // Each status matches an order event in the proposal (OrderPlaced, StockReserved, ...).
@@ -113,6 +115,67 @@ const buyerOrders = computed(() => {
       </div>
     </section>
   </div>
+
+  <section class="card request-section">
+  <div class="table-head">
+    <h2>My Item Requests</h2>
+  <RouterLink
+      to="/buyer/request/new"
+      class="btn btn-primary"
+    >
+      + Create Request
+  </RouterLink>
+  </div>
+
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Request</th>
+          <th>Item</th>
+          <th>Description</th>
+          <th>Quantity</th>
+          <th>Max Price</th>
+          <th>Status</th>
+          <th>Created</th>
+        </tr>
+      </thead>
+
+        <tbody>
+          <tr v-for="request in requests" :key="request.id">
+            <td>#{{ request.id }}</td>
+            <td>
+              {{ request.itemName }}
+            </td>
+            <td>
+              {{ request.description || '-' }}
+            </td>
+            <td>
+              {{ request.quantity }} {{ request.unit }}
+            </td>
+            <td class="num">
+              {{ money(Number(request.maxUnitPrice)) }}
+              / {{ request.unit }}
+            </td>
+            <td>
+              {{ request.status }}
+            </td>
+            <td>
+              {{ formatDate(request.createdAt) }}
+            </td>
+          </tr>
+
+          <tr v-if="requests.length === 0">
+            <td colspan="7" class="empty">
+              You have no item requests.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+ 
+</section>
+
 </template>
 
 <style scoped>
