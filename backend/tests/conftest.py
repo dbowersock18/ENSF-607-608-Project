@@ -12,20 +12,35 @@ from sqlalchemy import make_url, text
 
 from app.core.config import settings
 
-# Point the app at the test database before app.core.db is imported.
+# Point the application to the dedicated test database.
+# This must happen BEFORE app.core.db is imported.
+
 TEST_DATABASE_URL = settings.test_database_url
 
-if TEST_DATABASE_URL:
-    settings.database_url = TEST_DATABASE_URL
-else:
-    # Use an unreachable address so tests cannot accidentally access dev or prod.
-    settings.database_url = (
-        "mysql+pymysql://user:password@no-test-database.invalid/none"
-    )
+if not TEST_DATABASE_URL:
+    pytest.exit("TEST_DATABASE_URL is not configured.")
+
+test_db_url = make_url(TEST_DATABASE_URL)
+main_db_url = make_url(settings.database_url)
+
+if test_db_url.database != "app_test":
+    pytest.exit("Refusing to run tests: expected app_test database.")
+
+if test_db_url.database == main_db_url.database:
+    pytest.exit("Test database cannot be the main database.")
+
+if test_db_url.drivername != "mysql+pymysql":
+    pytest.exit("Expected mysql+pymysql driver.")
+
+settings.database_url = TEST_DATABASE_URL
 
 from app.api.deps import get_bus  # noqa: E402
 from app.core.db import engine  # noqa: E402
-from app.core.security import get_current_seller  # noqa: E402
+from app.core.security import (
+    get_current_seller,
+    get_current_buyer,
+    get_current_user,
+)
 from app.events.bus import InMemoryEventBus  # noqa: E402
 from app.events.subscriptions import SUBSCRIPTIONS  # noqa: E402
 from app.main import app  # noqa: E402
@@ -63,10 +78,10 @@ def test_schema():
     # Safety check: this fixture drops every table in the selected database.
     database_name = make_url(TEST_DATABASE_URL).database or ""
 
-    if "test" not in database_name.lower():
+    if database_name != "app_test":
         pytest.exit(
             f"Refusing to drop tables in '{database_name}': "
-            "the test database name must contain 'test'."
+            "the expected test database is 'app_test'."
         )
 
     with engine.begin() as connection:
@@ -93,6 +108,19 @@ def db(test_schema):
     """Clear the database and insert shared test data before each test."""
 
     with engine.begin() as connection:
+
+        # Verify the actual database connected to by engine.
+        actual_database = connection.execute(
+            text("SELECT DATABASE()")
+        ).scalar()
+
+        if actual_database != "app_test":
+            pytest.exit(
+                f"Refusing to clear tables: engine is connected to "
+                f"'{actual_database}', not 'app_test'."
+            )
+
+        # Continue with existing database cleanup.
         connection.execute(text("SET FOREIGN_KEY_CHECKS = 0"))
 
         tables = connection.execute(
@@ -207,6 +235,48 @@ def client(db, bus):
 
     try:
         # Lifespan startup does not run because TestClient is not used as a context manager.
+        yield TestClient(app)
+    finally:
+        app.dependency_overrides.clear()
+
+@pytest.fixture
+def buyer_client(db, bus):
+    """Create an API test client authenticated as a buyer."""
+
+    # Create a buyer user and buyer profile for API order tests.
+    with db.begin() as connection:
+        connection.execute(
+            text("""
+                INSERT INTO users
+                    (id, username, password_hash, email, role, is_active)
+                VALUES
+                    (2, 'test_buyer', 'test_password_hash',
+                     'buyer@example.com', 'buyer', TRUE)
+            """)
+        )
+
+        connection.execute(
+            text("""
+                INSERT INTO buyers (user_id)
+                VALUES (2)
+            """)
+        )
+
+    app.dependency_overrides[get_bus] = lambda: bus
+
+    buyer_user = {
+        "id": 2,
+        "username": "test_buyer",
+        "email": "buyer@example.com",
+        "role": "buyer",
+        "is_active": True,
+    }
+
+    # Simulate buyer authentication for protected order endpoints.
+    app.dependency_overrides[get_current_buyer] = lambda: buyer_user
+    app.dependency_overrides[get_current_user] = lambda: buyer_user
+
+    try:
         yield TestClient(app)
     finally:
         app.dependency_overrides.clear()
