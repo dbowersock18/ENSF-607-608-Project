@@ -70,9 +70,10 @@ def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(
     with engine.connect() as connection:
         user = connection.execute(
             text("""
-                SELECT id, username, email, role, is_active
-                FROM users
-                WHERE id = :user_id
+                SELECT u.id, u.username, u.email, u.role, u.is_active,
+                EXISTS (SELECT 1 FROM admins a WHERE a.user_id = u.id) AS is_admin
+                FROM users u
+                WHERE u.id = :user_id
             """),
             {"user_id": user_id},
         ).mappings().first()
@@ -98,6 +99,16 @@ def get_current_seller(user: dict = Depends(get_current_user)):
         raise HTTPException(
             status_code=403,
             detail="Seller account required",
+        )
+
+    return user
+
+def get_current_admin(user: dict = Depends(get_current_user)):
+    # Only active users with an admin record can access admin endpoints.
+    if not user["is_admin"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Admin permission required",
         )
 
     return user

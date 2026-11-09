@@ -58,6 +58,16 @@ CREATE TABLE IF NOT EXISTS sellers (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 
+-- Admins table
+CREATE TABLE IF NOT EXISTS admins (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL UNIQUE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_admins_user
+        FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
 
 -- Seller owned storefronts. Different stores may use the same physical location,
 -- recorded as separate address rows owned by each seller.
