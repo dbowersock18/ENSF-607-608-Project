@@ -99,75 +99,75 @@ export interface UserRecord {
 
 export const CATEGORIES: Category[] = ['Vegetables', 'Fruit', 'Bakery', 'Preserves']
 
-export const SELLER_STORE = 'Green Acres Farm'
+// export const SELLER_STORE = 'Green Acres Farm'
 
-export const sellerProduce: MonthlyProduce[] = [
-  { month: '2026-05', sold: 310, discounted: 20, disposed: 64 },
-  { month: '2026-06', sold: 420, discounted: 35, disposed: 58 },
-  { month: '2026-07', sold: 515, discounted: 48, disposed: 51 },
-  { month: '2026-08', sold: 560, discounted: 66, disposed: 40 },
-  { month: '2026-09', sold: 480, discounted: 72, disposed: 31 },
-  { month: '2026-10', sold: 455, discounted: 80, disposed: 24 },
-]
+// export const sellerProduce: MonthlyProduce[] = [
+//   { month: '2026-05', sold: 310, discounted: 20, disposed: 64 },
+//   { month: '2026-06', sold: 420, discounted: 35, disposed: 58 },
+//   { month: '2026-07', sold: 515, discounted: 48, disposed: 51 },
+//   { month: '2026-08', sold: 560, discounted: 66, disposed: 40 },
+//   { month: '2026-09', sold: 480, discounted: 72, disposed: 31 },
+//   { month: '2026-10', sold: 455, discounted: 80, disposed: 24 },
+// ]
 
-export const sellerRevenue: number[] = [1680, 2290, 2810, 3120, 2760, 2650] // CAD, same months
+// export const sellerRevenue: number[] = [1680, 2290, 2810, 3120, 2760, 2650] // CAD, same months
 
-export const platformOrders: MonthlyOrders[] = [
-  { month: '2026-05', orders: 112, revenue: 3980 },
-  { month: '2026-06', orders: 168, revenue: 5870 },
-  { month: '2026-07', orders: 214, revenue: 7420 },
-  { month: '2026-08', orders: 241, revenue: 8310 },
-  { month: '2026-09', orders: 226, revenue: 7790 },
-  { month: '2026-10', orders: 98, revenue: 3410 }, // month to date
-]
+// export const platformOrders: MonthlyOrders[] = [
+//   { month: '2026-05', orders: 112, revenue: 3980 },
+//   { month: '2026-06', orders: 168, revenue: 5870 },
+//   { month: '2026-07', orders: 214, revenue: 7420 },
+//   { month: '2026-08', orders: 241, revenue: 8310 },
+//   { month: '2026-09', orders: 226, revenue: 7790 },
+//   { month: '2026-10', orders: 98, revenue: 3410 }, // month to date
+// ]
 
-export const topSellers: SellerRevenue[] = [
-  { storeName: 'Green Acres Farm', revenue: 2650, orders: 71 },
-  { storeName: 'Prairie Orchard', revenue: 2140, orders: 58 },
-  { storeName: 'Bow River Bakery', revenue: 1290, orders: 49 },
-]
+// export const topSellers: SellerRevenue[] = [
+//   { storeName: 'Green Acres Farm', revenue: 2650, orders: 71 },
+//   { storeName: 'Prairie Orchard', revenue: 2140, orders: 58 },
+//   { storeName: 'Bow River Bakery', revenue: 1290, orders: 49 },
+// ]
 
-export const wasteByCategory: CategoryWaste[] = [
-  { category: 'Vegetables', kg: 46 },
-  { category: 'Bakery', kg: 31 },
-  { category: 'Fruit', kg: 22 },
-  { category: 'Preserves', kg: 2 },
-]
+// export const wasteByCategory: CategoryWaste[] = [
+//   { category: 'Vegetables', kg: 46 },
+//   { category: 'Bakery', kg: 31 },
+//   { category: 'Fruit', kg: 22 },
+//   { category: 'Preserves', kg: 2 },
+// ]
 
-export const notifications: Notification[] = [
-  {
-    notificationId: 9,
-    type: 'OrderPlaced',
-    message: 'Priya S. ordered 2 kg of tomatoes and 1 bag of spinach for pickup.',
-    timestamp: '2026-10-11T09:12:00',
-    severity: 'good',
-    isRead: false,
-  },
-  {
-    notificationId: 8,
-    type: 'ListingDiscount',
-    message: 'Spinach is 40% off because it is 1 day from its best-before date.',
-    timestamp: '2026-10-11T07:00:00',
-    severity: 'neutral',
-    isRead: false,
-  },
-  {
-    notificationId: 7,
-    type: 'PaymentFailed',
-    message: 'Payment for order #1046 failed. Reserved stock was returned to inventory.',
-    timestamp: '2026-10-10T17:40:00',
-    severity: 'critical',
-    isRead: true,
-  },
-  {
-    notificationId: 6,
-    type: 'ProduceDisposed',
-    message: '3 kg of lettuce passed its best-before date and was removed from inventory.',
-    timestamp: '2026-10-10T06:00:00',
-    severity: 'warning',
-    isRead: true,
-  },
-]
+// export const notifications: Notification[] = [
+//   {
+//     notificationId: 9,
+//     type: 'OrderPlaced',
+//     message: 'Priya S. ordered 2 kg of tomatoes and 1 bag of spinach for pickup.',
+//     timestamp: '2026-10-11T09:12:00',
+//     severity: 'good',
+//     isRead: false,
+//   },
+//   {
+//     notificationId: 8,
+//     type: 'ListingDiscount',
+//     message: 'Spinach is 40% off because it is 1 day from its best-before date.',
+//     timestamp: '2026-10-11T07:00:00',
+//     severity: 'neutral',
+//     isRead: false,
+//   },
+//   {
+//     notificationId: 7,
+//     type: 'PaymentFailed',
+//     message: 'Payment for order #1046 failed. Reserved stock was returned to inventory.',
+//     timestamp: '2026-10-10T17:40:00',
+//     severity: 'critical',
+//     isRead: true,
+//   },
+//   {
+//     notificationId: 6,
+//     type: 'ProduceDisposed',
+//     message: '3 kg of lettuce passed its best-before date and was removed from inventory.',
+//     timestamp: '2026-10-10T06:00:00',
+//     severity: 'warning',
+//     isRead: true,
+//   },
+// ]
 
 // Fixed "today" so the sample best-before dates always look the same in demos.
 // export const DEMO_TODAY = '2026-10-11'

@@ -4,7 +4,6 @@ import { RouterLink } from 'vue-router'
 import { useMarketStore} from '@/stores/market'
 import { useAuthStore } from '@/stores/auth'
 import { CATEGORIES } from '@/data/mockData'
-import ListingCard from '@/components/ListingCard.vue'
 
 const store = useMarketStore()
 const authStore = useAuthStore()
@@ -39,6 +38,21 @@ function createEmptyProduct() {
   }
 }
 
+type NewProductInput = {
+  name: string
+  description: string
+  category: string
+  price: number
+  unit: string
+  quantity: number
+}
+
+type NewListingInput = {
+  title: string
+  description: string
+  products: NewProductInput[]
+}
+
 function addProduct() {
   form.products.push(createEmptyProduct())
 }
@@ -49,7 +63,7 @@ function removeProduct(index: number) {
 }
 
 const form = reactive<NewListingInput>(emptyForm())
-const published = ref<Listing | null>(null)
+// const published = ref<Listing | null>(null)
 
 
 const errors = computed(() => {

@@ -1,16 +1,10 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import {
-  notifications as mockNotifications,
-  platformOrders,
-  sellerProduce,
-  sellerRevenue,
-  topSellers,
-  wasteByCategory,
   type Product,
-  type Notification,
+  // type Notification,
   type Order,
-  type Severity,
+  // type Severity,
 } from '@/data/mockData'
 import { useAuthStore } from '@/stores/auth'
 
@@ -33,7 +27,6 @@ export interface CheckoutResult {
 export function salePrice(listing: Product): number {
   // return listing.price * (1 - (listing.discountPercent ?? 0) / 100)
   return parseFloat(listing.price)
-
 }
 
 /** Whole days from the demo "today" until the best-before date (negative = expired). */
@@ -117,13 +110,13 @@ export const useMarketStore = defineStore('market', () => {
       return
     }
     orders.value = await response.json()
-}
-  const notifications = ref(structuredClone(mockNotifications))
-  const produce = ref(sellerProduce)
-  const revenue = ref(sellerRevenue)
-  const monthlyOrders = ref(platformOrders)
-  const sellers = ref(topSellers)
-  const waste = ref(wasteByCategory)
+  }
+  // const notifications = ref(structuredClone(mockNotifications))
+  // const produce = ref(sellerProduce)
+  // const revenue = ref(sellerRevenue)
+  // const monthlyOrders = ref(platformOrders)
+  // const sellers = ref(topSellers)
+  // const waste = ref(wasteByCategory)
   // const users = ref(structuredClone(mockUsers))
 
   // Admin action (Account Manager in the proposal): suspend or reactivate an account.
@@ -175,11 +168,21 @@ export const useMarketStore = defineStore('market', () => {
   /** Sets a cart line's quantity, capped at the stock available; 0 removes it. */
   function setCartQuantity(listingId: number, quantity: number) {
     const listing = products.value.find((l) => l.id === listingId)
-    const capped = Math.max(0, Math.min(quantity, parseFloat(listing.quantityAvailable) ?? 0))
-    const existing = cart.value.find((item) => item.listingId === listingId)
-    if (capped === 0) cart.value = cart.value.filter((item) => item.listingId !== listingId)
-    else if (existing) existing.quantity = capped
-    else cart.value.push({ listingId, quantity: capped })
+    if (!listing) return
+    const available = parseFloat(listing.quantityAvailable) || 0
+    const capped = Math.max(0, Math.min(quantity, available))
+    const existing = cart.value.find(
+      (item) => item.listingId === listingId
+    )
+    if (capped === 0) {
+      cart.value = cart.value.filter(
+        (item) => item.listingId !== listingId
+      )
+    } else if (existing) {
+      existing.quantity = capped
+    } else {
+      cart.value.push({ listingId, quantity: capped })
+    }
   }
 
   // function notify(type: string, message: string, severity: Severity) {
@@ -196,27 +199,27 @@ export const useMarketStore = defineStore('market', () => {
   //   notifications.value.unshift(notification)
   // }
 
-  const unreadCount = computed(() => notifications.value.filter((n) => !n.isRead).length)
+  // const unreadCount = computed(() => notifications.value.filter((n) => !n.isRead).length)
 
-  function markRead(notificationId: number) {
-    const n = notifications.value.find((x) => x.notificationId === notificationId)
-    if (n) n.isRead = true
-  }
+  // function markRead(notificationId: number) {
+  //   const n = notifications.value.find((x) => x.notificationId === notificationId)
+  //   if (n) n.isRead = true
+  // }
 
-  function markAllRead() {
-    for (const n of notifications.value) n.isRead = true
-  }
+  // function markAllRead() {
+  //   for (const n of notifications.value) n.isRead = true
+  // }
 
   return {
     products,
     orders,
     loadOrders,
-    notifications,
-    produce,
-    revenue,
-    monthlyOrders,
-    sellers,
-    waste,
+    // notifications,
+    // produce,
+    // revenue,
+    // monthlyOrders,
+    // sellers,
+    // waste,
     cart,
     cartCount,
     cartTotal,
@@ -224,8 +227,8 @@ export const useMarketStore = defineStore('market', () => {
     addToCart,
     setCartQuantity,
     loadListings,
-    unreadCount,
-    markRead,
-    markAllRead,
+    // unreadCount,
+    // markRead,
+    // markAllRead,
   }
 })

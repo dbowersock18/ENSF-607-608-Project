@@ -1,164 +1,294 @@
-<!-- // RECOMMEND TO DELETE PAGE NOT IN USE
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { storeToRefs } from 'pinia'
-import { useMarketStore } from '@/stores/market'
-import { formatDate } from '@/utils/format'
-import StatusBadge from '@/components/StatusBadge.vue'
+import { computed, onMounted, ref } from 'vue'
+import { useAuthStore } from '@/stores/auth'
 
-const store = useMarketStore()
-const { notifications, unreadCount } = storeToRefs(store)
+type NotificationSeverity = 'good' | 'neutral' | 'warning' | 'bad'
 
-const filter = ref<'all' | 'unread'>('all')
-const visible = computed(() =>
-  filter.value === 'unread' ? notifications.value.filter((n) => !n.isRead) : notifications.value,
-)
-
-const SEVERITY_LABEL = {
-  neutral: 'Update',
-  good: 'Info',
-  warning: 'Warning',
-  critical: 'Alert',
-} as const
-
-function time(iso: string) {
-  return `${formatDate(iso)}, ${iso.slice(11, 16)}`
+type Notification = {
+  notificationId: number
+  type: string
+  message: string
+  timestamp: string
+  severity: NotificationSeverity | string
 }
+
+const authStore = useAuthStore()
+
+const notifications = ref<Notification[]>([])
+const loading = ref(false)
+const error = ref<string | null>(null)
+
+const sortedNotifications = computed(() => {
+  return [...notifications.value].sort(
+    (a, b) =>
+      new Date(b.timestamp).getTime() -
+      new Date(a.timestamp).getTime()
+  )
+})
+
+async function loadNotifications() {
+  loading.value = true
+  error.value = null
+
+  try {
+    const response = await fetch(
+      'http://127.0.0.1:8000/api/notifications',
+      {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${authStore.token}`,
+        },
+      }
+    )
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`)
+    }
+
+    const data: Notification[] = await response.json()
+    notifications.value = data
+  } catch (err) {
+    console.error('Failed to load notifications:', err)
+
+    error.value =
+      err instanceof Error
+        ? err.message
+        : 'Unable to load notifications.'
+  } finally {
+    loading.value = false
+  }
+}
+
+function formatNotificationType(type: string) {
+  return type.replace(/([a-z])([A-Z])/g, '$1 $2')
+}
+
+function formatTimestamp(timestamp: string) {
+  const date = new Date(timestamp)
+
+  if (Number.isNaN(date.getTime())) {
+    return timestamp
+  }
+
+  return new Intl.DateTimeFormat('en-CA', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date)
+}
+
+onMounted(() => {
+  loadNotifications()
+})
 </script>
 
 <template>
-  <div class="messages">
+  <div>
     <header class="page-header">
       <div>
-        <h1>Messages</h1>
-        <p>
-          Updates about your orders and listings.
-          <template v-if="unreadCount">{{ unreadCount }} unread.</template>
-        </p>
+        <h1>Notifications</h1>
+        <p>Recent marketplace, listing, and order activity.</p>
       </div>
-      <button type="button" class="btn" :disabled="unreadCount === 0" @click="store.markAllRead">
-        Mark all as read
+
+      <button
+        type="button"
+        class="btn"
+        :disabled="loading"
+        @click="loadNotifications"
+      >
+        {{ loading ? 'Refreshing...' : 'Refresh' }}
       </button>
     </header>
 
-    <div class="segmented" role="group" aria-label="Filter messages">
-      <button type="button" :aria-pressed="filter === 'all'" @click="filter = 'all'">All</button>
-      <button type="button" :aria-pressed="filter === 'unread'" @click="filter = 'unread'">
-        Unread
+    <p v-if="loading && notifications.length === 0" class="status-message">
+      Loading notifications...
+    </p>
+
+    <div v-else-if="error" class="error-message" role="alert">
+      <strong>Could not load notifications.</strong>
+      <span>{{ error }}</span>
+
+      <button
+        type="button"
+        class="btn"
+        @click="loadNotifications"
+      >
+        Try again
       </button>
     </div>
 
-    <ol class="list">
-      <li
-        v-for="n in visible"
-        :key="n.notificationId"
-        class="card message"
-        :class="{ unread: !n.isRead }"
+    <p
+      v-else-if="sortedNotifications.length === 0"
+      class="empty-message"
+    >
+      You do not have any notifications.
+    </p>
+
+    <section v-else class="notification-list" aria-label="Notifications">
+      <article
+        v-for="notification in sortedNotifications"
+        :key="notification.notificationId"
+        class="notification"
+        :class="`notification-${notification.severity}`"
       >
-        <div class="meta">
-          <StatusBadge :status="n.severity" :label="SEVERITY_LABEL[n.severity]" />
-          <code>{{ n.type }}</code>
-          <span v-if="!n.isRead" class="new">New</span>
-        </div>
-        <p>{{ n.message }}</p>
-        <div class="foot">
-          <time :datetime="n.timestamp">{{ time(n.timestamp) }}</time>
-          <button
-            v-if="!n.isRead"
-            type="button"
-            class="link"
-            @click="store.markRead(n.notificationId)"
+        <div
+          class="severity-indicator"
+          :class="`indicator-${notification.severity}`"
+          aria-hidden="true"
+        />
+
+        <div class="notification-content">
+          <div class="notification-header">
+            <h2>{{ formatNotificationType(notification.type) }}</h2>
+
+            <span
+              class="severity"
+              :class="`severity-${notification.severity}`"
+            >
+              {{ notification.severity }}
+            </span>
+          </div>
+
+          <p class="notification-message">
+            {{ notification.message }}
+          </p>
+
+          <time
+            class="notification-time"
+            :datetime="notification.timestamp"
           >
-            Mark as read
-          </button>
+            {{ formatTimestamp(notification.timestamp) }}
+          </time>
         </div>
-      </li>
-      <li v-if="visible.length === 0" class="empty">No unread messages.</li>
-    </ol>
+      </article>
+    </section>
   </div>
 </template>
 
 <style scoped>
-.messages {
-  max-width: 760px;
-}
-
-.btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.list {
-  list-style: none;
-  padding: 0;
-  margin-top: 16px;
+.notification-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.message {
-  padding: 14px 18px;
-  border-left: 4px solid transparent;
+.notification {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
 }
 
-.message.unread {
-  border-left-color: var(--accent);
-  background: var(--surface-raised);
+.notification-content {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 16px;
 }
 
-.message.unread p {
-  font-weight: 600;
-}
-
-.meta {
+.notification-header {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
 }
 
-code {
-  font-size: 0.75rem;
+.notification-header h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.notification-message {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.notification-time {
   color: var(--text-muted);
+  font-size: 0.8rem;
 }
 
-.new {
-  margin-left: auto;
+.severity-indicator {
+  width: 5px;
+  flex-shrink: 0;
+  background: var(--text-muted);
+}
+
+.indicator-good {
+  background: #10b981;
+}
+
+.indicator-neutral {
+  background: #64748b;
+}
+
+.indicator-warning {
+  background: #f59e0b;
+}
+
+.indicator-bad {
+  background: #ef4444;
+}
+
+.severity {
+  padding: 3px 8px;
+  border-radius: 999px;
   font-size: 0.7rem;
   font-weight: 700;
-  padding: 1px 7px;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  text-transform: capitalize;
 }
 
-p {
-  margin: 6px 0 4px;
+.severity-good {
+  background: #d1fae5;
+  color: #065f46;
 }
 
-.foot {
+.severity-neutral {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.severity-warning {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.severity-bad {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.status-message,
+.empty-message {
+  padding: 24px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.error-message {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid #ef4444;
+  border-radius: var(--radius-sm);
+  background: #fee2e2;
+  color: #991b1b;
 }
 
-time {
-  font-size: 0.78rem;
-  color: var(--text-muted);
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
-.link {
-  border: 0;
-  background: none;
-  color: var(--brand);
-  font-weight: 600;
-  font-size: 0.82rem;
-  cursor: pointer;
-  text-decoration: underline;
+@media (max-width: 600px) {
+  .notification-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
 }
-
-.empty {
-  color: var(--text-muted);
-  padding: 20px 0;
-}
-</style> -->
+</style>
