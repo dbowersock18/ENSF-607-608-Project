@@ -20,6 +20,14 @@ export interface CheckoutResult {
   events: { type: string; ok: boolean }[]
 }
 
+export type ItemRequestUpdate = {
+  itemName: string
+  description: string
+  quantity: number
+  unit: string
+  maxUnitPrice: number
+}
+
 // export const DELIVERY_FEE = 4
 
 /** Price after any promotion is applied. */
@@ -42,25 +50,12 @@ async function fetchListingsFromApi(): Promise<Product[]> {
 
   return await res.json()
 }
-/*
-Fetches the Orders from the database, based on FastAPI 
-*/
-async function fetchOrdersFromApi(): Promise<Order[]> {
-  const res = await fetch('http://127.0.0.1:8000/api/orders', {
-    headers: { accept: '*/*' },
-  })
-
-  if (!res.ok) {
-    console.error('Failed to fetch orders:', res.status)
-    return []
-  }
-
-  return await res.json()
-}
 
 // Single source of data for the views. Everything is mock data for now; once the
 // API exists, replace the refs below with fetched results and the views keep working.
 export const useMarketStore = defineStore('market', () => {
+  // Below code fetches item request logic
+  
   // Below code explains how to fetch products
   // ref makes the value reactive. ie) any changes to products, updates the UI across the board
   // <Listing[]> this is typescript of an array of Listing objects
@@ -103,48 +98,162 @@ export const useMarketStore = defineStore('market', () => {
     }
     orders.value = await response.json()
   }
+
   // Below code fetches item requests for the logged-in buyer
 const requests = ref<ItemRequest[]>([])
+const requestLoading = ref(false)
+const requestError = ref<string | null>(null)
 
-async function loadRequests() {
-  const auth = useAuthStore()
-
-  if (!auth.token) {
-    console.error('No JWT available. User must log in again.')
-    requests.value = []
-    return
+  async function loadRequests() {
+    const auth = useAuthStore()
+    if (!auth.token) {
+      requestError.value = 'User must be logged in.'
+      requests.value = []
+      return
+    }
+    requestLoading.value = true
+    requestError.value = null
+    try {
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/item-requests/mine',
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+        }
+      )
+      if (!response.ok) {
+        const errorBody = await response.text()
+        console.error('GET /api/item-requests/mine failed:', {
+          status: response.status,
+          body: errorBody,
+        })
+        if (response.status === 401) {
+          auth.logout()
+        }
+        throw new Error(`HTTP ${response.status}`)
+      }
+      requests.value = await response.json()
+    } catch (err) {
+      console.error('Failed to load requests:', err)
+      requestError.value =
+        err instanceof Error
+          ? err.message
+          : 'Unable to load requests.'
+      requests.value = []
+    } finally {
+      requestLoading.value = false
+    }
   }
 
-  const response = await fetch(
-    'http://127.0.0.1:8000/api/item-requests/mine',
-    {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${auth.token}`,
-      },
-    },
-  )
+  async function updateRequest(
+    requestId: number,
+    update: ItemRequestUpdate
+  ) {
+    const auth = useAuthStore()
+    if (!auth.token) {
+      requestError.value = 'User must be logged in.'
+      return false
+    }
+    requestLoading.value = true
+    requestError.value = null
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:8000/api/item-requests/${requestId}`,
+        {
+          method: 'PATCH',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+          body: JSON.stringify(update),
+        }
+      )
+      if (!response.ok) {
+        const errorBody = await response.text()
+        console.error('PATCH item request failed:', {
+          status: response.status,
+          body: errorBody,
+        })
+        if (response.status === 401) {
+          auth.logout()
+        }
+        throw new Error(`HTTP ${response.status}`)
+      }
+      await loadRequests()
+      return true
 
-  if (!response.ok) {
-    const errorBody = await response.text()
+    } catch (err) {
+      console.error('Failed to update request:', err)
 
-    console.error('GET /api/item-requests/mine failed:', {
-      status: response.status,
-      body: errorBody,
-    })
+      requestError.value =
+        err instanceof Error
+          ? err.message
+          : 'Unable to update request.'
+      return false
+    } finally {
+      requestLoading.value = false
+    }
+  }
 
-    if (response.status === 401) {
-      auth.logout()
+  async function cancelRequest(requestId: number) {
+    const auth = useAuthStore()
+
+    if (!auth.token) {
+      requestError.value = 'User must be logged in.'
+      return false
     }
 
-    requests.value = []
-    return
+    requestLoading.value = true
+    requestError.value = null
+
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:8000/api/item-requests/${requestId}`,
+        {
+          method: 'DELETE',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+        }
+      )
+
+      if (!response.ok) {
+        const errorBody = await response.text()
+
+        console.error('DELETE item request failed:', {
+          status: response.status,
+          body: errorBody,
+        })
+
+        if (response.status === 401) {
+          auth.logout()
+        }
+
+        throw new Error(`HTTP ${response.status}`)
+      }
+
+      await loadRequests()
+
+      return true
+
+    } catch (err) {
+      console.error('Failed to cancel request:', err)
+
+      requestError.value =
+        err instanceof Error
+          ? err.message
+          : 'Unable to cancel request.'
+
+      return false
+    } finally {
+      requestLoading.value = false
+    }
   }
-
-  requests.value = await response.json()
-}
-
   // Cart lives in memory only until orders are sent to the API.
   const cart = ref<{ listingId: number; quantity: number }[]>([])
 
@@ -205,6 +314,10 @@ async function loadRequests() {
   loadOrders,
   requests,
   loadRequests,
+  requestLoading,
+  requestError,
+  updateRequest,
+  cancelRequest,
   cart,
   cartCount,
   cartTotal,

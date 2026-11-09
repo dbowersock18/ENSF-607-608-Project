@@ -26,6 +26,7 @@ const sortedNotifications = computed(() => {
   )
 })
 
+// REFACTOR TO INCLUDE THE MARKET.TS
 async function loadNotifications() {
   loading.value = true
   error.value = null
