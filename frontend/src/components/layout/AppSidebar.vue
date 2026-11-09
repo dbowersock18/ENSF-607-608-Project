@@ -17,12 +17,7 @@ const sections = [
         to: '/',
         label: 'Marketplace',
         icon: 'M4 4h16l-1.5 9h-13zM6 15h12v2H6zm1 4a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0zm7 0a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0z',
-      },
-      {
-        to: '/cart',
-        label: 'Cart',
-        icon: 'M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 4H2V2h4.6l1 2H22l-3.5 8H8.4l-.9 2H19v2H4.3l2.4-4.7L5.2 4z',
-      },
+      }
     ],
   },
   {
@@ -50,6 +45,11 @@ const sections = [
     heading: 'Dashboards',
     roles: ['buyer'],
     links: [
+      {
+        to: '/cart',
+        label: 'Cart',
+        icon: 'M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 4H2V2h4.6l1 2H22l-3.5 8H8.4l-.9 2H19v2H4.3l2.4-4.7L5.2 4z',
+      },
       {
         to: '/buyer',
         label: 'Buyer Dashboard',
@@ -116,7 +116,7 @@ const visibleSections = computed(() => {
   if (!user.value) return []
 
   return sections.filter((section) =>
-    section.roles.includes(user.value.role)
+      user.value && section.roles.includes(user.value.role)
   )
 })
 </script>

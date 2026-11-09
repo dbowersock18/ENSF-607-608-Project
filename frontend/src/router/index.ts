@@ -120,9 +120,10 @@ router.beforeEach((to) => {
         : 'Log in to open this page.'
     return { path: '/login', query: { redirect: to.fullPath, reason } }
   }
-  if (to.meta.admin && !auth.isAdmin) {
-    return { path: '/', query: { notice: 'That page is for admin accounts.' } }
-  }
+  // DELETE CODE BELOW
+  // if (to.meta.admin && !auth.isAdmin) {
+  //   return { path: '/', query: { notice: 'That page is for admin accounts.' } }
+  // }
   if (to.meta.role && auth.user?.role !== to.meta.role) {
     return { path: '/', query: { notice: 'That page is for seller accounts.' } }
   }

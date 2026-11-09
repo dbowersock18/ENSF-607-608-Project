@@ -92,7 +92,8 @@ function logout() {
         />
       </svg>
       <span class="label">{{ user ? user.username : 'Account' }}</span>
-      <span v-if="user && unreadCount > 0" class="dot" aria-hidden="true">{{ unreadCount }}</span>
+      <!-- BELOW CONTROLS THE NOTIFICATIONS --> 
+      <!-- <span v-if="user && unreadCount > 0" class="dot" aria-hidden="true">{{ unreadCount }}</span> -->
       <svg class="caret" viewBox="0 0 24 24" aria-hidden="true">
         <path fill="currentColor" d="M7 10l5 5 5-5z" />
       </svg>
@@ -106,7 +107,7 @@ function logout() {
             <strong>{{ user.username }}</strong>
             <span class="tags">
               <span class="tag">{{ user.role === 'seller' ? 'Seller' : 'Buyer' }}</span>
-              <span v-if="isAdmin" class="tag admin">Admin</span>
+              <!-- <span v-if="isAdmin" class="tag admin">Admin</span> -->
               <span v-if="demo" class="tag muted">Demo</span>
             </span>
           </div>

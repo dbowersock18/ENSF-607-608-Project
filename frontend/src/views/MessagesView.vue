@@ -1,3 +1,4 @@
+<!-- // RECOMMEND TO DELETE PAGE NOT IN USE
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
@@ -160,4 +161,4 @@ time {
   color: var(--text-muted);
   padding: 20px 0;
 }
-</style>
+</style> -->

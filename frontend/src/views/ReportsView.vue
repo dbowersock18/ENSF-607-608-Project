@@ -1,3 +1,4 @@
+<!-- // RECOMMEND TO DELETE PAGE NOT IN USE
 <script setup lang="ts">
 import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
@@ -141,4 +142,4 @@ const tiles = computed(() => {
     grid-column: auto;
   }
 }
-</style>
+</style> -->
