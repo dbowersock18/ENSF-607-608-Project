@@ -5,7 +5,7 @@ import {
   // type Notification,
   type Order,
   // type Severity,
-} from '@/data/mockData'
+} from '@/data/Data'
 import { useAuthStore } from '@/stores/auth'
 
 /** Fields a seller fills in on the New listing page. */

@@ -2,7 +2,7 @@
 import { computed, ref, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMarketStore } from '@/stores/market'
-import type { OrderStatus, Severity } from '@/data/mockData'
+import type { OrderStatus, Severity } from '@/data/Data'
 import { formatDate, money } from '@/utils/format'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { useAuthStore } from '@/stores/auth'

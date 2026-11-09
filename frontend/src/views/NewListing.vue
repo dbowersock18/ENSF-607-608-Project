@@ -3,7 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useMarketStore} from '@/stores/market'
 import { useAuthStore } from '@/stores/auth'
-import { CATEGORIES } from '@/data/mockData'
+import { CATEGORIES } from '@/data/Data'
 
 const store = useMarketStore()
 const authStore = useAuthStore()

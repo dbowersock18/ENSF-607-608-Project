@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Product } from '@/data/mockData'
+import type { Product } from '@/data/Data'
 import { money } from '@/utils/format'
 
 // Props: listing from backend
