@@ -1,6 +1,14 @@
 # API Docs
 
 See Details on URL: `http://localhost:8000/docs`
+
+## 0. Health APIs
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| GET | `/api/health` | Check whether the API is responding | 200 | |
+| GET | `/api/health/db` | Check database connectivity | 200, 503 | |
+
 ## 1. User APIs
 
 | Method | Endpoint | Description | Status Codes | Event published |
@@ -74,3 +82,26 @@ Product responses include `price` (original), `discountPercent` (zero without an
 |---|---|---|---|---|
 | GET | `/api/notifications` | List notifications created by the notification worker | 200 | |
 | GET | `/api/events` | List events recorded by the audit worker | 200 | |
+
+## 8. Item Request APIs
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| GET | `/api/item-requests` | List open requests as a Seller | 200, 401, 403 | |
+| GET | `/api/item-requests/mine` | List the current Buyer's requests, including fulfilled and cancelled requests | 200, 401, 403 | |
+| GET | `/api/item-requests/{request_id}` | Get an owned request as a Buyer, or an open request as a Seller | 200, 401, 403, 404, 422 | |
+| POST | `/api/item-requests` | Create a request as a Buyer | 201, 401, 403, 404, 422 | |
+| PATCH | `/api/item-requests/{request_id}` | Update an owned request as a Buyer | 200, 401, 403, 404, 422 | |
+| DELETE | `/api/item-requests/{request_id}` | Cancel an owned request as a Buyer | 204, 401, 403, 404, 422 | |
+
+## 9. Admin APIs
+
+Admin permission is assigned through the `admins` table.
+Public registration does not grant Admin permission.
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| GET | `/api/admin/users` | List users | 200, 401, 403 | |
+| PATCH | `/api/admin/users/{user_id}/status` | Activate or deactivate an ordinary user account | 200, 400, 401, 403, 404, 422 | |
+| GET | `/api/admin/listings` | List listings, including inactive records | 200, 401, 403 | |
+| PATCH | `/api/admin/listings/{listing_id}/status` | Activate or deactivate a listing | 200, 401, 403, 404, 422 | |
