@@ -231,7 +231,7 @@ async function handleCancelRequest(
               <th>Items</th>
               <th>Total</th>
               <th>Status</th>
-              <th>Status Reason</th>
+              <th>Manage Order</th>
             </tr>
           </thead>
 
