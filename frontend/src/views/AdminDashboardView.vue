@@ -1,306 +1,318 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { storeToRefs } from 'pinia'
-import { RouterLink } from 'vue-router'
-import { useMarketStore } from '@/stores/market'
-import type { OrderStatus, Severity } from '@/data/mockData'
-import { compact, formatDate, formatMonth, full, kg, money, percent } from '@/utils/format'
-// import ChartCard from '@/components/charts/ChartCard.vue'
-// import StatTile from '@/components/charts/StatTile.vue'
-// import LineChart from '@/components/charts/LineChart.vue'
-// import StackedColumnChart from '@/components/charts/StackedColumnChart.vue'
-// import HorizontalBarChart from '@/components/charts/HorizontalBarChart.vue'
-import NotificationFeed from '@/components/NotificationFeed.vue'
-import StatusBadge from '@/components/StatusBadge.vue'
-import type { Series } from '@/components/charts/chartUtils'
+import { computed, onMounted, ref } from 'vue'
+import { useAuthStore } from '@/stores/auth'
 
-// Admin (Account Manager) overview: revenue, orders, listings, users and activity
-// across the whole market. Sample data until the matching API endpoints exist.
-const { monthlyOrders, sellers, waste, products, orders, notifications } =
-  storeToRefs(useMarketStore())
+type EventPayload = Record<string, unknown>
 
-const monthLabels = computed(() => monthlyOrders.value.map((m) => formatMonth(m.month)))
-const monthTitles = computed(() => monthlyOrders.value.map((m) => formatMonth(m.month, true)))
-const dollars = (v: number) => `$${full(v)}`
+type Event = {
+  eventId: string
+  name: string
+  payload: EventPayload
+  occurredAt: string
+  recordedAt: string
+}
 
-// The last month is month-to-date, so "last month" compares the two full months before it.
-const lastFull = computed(() => monthlyOrders.value[monthlyOrders.value.length - 2])
-const prevFull = computed(() => monthlyOrders.value[monthlyOrders.value.length - 3])
+const authStore = useAuthStore()
 
-const tiles = computed(() => {
-  const last = lastFull.value
-  const prev = prevFull.value
-  const totalRevenue = monthlyOrders.value.reduce((s, m) => s + m.revenue, 0)
-  const change = (a = 0, b = 1) => ((a - b) / b) * 100
-  const revChange = change(last?.revenue, prev?.revenue)
-  const orderChange = change(last?.orders, prev?.orders)
-  // const buyers = users.value.filter((u) => u.role === 'buyer' && !u.isAdmin).length
-  // const sellersCount = users.value.filter((u) => u.role === 'seller').length
-  const comparison = prev ? `vs ${formatMonth(prev.month)}` : ''
+const events = ref<Event[]>([])
+const loading = ref(false)
+const error = ref<string | null>(null)
 
-  return [
-    {
-      label: `Revenue, ${monthlyOrders.value.length} months`,
-      value: dollars(totalRevenue),
-      trend: monthlyOrders.value.map((m) => m.revenue),
-    },
-    {
-      label: `Revenue, ${last ? formatMonth(last.month, true) : 'last month'}`,
-      value: dollars(last?.revenue ?? 0),
-      delta: revChange,
-      deltaText: percent(Math.abs(revChange), 1),
-      upIsGood: true,
-      comparison,
-    },
-    {
-      label: `Orders, ${last ? formatMonth(last.month, true) : 'last month'}`,
-      value: full(last?.orders ?? 0),
-      delta: orderChange,
-      deltaText: percent(Math.abs(orderChange), 1),
-      upIsGood: true,
-      comparison,
-      trend: monthlyOrders.value.map((m) => m.orders),
-    },
-    // {
-    //   label: 'Users',
-    //   value: full(users.value.length),
-    //   comparison: `${sellersCount} sellers · ${buyers} buyers`,
-    // },
-    {
-      label: 'Active listings',
-      value: full(products.value.filter((l) => parseFloat(l.quantityAvailable)> 0).length),
-    },
-    {
-      label: 'Food disposed, 30 days',
-      value: kg(waste.value.reduce((s, w) => s + w.kg, 0)),
-    },
-  ]
+const sortedEvents = computed(() => {
+  return [...events.value].sort(
+    (a, b) =>
+      new Date(b.occurredAt).getTime() -
+      new Date(a.occurredAt).getTime()
+  )
 })
 
-const failedPayments = computed(
-  () => orders.value.filter((o) => o.status === 'payment-failed').length,
-)
+async function loadEvents() {
+  loading.value = true
+  error.value = null
 
-const revenueSeries = computed<Series[]>(() => [
-  {
-    key: 'revenue',
-    name: 'Revenue',
-    color: 'var(--series-1)',
-    values: monthlyOrders.value.map((m) => m.revenue),
-  },
-])
-const orderSeries = computed<Series[]>(() => [
-  {
-    key: 'orders',
-    name: 'Orders',
-    color: 'var(--series-1)',
-    values: monthlyOrders.value.map((m) => m.orders),
-  },
-])
-const monthlyTable = computed(() => ({
-  columns: ['Month', 'Orders', 'Revenue', 'Average order'],
-  numeric: [false, true, true, true],
-  rows: monthlyOrders.value.map((m) => [
-    formatMonth(m.month, true),
-    full(m.orders),
-    dollars(m.revenue),
-    money(m.orders ? m.revenue / m.orders : 0),
-  ]),
-}))
+  try {
+    const response = await fetch(
+      'http://127.0.0.1:8000/api/events',
+      {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${authStore.token}`,
+        },
+      }
+    )
 
-const sellerItems = computed(() =>
-  [...sellers.value]
-    .sort((a, b) => b.revenue - a.revenue)
-    .map((s) => ({ label: s.storeName, value: s.revenue, detail: `${s.orders} orders` })),
-)
-const wasteItems = computed(() =>
-  [...waste.value].sort((a, b) => b.kg - a.kg).map((w) => ({ label: w.category, value: w.kg })),
-)
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`)
+    }
 
-const STATUS: Record<OrderStatus, { status: Severity; label: string }> = {
-  placed: { status: 'neutral', label: 'Placed' },
-  reserved: { status: 'neutral', label: 'Stock reserved' },
-  completed: { status: 'good', label: 'Completed' },
-  cancelled: { status: 'warning', label: 'Cancelled' },
-  'payment-failed': { status: 'critical', label: 'Payment failed' },
+    const data: Event[] = await response.json()
+    events.value = data
+  } catch (err) {
+    console.error('Failed to load events:', err)
+
+    error.value =
+      err instanceof Error
+        ? err.message
+        : 'Unable to load events.'
+  } finally {
+    loading.value = false
+  }
 }
-const recentOrders = computed(() => orders.value.slice(0, 6))
+
+function formatEventName(name: string) {
+  return name.replace(/([a-z])([A-Z])/g, '$1 $2')
+}
+
+function formatTimestamp(timestamp: string) {
+  const date = new Date(timestamp)
+
+  if (Number.isNaN(date.getTime())) {
+    return timestamp
+  }
+
+  return new Intl.DateTimeFormat('en-CA', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date)
+}
+
+function formatPayload(payload: EventPayload) {
+  if (!payload || Object.keys(payload).length === 0) {
+    return '-'
+  }
+
+  return JSON.stringify(payload, null, 2)
+}
+
+onMounted(() => {
+  loadEvents()
+})
 </script>
 
 <template>
   <div>
     <header class="page-header">
       <div>
-        <h1>Admin dashboard</h1>
-        <p>Everything happening on the market. Sample data for layout preview.</p>
+        <h1>Events</h1>
+        <p>Marketplace system events and activity.</p>
       </div>
-      <RouterLink to="/admin/records" class="btn btn-primary">View all records</RouterLink>
+
+      <button
+        type="button"
+        class="btn"
+        :disabled="loading"
+        @click="loadEvents"
+      >
+        {{ loading ? 'Refreshing...' : 'Refresh' }}
+      </button>
     </header>
 
-    <p v-if="failedPayments > 0" class="alert" role="status">
-      <StatusBadge status="critical" label="Attention" />
-      {{ failedPayments }} order{{ failedPayments === 1 ? ' has' : 's have' }} a failed payment.
-      <RouterLink
-        :to="{ path: '/admin/records', query: { tab: 'orders', status: 'payment-failed' } }"
-      >
-        Review
-      </RouterLink>
+    <!-- Loading -->
+    <p
+      v-if="loading && events.length === 0"
+      class="status-message"
+    >
+      Loading events...
     </p>
 
-    <section class="grid tiles" aria-label="Key figures">
-      <StatTile v-for="t in tiles" :key="t.label" v-bind="t" />
-    </section>
+    <!-- Error -->
+    <div
+      v-else-if="error"
+      class="error-message"
+      role="alert"
+    >
+      <strong>Could not load events.</strong>
 
-    <div class="grid two">
-      <ChartCard
-        title="Revenue per month"
-        subtitle="All sellers, CAD. October is month to date."
-        :table="monthlyTable"
+      <span>{{ error }}</span>
+
+      <button
+        type="button"
+        class="btn"
+        @click="loadEvents"
       >
-        <LineChart
-          :labels="monthLabels"
-          :tooltip-titles="monthTitles"
-          :series="revenueSeries"
-          :format="dollars"
-          :tick-format="(v: number) => `$${compact(v)}`"
-        />
-      </ChartCard>
-      <ChartCard title="Orders per month" subtitle="All sellers. October is month to date.">
-        <StackedColumnChart
-          :labels="monthLabels"
-          :tooltip-titles="monthTitles"
-          :series="orderSeries"
-          :format="(v: number) => `${full(v)} orders`"
-        />
-      </ChartCard>
+        Try again
+      </button>
     </div>
 
-    <div class="grid two">
-      <ChartCard title="Revenue by seller" subtitle="Last 30 days">
-        <HorizontalBarChart :items="sellerItems" :format="dollars" :label-width="140" />
-      </ChartCard>
-      <ChartCard title="Food disposed by category" subtitle="Kilograms, last 30 days">
-        <HorizontalBarChart
-          :items="wasteItems"
-          :format="kg"
-          color="var(--series-2)"
-          :label-width="110"
-        />
-      </ChartCard>
-    </div>
+    <!-- No events -->
+    <p
+      v-else-if="sortedEvents.length === 0"
+      class="empty-message"
+    >
+      No events found.
+    </p>
 
-    <div class="grid bottom">
-      <section class="card">
-        <div class="card-head">
-          <h2>Recent orders</h2>
-          <RouterLink to="/admin/records?tab=orders" class="more">All orders →</RouterLink>
-        </div>
-        <div class="table-scroll">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Order</th>
-                <th>Date</th>
-                <th>Buyer</th>
-                <th>Seller</th>
-                <th class="num">Total</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <!-- <tbody>
-              <tr v-for="o in recentOrders" :key="o.orderId">
-                <td>#{{ o.orderId }}</td>
-                <td>{{ formatDate(o.orderDate) }}</td>
-                <td>{{ o.buyerName }}</td>
-                <td>{{ o.storeName }}</td>
-                <td class="num">{{ money(o.totalAmount) }}</td>
-                <td><StatusBadge v-bind="STATUS[o.status]" /></td>
-              </tr>
-            </tbody> -->
-          </table>
-        </div>
-      </section>
+    <!-- Events Table -->
+    <div v-else class="table-container">
+      <table class="events-table">
 
-      <section class="card">
-        <div class="card-head">
-          <h2>Recent activity</h2>
-          <RouterLink to="/admin/records?tab=activity" class="more">All activity →</RouterLink>
-        </div>
-        <NotificationFeed :notifications="notifications.slice(0, 4)" />
-      </section>
+        <thead>
+          <tr>
+            <th>Event ID</th>
+            <th>Event</th>
+            <th>Payload</th>
+            <th>Occurred At</th>
+            <th>Recorded At</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <tr
+            v-for="event in sortedEvents"
+            :key="event.eventId"
+          >
+            <td class="event-id">
+              {{ event.eventId }}
+            </td>
+
+            <td class="event-name">
+              {{ formatEventName(event.name) }}
+            </td>
+
+            <td class="payload-cell">
+              <pre>{{ formatPayload(event.payload) }}</pre>
+            </td>
+
+            <td class="timestamp">
+              <time :datetime="event.occurredAt">
+                {{ formatTimestamp(event.occurredAt) }}
+              </time>
+            </td>
+
+            <td class="timestamp">
+              <time :datetime="event.recordedAt">
+                {{ formatTimestamp(event.recordedAt) }}
+              </time>
+            </td>
+          </tr>
+        </tbody>
+
+      </table>
     </div>
   </div>
 </template>
 
 <style scoped>
-.btn {
-  text-decoration: none;
-}
-
-.alert {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 16px;
-  padding: 10px 14px;
+.table-container {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
-  border: 1px solid var(--border);
 }
 
-.alert a {
-  margin-left: auto;
-  color: var(--brand);
-  font-weight: 600;
+.events-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
 }
 
-.tiles {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-bottom: 16px;
+.events-table th {
+  padding: 12px 14px;
+
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+
+  border-bottom: 1px solid var(--border);
+
+  font-size: 0.8rem;
+  font-weight: 650;
+  white-space: nowrap;
 }
 
-.two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-bottom: 16px;
-}
+.events-table td {
+  padding: 12px 14px;
 
-.bottom {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  align-items: start;
-}
+  border-bottom: 1px solid var(--border);
 
-.card-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 10px;
-}
-
-h2 {
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-.more {
+  color: var(--text-secondary);
   font-size: 0.85rem;
+
+  vertical-align: top;
+}
+
+.events-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.events-table tbody tr:hover {
+  background: var(--surface-raised);
+}
+
+.event-id {
+  max-width: 180px;
+
+  font-family: monospace;
+  font-size: 0.8rem;
+
+  word-break: break-all;
+}
+
+.event-name {
+  color: var(--text-primary);
   font-weight: 600;
-  color: var(--brand);
+  white-space: nowrap;
 }
 
-@media (max-width: 1100px) {
-  .tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .two,
-  .bottom {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.payload-cell {
+  min-width: 250px;
+  max-width: 450px;
 }
 
-@media (max-width: 600px) {
-  .tiles {
-    grid-template-columns: minmax(0, 1fr);
+.payload-cell pre {
+  margin: 0;
+
+  padding: 8px 10px;
+
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+
+  font-family: monospace;
+  font-size: 0.75rem;
+
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.timestamp {
+  min-width: 160px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.status-message,
+.empty-message {
+  padding: 24px;
+
+  color: var(--text-muted);
+
+  text-align: center;
+}
+
+.error-message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+
+  gap: 8px;
+
+  padding: 16px;
+
+  border: 1px solid #ef4444;
+  border-radius: var(--radius-sm);
+
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 800px) {
+  .events-table {
+    min-width: 900px;
   }
 }
 </style>

@@ -47,12 +47,6 @@ const router = createRouter({
       meta: { requiresAuth: true},
     },
     {
-      path: '/admin/records',
-      name: 'admin-records',
-      component: () => import('../views/AdminRecordsView.vue'),
-      meta: { requiresAuth: true },
-    },
-    {
       path: '/messages',
       name: 'messages',
       component: () => import('../views/MessagesView.vue'),
@@ -79,13 +73,13 @@ const router = createRouter({
     {
       path: '/reports',
       name: 'reports',
-      component: () => import('../views/ReportsView.vue'),
+      component: () => import('../views/Reports.vue'),
       meta: { requiresAuth: true},
     },
     {
-      path: '/reports_beta',
-      name: 'reports_beta',
-      component: () => import('../views/ReportsView_beta.vue'),
+      path: '/reports',
+      name: 'reports',
+      component: () => import('../views/Reports.vue'),
       meta: { requiresAuth: true},
     },
     {
