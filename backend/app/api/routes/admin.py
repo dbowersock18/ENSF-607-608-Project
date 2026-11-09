@@ -1,0 +1,49 @@
+# admin api endpoints
+from fastapi import APIRouter, Depends, HTTPException
+from app.core.security import get_current_admin
+from app.schemas.admin import AdminListing, AdminUser, StatusUpdate
+from app.services import admin as admin_service
+from app.services.errors import BadRequestError, NotFoundError
+
+
+router = APIRouter(prefix="/api/admin", tags=["Admin"], dependencies=[Depends(get_current_admin)],
+    responses={
+        401: {"description": "Invalid or expired token"},
+        403: {"description": "Admin permission required"},
+    },
+)
+
+
+@router.get("/users", response_model=list[AdminUser])
+def list_users():
+    return admin_service.list_users()
+
+
+@router.patch("/users/{user_id}/status", response_model=AdminUser,
+    responses={
+        400: {"description": "Admin accounts cannot be deactivated"},
+        404: {"description": "User not found"},
+    },
+)
+def update_user_status(user_id: int, data: StatusUpdate):
+    try:
+        return admin_service.update_user_status(user_id, data.is_active)
+    except NotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from None
+    except BadRequestError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
+
+
+@router.get("/listings", response_model=list[AdminListing])
+def list_listings():
+    return admin_service.list_listings()
+
+
+@router.patch("/listings/{listing_id}/status", response_model=AdminListing,
+    responses={404: {"description": "Listing not found"}},
+)
+def update_listing_status(listing_id: int, data: StatusUpdate):
+    try:
+        return admin_service.update_listing_status(listing_id, data.is_active)
+    except NotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from None
