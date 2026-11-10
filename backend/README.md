@@ -171,7 +171,7 @@ You can also watch the exchange and queues in the RabbitMQ management UI, linked
 With the API and worker running, open http://localhost:8000/docs and:
 
 1. Log in as a seller and authorize in Swagger. Create a store, then `POST /api/listings` with `{"storeId": <store id>, "title": "Garden produce", "products": [{"name": "Tomatoes", "category": "Vegetables", "price": 6.5, "unit": "kg", "quantity": 10}]}`. Note the returned product `id`. Optionally create a promotion using that ID.
-2. Log in as a buyer and authorize with the buyer token. `POST /api/orders` with `{"storeId": <store id>, "items": [{"productId": <product id>, "quantity": 4}]}`. The response says `"status": "placed"` and includes saved prices and the total.
+2. Log in as a buyer and authorize with the buyer token. `POST /api/orders` with `{"items": [{"productId": <product id>, "quantity": 4}]}`. The store is worked out from the products (all items must come from one store); `storeId` may be sent but must match. The response says `"status": "placed"` and includes saved prices and the total.
 3. `GET /api/orders/{orderId}`. The worker has reserved the stock, so the status is now `reserved`. Order more than is in stock to see `cancelled` instead.
 4. `GET /api/notifications` shows the buyer's notifications. Authorize as the seller to see theirs, or as an admin to see every event at `GET /api/events`.
 5. As the seller, `POST /api/orders/{orderId}/complete`. The worker removes the reserved stock, and the buyer gets a "completed" notification. Or, as either party, `POST /api/orders/{orderId}/cancel` to see the reserved stock return to available.

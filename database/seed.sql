@@ -1,15 +1,21 @@
--- Development/demo data for MySQL 8. Run database/schema.sql first.
--- Select the DEVELOPMENT database in MySQL Workbench, then execute this file.
+-- Development/demo data for MySQL 8.
+-- To reset a database, select the DEVELOPMENT database and run, in order:
+--   1. database/drop_all.sql   (deletes every table)
+--   2. database/schema.sql
+--   3. database/seed.sql       (this file)
 -- Command-line alternative: mysql --host=<host> --port=<port> --user=<user> -p <database> < database/seed.sql
 -- This file inserts data only; it never deletes or replaces existing rows.
 -- Run ONCE per database. IDs 900001-900099 and demo_* usernames must be unused.
 -- Stop on any SQL error and execute ROLLBACK; do not continue to COMMIT.
--- All six fictional accounts use password: MarketDemo2026!
+-- All seven fictional accounts use password: MarketDemo2026!
 -- Buyers: demo_alex, demo_jordan, demo_sam
 -- Sellers: demo_garden, demo_orchard, demo_bakery
+-- Admin: demo_admin
 -- The Argon2id hash below is compatible with app/core/security.py.
 -- Event logs and notifications are intentionally left for the real event consumers.
 -- Inserting orders here does not publish RabbitMQ events; use the app to demo that flow.
+-- IDs start at 900001, so rows created through the app afterwards get IDs above 900099.
+-- Use these IDs when calling the API, e.g. storeId 900001 for Prairie Garden Stand.
 
 START TRANSACTION;
 
@@ -21,7 +27,8 @@ INSERT INTO users (id, username, password_hash, email, role) VALUES
 (900003, 'demo_sam', @demo_password_hash, 'sam@example.com', 'buyer'),
 (900004, 'demo_garden', @demo_password_hash, 'garden@example.com', 'seller'),
 (900005, 'demo_orchard', @demo_password_hash, 'orchard@example.com', 'seller'),
-(900006, 'demo_bakery', @demo_password_hash, 'bakery@example.com', 'seller');
+(900006, 'demo_bakery', @demo_password_hash, 'bakery@example.com', 'seller'),
+(900007, 'demo_admin', @demo_password_hash, 'admin@example.com', 'buyer');
 
 -- Fictional addresses for demonstration only.
 INSERT INTO addresses (id, owner_user_id, street, city, province, postal_code, country) VALUES
@@ -33,7 +40,13 @@ INSERT INTO addresses (id, owner_user_id, street, city, province, postal_code, c
 (900006, 900006, '606 Bakery Demo Street', 'Calgary', 'AB', NULL, 'Canada');
 
 INSERT INTO buyers (user_id, address_id) VALUES
-(900001, 900001), (900002, 900002), (900003, 900003);
+(900001, 900001), (900002, 900002), (900003, 900003),
+(900007, NULL);
+
+-- Admin permission comes from the admins table, not from users.role.
+-- demo_admin is a buyer account with admin permission.
+INSERT INTO admins (id, user_id) VALUES
+(900001, 900007);
 
 INSERT INTO sellers (user_id, display_name, address_id) VALUES
 (900004, 'Prairie Garden', 900004),
@@ -67,7 +80,8 @@ INSERT INTO products (id, listing_id, name, description, category, price, unit, 
 (900012, 900005, 'Weekend Rolls', 'Product under an inactive listing.', 'Bakery', 2.50, 'pack', TRUE);
 
 -- Available stock excludes reserved stock, matching reserve_stock() in the backend.
--- The reserved quantities below correspond exactly to order 900002.
+-- The reserved quantities below correspond exactly to order 900002, which has
+-- stock_reserved = TRUE, so completing or cancelling it settles this stock.
 INSERT INTO inventory (id, product_id, quantity_available, quantity_reserved) VALUES
 (900001, 900001, 18.500, 0),
 (900002, 900002, 30.000, 0),
@@ -82,12 +96,19 @@ INSERT INTO inventory (id, product_id, quantity_available, quantity_reserved) VA
 (900011, 900011, 4.000, 0),
 (900012, 900012, 5.000, 0);
 
+-- Near-best-before bakery items discounted to sell before they go to waste.
+INSERT INTO promotions (id, product_id, discount_percent, is_active) VALUES
+(900001, 900009, 30.00, TRUE),
+(900002, 900010, 25.00, TRUE),
+(900003, 900005, 10.00, FALSE);
+
 -- Finalized snapshots only: no 'placed' orders waiting for events that were never published.
 -- Each order contains products from its own store, and totals equal its item line totals.
-INSERT INTO orders (id, buyer_user_id, store_id, total_amount, buyer_name, status, status_reason) VALUES
-(900001, 900001, 900001, 8.25, 'Alex Demo', 'completed', NULL),
-(900002, 900002, 900002, 11.00, 'Jordan Demo', 'reserved', NULL),
-(900003, 900003, 900003, 7.00, 'Sam Demo', 'cancelled', 'Buyer cancelled before stock reservation.');
+-- stock_reserved is TRUE only for the reserved order, whose stock is held in inventory.
+INSERT INTO orders (id, buyer_user_id, store_id, total_amount, buyer_name, status, status_reason, stock_reserved) VALUES
+(900001, 900001, 900001, 8.25, 'Alex Demo', 'completed', NULL, FALSE),
+(900002, 900002, 900002, 11.00, 'Jordan Demo', 'reserved', NULL, TRUE),
+(900003, 900003, 900003, 7.00, 'Sam Demo', 'cancelled', 'Cancelled by buyer', FALSE);
 
 INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_price, unit) VALUES
 (900001, 900001, 'Carrots', 1.500, 2.50, 'kg'),
@@ -103,10 +124,17 @@ INSERT INTO item_requests (id, buyer_user_id, item_name, description, quantity, 
 (900003, 900003, 'Apples', 'Fruit for a baking project.', 2.000, 'kg', 3.50, 'fulfilled'),
 (900004, 900001, 'Pumpkins', 'Request no longer needed.', 2.000, 'each', 5.00, 'cancelled');
 
+-- One review per buyer per store.
+INSERT INTO reviews (id, buyer_user_id, store_id, rating, comment) VALUES
+(900001, 900001, 900001, 5, 'Great carrots, and good to know they did not go to waste.'),
+(900002, 900002, 900002, 4, 'Apples had a few marks but tasted great.'),
+(900003, 900003, 900003, 3, NULL);
+
 COMMIT;
 
 -- Optional checks after loading:
--- SELECT id, username, role FROM users WHERE id BETWEEN 900001 AND 900006;
+-- SELECT u.id, u.username, u.role, a.id IS NOT NULL AS is_admin
+-- FROM users u LEFT JOIN admins a ON a.user_id = u.id WHERE u.id BETWEEN 900001 AND 900007;
 -- SELECT o.id, o.total_amount, SUM(ROUND(i.quantity * i.unit_price, 2)) AS calculated_total
 -- FROM orders o JOIN order_items i ON i.order_id = o.id
 -- WHERE o.id BETWEEN 900001 AND 900003 GROUP BY o.id, o.total_amount;

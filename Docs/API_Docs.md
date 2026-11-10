@@ -73,7 +73,7 @@ Product responses include `price` (original), `discountPercent` (zero without an
 
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
-| POST | `/api/orders` | Submit a multi-item order as an authenticated Buyer | 202, 400, 401, 403, 404, 422 | `OrderPlaced` |
+| POST | `/api/orders` | Submit a multi-item order as an authenticated Buyer. `storeId` is optional: the store comes from the products, which must all belong to one store (`400` otherwise) | 202, 400, 401, 403, 404, 422 | `OrderPlaced` |
 | GET | `/api/orders` | List the current Buyer's orders or orders assigned to the current Seller's stores | 200, 401 | |
 | GET | `/api/orders/{order_id}` | Get an order and its items as the Buyer or the Seller of the assigned store | 200, 401, 403, 404, 422 | |
 | POST | `/api/orders/{order_id}/complete` | Hand over a `reserved` order as the Seller of the assigned store | 200, 401, 403, 404, 409, 422 | `OrderCompleted` |
