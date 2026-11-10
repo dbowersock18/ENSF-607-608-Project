@@ -29,6 +29,25 @@ def order_payload(order, seller_user_id):
     }
 
 
+def order_store_id(connection, data: OrderCreate):
+    # Work out which store the order is for from its products. Every item must come
+    # from the same store, because each order is fulfilled by one seller.
+    store_ids = set()
+    for item in data.items:
+        product = products_repo.get_product(connection, item.product_id)
+        if product is None:
+            raise NotFoundError(f"Product {item.product_id} not found")
+        store_ids.add(product["store_id"])
+
+    if len(store_ids) > 1:
+        raise BadRequestError("All items in an order must come from the same store")
+
+    store_id = store_ids.pop()
+    if data.store_id is not None and data.store_id != store_id:
+        raise BadRequestError(f"The products do not belong to store {data.store_id}")
+    return store_id
+
+
 def place_order(data: OrderCreate, bus: EventBus, user):
     # Record the order as "placed". Stock is not checked here: the inventory consumer
     # handles the OrderPlaced event and decides whether the order can be reserved.
@@ -36,8 +55,10 @@ def place_order(data: OrderCreate, bus: EventBus, user):
         if not orders_repo.buyer_exists(connection, user["id"]):
             raise NotFoundError("Buyer not found")
 
+        store_id = order_store_id(connection, data)
+
         # Lock the store while checking it so deactivation cannot overlap the insert.
-        store = stores_repo.get_store_for_update(connection, data.store_id)
+        store = stores_repo.get_store_for_update(connection, store_id)
         if store is None or not store["is_active"]:
             raise NotFoundError("Store not found")
 
@@ -54,8 +75,9 @@ def place_order(data: OrderCreate, bus: EventBus, user):
                 or not product["listing_active"]
                 or not product["store_active"]):
                 raise NotFoundError(f"Product {item.product_id} is inactive")
-            if product["store_id"] != data.store_id:
-                raise BadRequestError(f"Product {item.product_id} does not belong to store {data.store_id}")
+            # Checked again under the lock, in case the product moved since order_store_id().
+            if product["store_id"] != store_id:
+                raise BadRequestError(f"Product {item.product_id} does not belong to store {store_id}")
 
             # Calculate the line total and round to 2 decimal places using ROUND_HALF_UP.
             line_total = (product["sale_price"] * item.quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -71,7 +93,7 @@ def place_order(data: OrderCreate, bus: EventBus, user):
             })
 
         order_id = orders_repo.insert_order(
-            connection, user["id"], data.store_id,
+            connection, user["id"], store_id,
             user["username"], total_amount,
         )
 
