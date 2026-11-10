@@ -12,3 +12,7 @@ class ForbiddenError(Exception):
 class BadRequestError(Exception):
     pass
 
+
+class DuplicateAccountError(Exception):
+    pass
+

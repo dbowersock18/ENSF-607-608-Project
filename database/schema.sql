@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT chk_users_role
-        CHECK (role IN ('buyer', 'seller'))
+        CHECK (role IN ('buyer', 'seller', 'admin'))
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 

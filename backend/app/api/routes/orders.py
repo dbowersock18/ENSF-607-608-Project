@@ -6,7 +6,7 @@ from app.events.bus import EventBus
 from app.schemas.orders import Order, OrderCreate
 from app.services import orders as orders_service
 from app.services.errors import NotFoundError, ForbiddenError, BadRequestError
-from app.core.security import get_current_buyer, get_current_user
+from app.core.security import get_current_buyer, get_current_market_user
 
 router = APIRouter(prefix="/api/orders", tags=["Orders"])
 
@@ -24,12 +24,12 @@ def place_order(data: OrderCreate, user: dict = Depends(get_current_buyer), bus:
         raise HTTPException(status_code=400, detail=str(error))
 
 @router.get("", response_model=list[Order])
-def list_orders(user: dict = Depends(get_current_user)):
+def list_orders(user: dict = Depends(get_current_market_user)):
     return orders_service.list_orders(user)
 
 
 @router.get("/{order_id}", response_model=Order)
-def get_order(order_id: int, user: dict = Depends(get_current_user)):
+def get_order(order_id: int, user: dict = Depends(get_current_market_user)):
     try:
         return orders_service.get_order(order_id, user)
     except NotFoundError as error:

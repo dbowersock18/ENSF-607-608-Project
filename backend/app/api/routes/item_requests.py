@@ -1,7 +1,7 @@
 # Item request endpoints
 from fastapi import APIRouter, Depends, HTTPException, Response
 
-from app.core.security import get_current_buyer, get_current_seller, get_current_user
+from app.core.security import get_current_buyer, get_current_seller, get_current_market_user
 from app.schemas.item_requests import ItemRequest, ItemRequestCreate, ItemRequestUpdate
 from app.services import item_requests as requests_service
 from app.services.errors import ForbiddenError, NotFoundError
@@ -21,7 +21,7 @@ def list_my_requests(user: dict = Depends(get_current_buyer)):
 
 
 @router.get("/{request_id}", response_model=ItemRequest)
-def get_request(request_id: int, user: dict = Depends(get_current_user)):
+def get_request(request_id: int, user: dict = Depends(get_current_market_user)):
     try:
         return requests_service.get_request(request_id, user)
     except NotFoundError as error:

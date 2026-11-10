@@ -71,7 +71,7 @@ def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(
         user = connection.execute(
             text("""
                 SELECT u.id, u.username, u.email, u.role, u.is_active,
-                EXISTS (SELECT 1 FROM admins a WHERE a.user_id = u.id) AS is_admin
+                     (u.role = 'admin') AS is_admin
                 FROM users u
                 WHERE u.id = :user_id
             """),
@@ -105,10 +105,20 @@ def get_current_seller(user: dict = Depends(get_current_user)):
 
 def get_current_admin(user: dict = Depends(get_current_user)):
     # Only active users with an admin record can access admin endpoints.
-    if not user["is_admin"]:
+    if user["role"] != "admin":
         raise HTTPException(
             status_code=403,
             detail="Admin permission required",
+        )
+
+    return user
+
+def get_current_market_user(user: dict = Depends(get_current_user)):
+    # Only buyers and sellers use the regular marketplace endpoints.
+    if user["role"] not in ("buyer", "seller"):
+        raise HTTPException(
+            status_code=403,
+            detail="Buyer or seller account required",
         )
 
     return user

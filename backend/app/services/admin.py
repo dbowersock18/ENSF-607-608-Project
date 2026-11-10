@@ -1,8 +1,11 @@
 # admin business logic
+from sqlalchemy.exc import IntegrityError
 from app.core.db import engine
 from app.repositories import admin as admin_repo
 from app.repositories import listings as listings_repo
-from app.services.errors import BadRequestError, NotFoundError
+from app.services.errors import BadRequestError, NotFoundError, DuplicateAccountError
+from app.core.security import hash_password
+from app.schemas.admin import AdminCreate
 
 
 def list_users():
@@ -17,7 +20,7 @@ def update_user_status(user_id, is_active):
         if user is None:
             raise NotFoundError("User not found")
 
-        if user["is_admin"] and not is_active:
+        if user["role"] == "admin" and not is_active:
             raise BadRequestError("Admin accounts cannot be deactivated")
 
         admin_repo.update_user_status(connection, user_id, is_active)
@@ -41,3 +44,30 @@ def update_listing_status(listing_id, is_active):
         listings_repo.update_listing(connection, listing_id, listing)
 
         return listings_repo.get_listing(connection, listing_id)
+
+
+def create_admin(data: AdminCreate):
+    # Generate the password hash.
+    password_hash = hash_password(data.password)
+
+    try:
+        # Create the account and admin profile together.
+        with engine.begin() as connection:
+            user_id = admin_repo.insert_admin_user(
+                connection,
+                data.username,
+                password_hash,
+                data.email,
+            )
+
+            admin_repo.insert_admin_profile(connection, user_id)
+            created_user = admin_repo.get_user(connection, user_id)
+
+    except IntegrityError as error:
+        # MySQL error 1062 means a duplicate unique value.
+        if error.orig.args[0] == 1062:
+            raise DuplicateAccountError("Username or email is already registered") from None
+
+        raise # Raise the original exception if it is not a duplicate error.
+
+    return created_user

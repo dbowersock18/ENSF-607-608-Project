@@ -1,9 +1,9 @@
 # admin api endpoints
 from fastapi import APIRouter, Depends, HTTPException
 from app.core.security import get_current_admin
-from app.schemas.admin import AdminListing, AdminUser, StatusUpdate
+from app.schemas.admin import AdminListing, AdminUser, StatusUpdate, AdminCreate
 from app.services import admin as admin_service
-from app.services.errors import BadRequestError, NotFoundError
+from app.services.errors import BadRequestError, NotFoundError, DuplicateAccountError
 
 
 router = APIRouter(prefix="/api/admin", tags=["Admin"], dependencies=[Depends(get_current_admin)],
@@ -47,3 +47,13 @@ def update_listing_status(listing_id: int, data: StatusUpdate):
         return admin_service.update_listing_status(listing_id, data.is_active)
     except NotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error)) from None
+
+
+@router.post("/users", response_model=AdminUser, status_code=201,
+    responses={409: {"description": "Username or email is already registered"}},
+)
+def create_admin(data: AdminCreate):
+    try:
+        return admin_service.create_admin(data)
+    except DuplicateAccountError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
