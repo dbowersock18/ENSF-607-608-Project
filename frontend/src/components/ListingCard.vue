@@ -28,20 +28,17 @@ defineEmits<{ add: [id: number] }>()
     <div class="meta">
       <span>{{ parseFloat(product.quantityAvailable) }} {{product.unit}} available</span>
     </div>
-    <div class="meta">
-      <span>{{ parseFloat(product.quantityReserved) }} {{product.unit}} reserved </span>
-    </div>
 
     <button
       type="button"
       class="btn btn-primary"
-      :disabled="preview || seller || (parseFloat(product.quantityAvailable) - parseFloat(product.quantityReserved)) <= 0"
+      :disabled="preview || seller || (parseFloat(product.quantityAvailable)) <= 0"
       @click="$emit('add', product.id)"
     >
       {{
         seller
           ? 'Seller disabled'
-          : !preview && (parseFloat(product.quantityAvailable)-parseFloat(product.quantityReserved)) <= 0
+          : !preview && (parseFloat(product.quantityAvailable)) <= 0
             ? 'Sold out'
             : 'Add to cart'
       }}
