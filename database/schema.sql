@@ -224,6 +224,26 @@ CREATE TABLE IF NOT EXISTS order_items (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 
+-- Review Table
+CREATE TABLE IF NOT EXISTS reviews (
+    id INT NOT NULL AUTO_INCREMENT,
+    buyer_user_id INT NOT NULL,
+    store_id INT NOT NULL,
+    rating INT NOT NULL,
+    comment TEXT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (id),
+    CONSTRAINT uq_reviews_buyer_store UNIQUE (buyer_user_id, store_id),
+    CONSTRAINT fk_reviews_buyer
+        FOREIGN KEY (buyer_user_id) REFERENCES buyers(user_id),
+    CONSTRAINT fk_reviews_store
+        FOREIGN KEY (store_id) REFERENCES stores(id),
+    CONSTRAINT chk_reviews_rating CHECK (rating BETWEEN 1 AND 5)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
+
 -- Notification Table
 -- Messages created by the notification consumer, one per relevant event.
 CREATE TABLE IF NOT EXISTS notifications (
