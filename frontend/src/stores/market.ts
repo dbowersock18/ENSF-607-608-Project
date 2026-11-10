@@ -66,7 +66,7 @@ async function fetchListingsFromApi(): Promise<Product[]> {
 // Single source of data for the views. Everything is mock data for now; once the
 // API exists, replace the refs below with fetched results and the views keep working.
 export const useMarketStore = defineStore('market', () => {
-  
+
   // Below code explains how to fetch products
   // ref makes the value reactive. ie) any changes to products, updates the UI across the board
   // <Listing[]> this is typescript of an array of Listing objects
@@ -111,10 +111,102 @@ export const useMarketStore = defineStore('market', () => {
 
   }
 
+  // completing the order
+  async function completeOrder(orderId: number) {
+    const auth = useAuthStore()
+    if (!auth.token) {
+      throw new Error('User must be logged in to complete an order.')
+    }
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:8000/api/orders/${orderId}/complete`,
+        {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+        }
+      )
+      if (!response.ok) {
+        const errorBody = await response.text()
+        console.error('Complete order failed:', {
+          orderId,
+          status: response.status,
+          body: errorBody,
+        })
+        if (response.status === 401) {
+          auth.logout()
+        }
+        throw new Error(
+          errorBody || `HTTP ${response.status}`
+        )
+      }
+      // Refresh table after completing the order
+      await loadOrders()
+      return true
+    } catch (error) {
+      console.error('Failed to complete order:', error)
+      return false
+    }
+  }
+
+  const orderLoading = ref(false)
+  const orderError = ref<string | null>(null)
+  async function cancelOrder(orderId: number) {
+    const auth = useAuthStore()
+
+    if (!auth.token) {
+      orderError.value = 'User must be logged in.'
+      return false
+    }
+    orderLoading.value = true
+    orderError.value = null
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:8000/api/orders/${orderId}/cancel`,
+        {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+        },
+      )
+      if (!response.ok) {
+        const errorBody = await response.text()
+        console.error('Cancel order failed:', {
+          orderId,
+          status: response.status,
+          body: errorBody,
+        })
+        if (response.status === 401) {
+          auth.logout()
+        }
+        throw new Error(
+          errorBody || `HTTP ${response.status}`,
+        )
+      }
+      await loadOrders()
+      return true
+    } catch (error) {
+      console.error('Failed to cancel order:', error)
+
+      orderError.value =
+        error instanceof Error
+          ? error.message
+          : 'Unable to cancel order.'
+
+      return false
+    } finally {
+      orderLoading.value = false
+    }
+  }
+
   // Below code fetches item requests for the logged-in buyer
-const requests = ref<ItemRequest[]>([])
-const requestLoading = ref(false)
-const requestError = ref<string | null>(null)
+  const requests = ref<ItemRequest[]>([])
+  const requestLoading = ref(false)
+  const requestError = ref<string | null>(null)
 
   async function loadRequests() {
     const auth = useAuthStore()
@@ -212,35 +304,35 @@ const requestError = ref<string | null>(null)
   }
 
   async function createStore(store: CreateStoreInput) {
-      const auth = useAuthStore()
-      if (!auth.token) {
-        throw new Error('User must be logged in to create a store.')
-      }
-      const response = await fetch(
-        'http://127.0.0.1:8000/api/stores',
-        {
-          method: 'POST',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${auth.token}`,
-          },
-          body: JSON.stringify(store),
-        }
-      )
-      if (!response.ok) {
-        const errorBody = await response.text()
-        console.error('POST /api/stores failed:', {
-          status: response.status,
-          body: errorBody,
-        })
-        if (response.status === 401) {
-          auth.logout()
-        }
-        throw new Error(errorBody || `HTTP ${response.status}`)
-      }
-      return await response.json()
+    const auth = useAuthStore()
+    if (!auth.token) {
+      throw new Error('User must be logged in to create a store.')
     }
+    const response = await fetch(
+      'http://127.0.0.1:8000/api/stores',
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${auth.token}`,
+        },
+        body: JSON.stringify(store),
+      }
+    )
+    if (!response.ok) {
+      const errorBody = await response.text()
+      console.error('POST /api/stores failed:', {
+        status: response.status,
+        body: errorBody,
+      })
+      if (response.status === 401) {
+        auth.logout()
+      }
+      throw new Error(errorBody || `HTTP ${response.status}`)
+    }
+    return await response.json()
+  }
 
 
   async function cancelRequest(requestId: number) {
@@ -352,25 +444,27 @@ const requestError = ref<string | null>(null)
     }
   }
 
-  
 
- return {
-  products,
-  orders,
-  loadOrders,
-  requests,
-  loadRequests,
-  requestLoading,
-  requestError,
-  updateRequest,
-  cancelRequest,
-  cart,
-  cartCount,
-  cartTotal,
-  cartItems,
-  addToCart,
-  setCartQuantity,
-  loadListings,
-  createStore,
-}
+
+  return {
+    products,
+    orders,
+    loadOrders,
+    requests,
+    loadRequests,
+    requestLoading,
+    requestError,
+    updateRequest,
+    cancelRequest,
+    cart,
+    cartCount,
+    cartTotal,
+    cartItems,
+    addToCart,
+    setCartQuantity,
+    loadListings,
+    createStore,
+    cancelOrder,
+    completeOrder
+  }
 })

@@ -167,6 +167,10 @@ async function handleCancelRequest(
     stopEditing()
   }
 }
+
+async function handleCancelOrder(orderId: number) {
+  await marketStore.cancelOrder(orderId)
+}
 </script>
 
 <template>
@@ -182,40 +186,20 @@ async function handleCancelRequest(
           </p>
         </div>
 
-        <div
-          class="segmented"
-          role="group"
-          aria-label="Filter orders"
-        >
-          <button
-            type="button"
-            :aria-pressed="filter === 'all'"
-            @click="filter = 'all'"
-          >
+        <div class="segmented" role="group" aria-label="Filter orders">
+          <button type="button" :aria-pressed="filter === 'all'" @click="filter = 'all'">
             All
           </button>
 
-          <button
-            type="button"
-            :aria-pressed="filter === 'active'"
-            @click="filter = 'active'"
-          >
+          <button type="button" :aria-pressed="filter === 'active'" @click="filter = 'active'">
             Active
           </button>
 
-          <button
-            type="button"
-            :aria-pressed="filter === 'completed'"
-            @click="filter = 'completed'"
-          >
+          <button type="button" :aria-pressed="filter === 'completed'" @click="filter = 'completed'">
             Completed
           </button>
 
-          <button
-            type="button"
-            :aria-pressed="filter === 'problems'"
-            @click="filter = 'problems'"
-          >
+          <button type="button" :aria-pressed="filter === 'problems'" @click="filter = 'problems'">
             Cancelled or failed
           </button>
         </div>
@@ -236,10 +220,7 @@ async function handleCancelRequest(
           </thead>
 
           <tbody>
-            <tr
-              v-for="order in visibleOrders"
-              :key="order.orderId"
-            >
+            <tr v-for="order in visibleOrders" :key="order.orderId">
               <td>
                 #{{ order.orderId }}
               </td>
@@ -253,11 +234,7 @@ async function handleCancelRequest(
               </td>
 
               <td>
-                <div
-                  v-for="item in order.items"
-                  :key="item.productId"
-                  class="order-item"
-                >
+                <div v-for="item in order.items" :key="item.productId" class="order-item">
                   {{ item.productName }}
                   ({{ Number(item.quantity) }}
                   {{ item.unit }})
@@ -267,18 +244,18 @@ async function handleCancelRequest(
               <td class="num">
                 {{ money(Number(order.totalAmount)) }}
               </td>
-
               <td>
-                <span
-                  class="status-badge"
-                  :class="`status-${order.status}`"
-                >
+                <span class="status-badge" :class="`status-${order.status}`">
                   {{ order.status }}
                 </span>
               </td>
-
               <td>
-                {{ order.statusReason || '-' }}
+                <div class="order-actions">
+                  <button v-if="order.status === 'reserved'" type="button" class="btn btn-danger btn-small"
+                    @click="handleCancelOrder(order.orderId)">
+                    Cancel Order
+                  </button>
+                </div>
               </td>
             </tr>
 
@@ -303,26 +280,16 @@ async function handleCancelRequest(
           </p>
         </div>
 
-        <RouterLink
-          to="/buyer/request/new"
-          class="btn btn-primary"
-        >
+        <RouterLink to="/buyer/request/new" class="btn btn-primary">
           + Create Request
         </RouterLink>
       </div>
 
-      <p
-        v-if="requestError"
-        class="request-error"
-        role="alert"
-      >
+      <p v-if="requestError" class="request-error" role="alert">
         {{ requestError }}
       </p>
 
-      <p
-        v-if="requestLoading && requests.length === 0"
-        class="loading-message"
-      >
+      <p v-if="requestLoading && requests.length === 0" class="loading-message">
         Loading item requests...
       </p>
 
@@ -342,10 +309,7 @@ async function handleCancelRequest(
           </thead>
 
           <tbody>
-            <template
-              v-for="request in requests"
-              :key="request.id"
-            >
+            <template v-for="request in requests" :key="request.id">
               <tr>
                 <td>
                   #{{ request.id }}
@@ -376,10 +340,7 @@ async function handleCancelRequest(
                 </td>
 
                 <td>
-                  <span
-                    class="status-badge"
-                    :class="`request-status-${request.status}`"
-                  >
+                  <span class="status-badge" :class="`request-status-${request.status}`">
                     {{ request.status }}
                   </span>
                 </td>
@@ -390,29 +351,18 @@ async function handleCancelRequest(
 
                 <td>
                   <div class="request-actions">
-                    <button
-                      type="button"
-                      class="btn btn-small"
-       d="
+                    <button type="button" class="btn btn-small" d="
                         request.status !== 'open' ||
                         requestLoading
-                      "
-                      @click="startEditing(request)"
-                    >
+                      " @click="startEditing(request)">
                       Edit
                     </button>
 
-                    <button
-                      type="button"
-                      class="btn btn-danger btn-small"
-                      :disabled="
-                        request.status !== 'open' ||
-                        requestLoading
-                      "
-                      @click="
+                    <button type="button" class="btn btn-danger btn-small" :disabled="request.status !== 'open' ||
+                      requestLoading
+                      " @click="
                         handleCancelRequest(request)
-                      "
-                    >
+                        ">
                       Cancel
                     </button>
                   </div>
@@ -420,50 +370,30 @@ async function handleCancelRequest(
               </tr>
 
               <!-- Inline editor -->
-              <tr
-                v-if="
-                  editingRequestId === request.id
-                "
-                class="edit-row"
-              >
+              <tr v-if="
+                editingRequestId === request.id
+              " class="edit-row">
                 <td colspan="8" class="edit-cell">
-                  <form
-                    class="edit-request-form"
-                    @submit.prevent="
-                      saveRequest(request.id)
-                    "
-                  >
+                  <form class="edit-request-form" @submit.prevent="
+                    saveRequest(request.id)
+                    ">
                     <label>
                       Item
 
-                      <input
-                        v-model="editForm.itemName"
-                        type="text"
-                        required
-                      />
+                      <input v-model="editForm.itemName" type="text" required />
                     </label>
 
                     <label class="description-field">
                       Description
 
-                      <input
-                        v-model="editForm.description"
-                        type="text"
-                      />
+                      <input v-model="editForm.description" type="text" />
                     </label>
 
                     <label>
                       Quantity
 
-                      <input
-                        v-model.number="
-                          editForm.quantity
-                        "
-                        type="number"
-                        min="1"
-                        step="1"
-                        required
-                      />
+                      <input v-model.number="editForm.quantity
+                        " type="number" min="1" step="1" required />
                     </label>
 
                     <label>
@@ -479,32 +409,16 @@ async function handleCancelRequest(
                     <label>
                       Maximum Unit Price
 
-                      <input
-                        v-model.number="
-                          editForm.maxUnitPrice
-                        "
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        required
-                      />
+                      <input v-model.number="editForm.maxUnitPrice
+                        " type="number" min="0.01" step="0.01" required />
                     </label>
 
                     <div class="edit-actions">
-                      <button
-                        type="button"
-                        class="btn btn-small"
-                        :disabled="requestLoading"
-                        @click="stopEditing"
-                      >
+                      <button type="button" class="btn btn-small" :disabled="requestLoading" @click="stopEditing">
                         Close
                       </button>
 
-                      <button
-                        type="submit"
-                        class="btn btn-primary btn-small"
-                        :disabled="requestLoading"
-                      >
+                      <button type="submit" class="btn btn-primary btn-small" :disabled="requestLoading">
                         {{
                           requestLoading
                             ? 'Saving...'
@@ -605,7 +519,7 @@ h2 {
   white-space: nowrap;
 }
 
-.order-item + .order-item {
+.order-item+.order-item {
   margin-top: 4px;
 }
 
@@ -681,12 +595,7 @@ h2 {
 .edit-request-form {
   display: grid;
   grid-template-columns:
-    minmax(130px, 1fr)
-    minmax(200px, 2fr)
-    minmax(100px, 0.7fr)
-    minmax(90px, 0.5fr)
-    minmax(150px, 1fr)
-    auto;
+    minmax(130px, 1fr) minmax(200px, 2fr) minmax(100px, 0.7fr) minmax(90px, 0.5fr) minmax(150px, 1fr) auto;
   align-items: end;
   gap: 10px;
 }
@@ -763,5 +672,12 @@ h2 {
   .edit-actions {
     grid-column: auto;
   }
+}
+
+.order-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 }
 </style>
