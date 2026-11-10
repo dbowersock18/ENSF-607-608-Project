@@ -6,79 +6,68 @@ import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const { user } = storeToRefs(auth)
-// Grouped by the three user roles in the proposal: buyer, seller and account manager.
-// `view` decides which side shows the section
-const sections = [
-  {
-    heading: 'Buy',
-    roles: ['buyer', 'seller'],
-    links: [
-      {
-        to: '/',
-        label: 'Marketplace',
-        icon: 'M4 4h16l-1.5 9h-13zM6 15h12v2H6zm1 4a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0zm7 0a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0z',
-      }
-    ],
-  },
-  {
-    heading: 'Dashboards',
-    roles: ['seller'],
-    links: [
-      {
-        to: '/seller',
-        label: 'Seller dashboard',
-        icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
-      },
-        {
-        to: '/admin',
-        label: 'Admin dashboard',
-        icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
-      }
-    ],
-  },
-  {
-    heading: 'Dashboards',
-    roles: ['buyer'],
-    links: [
-      {
-        to: '/cart',
-        label: 'Cart',
-        icon: 'M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 4H2V2h4.6l1 2H22l-3.5 8H8.4l-.9 2H19v2H4.3l2.4-4.7L5.2 4z',
-      },
-      {
-        to: '/buyer',
-        label: 'Buyer Dashboard',
-        icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
-      },
-        {
-        to: '/admin',
-        label: 'Admin dashboard',
-        icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
-      },
-    ],
-  },
-  {
-    heading: 'About',
-    roles: ['buyer','seller'],
-    links: [
-      {to: '/about',
-        label: 'About',
-        icon: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 10 10A10 10 0 0 0 12 2z',},
-        {
-        to: '/reports',
-        label: 'Reports',
-        icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z',
-      }
-    ],
-  },
-]
 
-const visibleSections = computed(() => {
+const dashboardIcon =
+  'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z'
+
+const links = computed(() => {
   if (!user.value) return []
 
-  return sections.filter((section) =>
-      user.value && section.roles.includes(user.value.role)
+  const navLinks = [
+    {
+      to: '/',
+      label: 'Marketplace',
+      icon: 'M4 4h16l-1.5 9h-13zM6 15h12v2H6zm1 4a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0zm7 0a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0z',
+    },
+  ]
+
+  // Buyer-specific links
+  if (user.value.role === 'buyer') {
+    navLinks.push({
+      to: '/cart',
+      label: 'Cart',
+      icon: 'M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 4H2V2h4.6l1 2H22l-3.5 8H8.4l-.9 2H19v2H4.3l2.4-4.7L5.2 4z',
+    })
+
+    navLinks.push({
+      to: '/buyer',
+      label: 'Dashboard',
+      icon: dashboardIcon,
+    })
+  }
+
+  // Seller-specific dashboard
+  if (user.value.role === 'seller') {
+    navLinks.push({
+      to: '/seller',
+      label: 'Dashboard',
+      icon: dashboardIcon,
+    })
+  }
+
+// Temporary: allow all current roles to access the admin dashboard
+  if (['seller', 'buyer'].includes(user.value.role)) {
+    navLinks.push({
+      to: '/admin',
+      label: 'Admin Dashboard',
+      icon: dashboardIcon,
+    })
+  }
+
+  navLinks.push(
+    {
+      to: '/about',
+      label: 'About',
+      icon: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 10 10A10 10 0 0 0 12 2z',
+    },
+    {
+      to: '/reports',
+      label: 'Reports',
+      icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z',
+    },
   )
+
+  return navLinks
 })
 </script>
 
@@ -94,17 +83,25 @@ const visibleSections = computed(() => {
       <span>Farmers Market</span>
     </RouterLink>
 
-    <nav aria-label="Main">
-      <template v-for="section in visibleSections" :key="section.heading">
-        <span v-if="section.heading" class="nav-heading">{{ section.heading }}</span>
-        <RouterLink v-for="link in section.links" :key="link.to" :to="link.to" class="nav-link">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <path fill="currentColor" :d="link.icon" />
-          </svg>
-          {{ link.label }}
-        </RouterLink>
-      </template>
-    </nav>
+<nav aria-label="Main">
+  <RouterLink
+    v-for="link in links"
+    :key="link.to"
+    :to="link.to"
+    class="nav-link"
+  >
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      aria-hidden="true"
+    >
+      <path fill="currentColor" :d="link.icon" />
+    </svg>
+
+    {{ link.label }}
+  </RouterLink>
+</nav>
 
     <div class="footer">
       <div class="sdg">
@@ -149,15 +146,6 @@ nav {
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-.nav-heading {
-  padding: 12px 10px 4px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-muted);
 }
 
 .nav-link {
