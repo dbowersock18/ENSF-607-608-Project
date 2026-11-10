@@ -1,7 +1,14 @@
 # Inventory consumer
-# Listens for OrderPlaced. Reserves stock for the order, then publishes the outcome:
-#   enough stock -> order "reserved",  publishes OrderReserved
-#   not enough   -> order "cancelled", publishes OrderRejected
+# Keeps the inventory table in step with each order:
+#   OrderPlaced    -> reserve stock, then publish the outcome:
+#                       enough stock -> order "reserved",  publishes OrderReserved
+#                       not enough   -> order "cancelled", publishes OrderRejected
+#   OrderCompleted -> remove the reserved stock (it has been picked up)
+#   OrderCancelled -> return the reserved stock to available
+#
+# orders.stock_reserved records whether an order is holding reserved stock. Each handler
+# checks and updates it in the same transaction as the stock, so stock is reserved and
+# released exactly once per order, even if RabbitMQ delivers an event twice.
 from app.core.db import engine
 from app.events.bus import EventBus
 from app.events.definitions import Event, EventName
@@ -17,8 +24,8 @@ def reserve_stock(event: Event, bus: EventBus) -> None:
         # Lock the order row so two consumers cannot process the same order at once.
         order = orders_repo.get_order(connection, order_id, lock=True)
 
-        # RabbitMQ may deliver the same event twice. Only act on orders still "placed",
-        # so stock is never taken twice for one order.
+        # Only act on orders still "placed". This skips redelivered events, and orders
+        # the buyer or seller cancelled before this event was processed.
         if order is None or order["status"] != "placed":
             return
 
@@ -41,6 +48,7 @@ def reserve_stock(event: Event, bus: EventBus) -> None:
                     raise RuntimeError("Stock reservation failed")
 
             orders_repo.update_status(connection, order_id, "reserved")
+            orders_repo.set_stock_reserved(connection, order_id, True)
             outcome = Event(name=EventName.ORDER_RESERVED, payload=event.payload)
         else:
             orders_repo.update_status(connection, order_id, "cancelled", reason)
@@ -48,3 +56,28 @@ def reserve_stock(event: Event, bus: EventBus) -> None:
 
     # Publish after the commit, so the next consumers see the new order status.
     bus.publish(outcome)
+
+
+def remove_completed_stock(event: Event, bus: EventBus) -> None:
+    # OrderCompleted: the buyer has the goods, so the reserved quantity leaves the inventory.
+    settle_reserved_stock(event.payload["order_id"], inventory_repo.remove_reserved_stock)
+
+
+def release_cancelled_stock(event: Event, bus: EventBus) -> None:
+    # OrderCancelled: the goods go back on sale.
+    settle_reserved_stock(event.payload["order_id"], inventory_repo.release_reserved_stock)
+
+
+def settle_reserved_stock(order_id, update_inventory) -> None:
+    with engine.begin() as connection:
+        order = orders_repo.get_order(connection, order_id, lock=True)
+
+        # Nothing to do if the order never reserved stock (e.g. cancelled while "placed"),
+        # or if this event was already handled.
+        if order is None or not order["stock_reserved"]:
+            return
+
+        for item in orders_repo.get_items(connection, order_id):
+            update_inventory(connection, item["product_id"], item["quantity"])
+
+        orders_repo.set_stock_reserved(connection, order_id, False)

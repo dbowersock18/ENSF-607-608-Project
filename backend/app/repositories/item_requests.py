@@ -69,3 +69,24 @@ def update_request(connection, request_id, item_request):
          "unit": item_request["unit"], "max_unit_price": item_request["max_unit_price"],
          "status": item_request["status"]},
     )
+
+
+def find_matches_for_listing(connection, listing_id):
+    # Open requests that a product in this listing may satisfy: the names overlap
+    # (either contains the other, case-insensitive) and the price is within the
+    # buyer's maximum, if they set one.
+    rows = connection.execute(
+        text("""
+            SELECT r.id AS request_id, r.buyer_user_id, r.item_name,
+                   p.id AS product_id, p.name AS product_name, p.price
+            FROM item_requests r
+            JOIN products p ON p.listing_id = :listing_id AND p.is_active = TRUE
+            WHERE r.status = 'open'
+              AND (p.name LIKE CONCAT('%', r.item_name, '%')
+                   OR r.item_name LIKE CONCAT('%', p.name, '%'))
+              AND (r.max_unit_price IS NULL OR p.price <= r.max_unit_price)
+            ORDER BY r.id, p.id
+        """),
+        {"listing_id": listing_id},
+    ).mappings().all()
+    return [dict(row) for row in rows]

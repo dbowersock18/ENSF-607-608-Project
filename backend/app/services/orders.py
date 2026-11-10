@@ -7,13 +7,26 @@ from app.repositories import products as products_repo
 from app.repositories import stores as stores_repo
 from app.repositories import orders as orders_repo
 from app.schemas.orders import OrderCreate
-from app.services.errors import NotFoundError, ForbiddenError, BadRequestError
+from app.services.errors import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 
 
 # This function is used to add items to an order.
 def add_items(connection, order):
     order["items"] = orders_repo.get_items(connection, order["id"])
     return order
+
+
+def order_payload(order, seller_user_id):
+    # Shared payload for every order event. It names the buyer and the seller,
+    # so the notification consumer knows who to notify.
+    return {
+        "order_id": order["id"],
+        "buyer_user_id": order["buyer_user_id"],
+        "buyer_name": order["buyer_name"],
+        "store_id": order["store_id"],
+        "seller_user_id": seller_user_id,
+        "total_amount": str(order["total_amount"]),
+    }
 
 
 def place_order(data: OrderCreate, bus: EventBus, user):
@@ -73,10 +86,7 @@ def place_order(data: OrderCreate, bus: EventBus, user):
 
     bus.publish(Event(
         name=EventName.ORDER_PLACED,
-        payload={
-            "order_id": order_id,
-            "buyer_name": user["username"],
-        },
+        payload=order_payload(order, store["seller_user_id"]),
     ))
 
     return order
@@ -105,4 +115,64 @@ def list_orders(user):
         orders = orders_repo.list_orders(connection, user["id"], user["role"])
 
         return [add_items(connection, order) for order in orders]
-    
+
+
+def complete_order(order_id, user, bus: EventBus):
+    # The seller hands over a reserved order. The inventory consumer then removes the
+    # reserved stock when it handles OrderCompleted.
+    with engine.begin() as connection:
+        # Lock the order so it cannot be cancelled at the same time.
+        order = orders_repo.get_order(connection, order_id, lock=True)
+        if order is None:
+            raise NotFoundError(f"Order {order_id} not found")
+
+        store = stores_repo.get_store(connection, order["store_id"])
+        if store is None or store["seller_user_id"] != user["id"]:
+            raise ForbiddenError("You do not own this order")
+
+        if order["status"] != "reserved":
+            raise ConflictError(f"Only reserved orders can be completed; this order is {order['status']}")
+
+        orders_repo.update_status(connection, order_id, "completed")
+        order = add_items(connection, orders_repo.get_order(connection, order_id))
+
+    bus.publish(Event(
+        name=EventName.ORDER_COMPLETED,
+        payload=order_payload(order, store["seller_user_id"]),
+    ))
+    return order
+
+
+def cancel_order(order_id, user, bus: EventBus):
+    # The buyer or the seller cancels an order that is not finished yet. If the order
+    # holds reserved stock, the inventory consumer returns it when it handles OrderCancelled.
+    with engine.begin() as connection:
+        # Lock the order so the inventory consumer cannot reserve it at the same time.
+        order = orders_repo.get_order(connection, order_id, lock=True)
+        if order is None:
+            raise NotFoundError(f"Order {order_id} not found")
+
+        store = stores_repo.get_store(connection, order["store_id"])
+        if user["role"] == "buyer":
+            is_owner = order["buyer_user_id"] == user["id"]
+        else:
+            is_owner = store is not None and store["seller_user_id"] == user["id"]
+        if not is_owner:
+            raise ForbiddenError("You do not own this order")
+
+        if order["status"] not in ("placed", "reserved"):
+            raise ConflictError(f"Only placed or reserved orders can be cancelled; this order is {order['status']}")
+
+        reason = f"Cancelled by {user['role']}"
+        orders_repo.update_status(connection, order_id, "cancelled", reason)
+        order = add_items(connection, orders_repo.get_order(connection, order_id))
+
+    bus.publish(Event(
+        name=EventName.ORDER_CANCELLED,
+        payload={
+            **order_payload(order, store["seller_user_id"]),
+            "cancelled_by": user["role"],
+            "reason": reason,
+        },
+    ))
+    return order

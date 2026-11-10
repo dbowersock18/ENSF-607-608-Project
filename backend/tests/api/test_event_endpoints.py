@@ -2,6 +2,8 @@
 # API tests: call an endpoint -> event published -> consumers run -> check the result.
 # The in-memory bus runs consumers immediately, so results are visible straight away.
 # With RabbitMQ, they appear later, once the worker has processed the event.
+from app.core.security import get_current_admin, get_current_user
+from app.main import app
 
 
 def create_listing(client, quantity=10):
@@ -192,11 +194,11 @@ def test_notifications_endpoint_shows_consumer_output(
 
     notifications = notifications_response.json()
 
-    # Newest first: reserved, placed, listing created.
+    # Only the buyer's own notifications, newest first. The seller's
+    # notifications (e.g. ListingCreated) are not included.
     assert [n["type"] for n in notifications] == [
         "OrderReserved",
         "OrderPlaced",
-        "ListingCreated",
     ]
 
     assert set(notifications[0]) == {
@@ -208,12 +210,22 @@ def test_notifications_endpoint_shows_consumer_output(
     }
 
 
+def test_events_endpoint_is_admin_only(buyer_client):
+    # A real signed-in buyer, as returned by get_current_user.
+    app.dependency_overrides[get_current_user] = lambda: {"id": 2, "role": "buyer", "is_admin": False}
+
+    response = buyer_client.get("/api/events")
+
+    assert response.status_code == 403
+
+
 def test_events_endpoint_lists_every_event(client, buyer_client):
     listing = create_listing(client)
 
     response = create_order(buyer_client, listing, quantity=1)
     assert response.status_code == 202, response.text
 
+    app.dependency_overrides[get_current_admin] = lambda: {"id": 99, "is_admin": True}
     events_response = buyer_client.get("/api/events")
 
     assert events_response.status_code == 200

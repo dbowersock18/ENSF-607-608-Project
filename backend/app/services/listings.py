@@ -59,6 +59,7 @@ def create_listing(data: ListingCreate, bus: EventBus, user_id):
         payload={
             "listing_id": listing_id,
             "store_id": data.store_id,
+            "seller_user_id": store["seller_user_id"],
             "title": data.title,
             "product_count": len(data.products),
         },

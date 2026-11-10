@@ -1,7 +1,9 @@
 # Item request endpoints
 from fastapi import APIRouter, Depends, HTTPException, Response
 
+from app.api.deps import get_bus
 from app.core.security import get_current_buyer, get_current_seller, get_current_user
+from app.events.bus import EventBus
 from app.schemas.item_requests import ItemRequest, ItemRequestCreate, ItemRequestUpdate
 from app.services import item_requests as requests_service
 from app.services.errors import ForbiddenError, NotFoundError
@@ -31,9 +33,14 @@ def get_request(request_id: int, user: dict = Depends(get_current_user)):
 
 
 @router.post("", response_model=ItemRequest, status_code=201)
-def create_request(data: ItemRequestCreate, user: dict = Depends(get_current_buyer)):
+def create_request(
+    data: ItemRequestCreate,
+    user: dict = Depends(get_current_buyer),
+    bus: EventBus = Depends(get_bus),
+):
+    # Saves the request and publishes ItemRequestCreated.
     try:
-        return requests_service.create_request(data, user["id"])
+        return requests_service.create_request(data, user["id"], bus)
     except NotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error)) from None
 

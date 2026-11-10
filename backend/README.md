@@ -119,14 +119,18 @@ If either check fails, the API logs the reason and exits with `Application start
 | GET | `/api/item-requests` | Seller JWT; browse open item requests | |
 | GET | `/api/item-requests/mine` | Buyer JWT; own requests in all statuses | |
 | GET | `/api/item-requests/{id}` | Owner buyer, or seller while the request is open | |
-| POST | `/api/item-requests` | Buyer JWT; create a request; returns `201` | |
+| POST | `/api/item-requests` | Buyer JWT; create a request; returns `201` | `ItemRequestCreated` |
 | PATCH | `/api/item-requests/{id}` | Owner buyer; edit, fulfill, or reopen a request | |
 | DELETE | `/api/item-requests/{id}` | Owner buyer; cancel a request; returns `204` | |
 | POST | `/api/orders` | Place an order; returns `202` with status `placed` | `OrderPlaced` |
 | GET | `/api/orders` | Recent orders, newest first | |
 | GET | `/api/orders/{id}` | One order; poll this to see `placed` change to `reserved` or `cancelled` | |
-| GET | `/api/notifications` | Notifications created by the notification consumer | |
-| GET | `/api/events` | Every event recorded by the audit consumer | |
+| POST | `/api/orders/{id}/complete` | Seller of the store; hand over a `reserved` order (`409` otherwise) | `OrderCompleted` |
+| POST | `/api/orders/{id}/cancel` | The order's buyer or the store's seller; cancel a `placed` or `reserved` order (`409` otherwise) | `OrderCancelled` |
+| GET | `/api/notifications` | Any JWT; the signed-in user's notifications, newest first | |
+| GET | `/api/events` | Admin JWT; every event recorded by the audit consumer | |
+
+Consumers also publish events: the inventory consumer publishes `OrderReserved` / `OrderRejected`, and the item request matching consumer publishes `ItemRequestMatched` when a new listing may satisfy an open request.
 
 JSON field names are camelCase (`buyerName`, `listingId`) to match the frontend's TypeScript types. Try them in the Swagger UI at `/docs`.
 
@@ -165,11 +169,13 @@ With the API and worker running, open http://localhost:8000/docs and:
 1. Log in as a seller and authorize in Swagger. Create a store, then `POST /api/listings` with `{"storeId": <store id>, "title": "Garden produce", "products": [{"name": "Tomatoes", "category": "Vegetables", "price": 6.5, "unit": "kg", "quantity": 10}]}`. Note the returned product `id`. Optionally create a promotion using that ID.
 2. Log in as a buyer and authorize with the buyer token. `POST /api/orders` with `{"storeId": <store id>, "items": [{"productId": <product id>, "quantity": 4}]}`. The response says `"status": "placed"` and includes saved prices and the total.
 3. `GET /api/orders/{orderId}`. The worker has reserved the stock, so the status is now `reserved`. Order more than is in stock to see `cancelled` instead.
-4. `GET /api/notifications` and `GET /api/events` show what each consumer did.
+4. `GET /api/notifications` shows the buyer's notifications. Authorize as the seller to see theirs, or as an admin to see every event at `GET /api/events`.
+5. As the seller, `POST /api/orders/{orderId}/complete`. The worker removes the reserved stock, and the buyer gets a "completed" notification. Or, as either party, `POST /api/orders/{orderId}/cancel` to see the reserved stock return to available.
+6. As a buyer, `POST /api/item-requests` with `{"itemName": "Tomatoes", "quantity": 3, "unit": "kg"}`, then as a seller create a listing containing tomatoes. The buyer is notified that the new listing may match their request.
 
 If the worker is stopped, step 3 stays `placed`: the event waits in its queue. Start the worker and the order is processed.
 
-See [docs/architecture/event-flow.md](../docs/architecture/event-flow.md) for the flow diagrams and [event-catalog.md](../docs/architecture/event-catalog.md) for every event.
+See [Docs/architecture/event-flow.md](../Docs/architecture/event-flow.md) for the flow diagrams and [event-catalog.md](../Docs/architecture/event-catalog.md) for every event.
 
 ## Database schema changes
 
@@ -242,7 +248,7 @@ After a service commits a change, it publishes an event on the bus it was given.
 2. Publish it from the relevant service, after the database change is committed.
 3. Add a handler in `app/events/handlers/`. Handlers must be safe to run twice for the same event, because RabbitMQ can redeliver a message.
 4. Add a `Subscription` line in `app/events/subscriptions.py`. The worker and the tests both use this list.
-5. Document it in `docs/architecture/event-catalog.md` and update `docs/architecture/event-flow.md`.
+5. Document it in `Docs/architecture/event-catalog.md` and update `Docs/architecture/event-flow.md`.
 6. Add tests in `tests/events/` and `tests/api/`.
 
 ## Testing
