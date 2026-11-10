@@ -10,6 +10,7 @@ from app.repositories import listings as listings_repo
 from app.repositories import products as products_repo
 from app.repositories import inventory as inventory_repo
 from app.repositories import orders as orders_repo
+from app.services import orders as orders_service
 
 
 def create_listing_and_order(db, stock, ordered):
@@ -93,7 +94,11 @@ def create_listing_and_order(db, stock, ordered):
         name=EventName.ORDER_PLACED,
         payload={
             "order_id": order_id,
+            "buyer_user_id": buyer_user_id,
             "buyer_name": buyer_name,
+            "store_id": store_id,
+            "seller_user_id": 1,
+            "total_amount": str(total_amount),
         },
     )
 
@@ -203,7 +208,7 @@ def test_order_placed_delivered_twice_only_reserves_once(db, bus):
     assert bus.names().count("OrderReserved") == 1
 
 
-def test_consumers_create_notifications(db, bus):
+def test_consumers_notify_buyer_and_seller(db, bus):
     listing_id, product_id, order_id, event = create_listing_and_order(
         db, stock=10, ordered=2
     )
@@ -213,19 +218,34 @@ def test_consumers_create_notifications(db, bus):
     with db.connect() as connection:
         rows = connection.execute(
             text("""
-                SELECT type, message, severity
+                SELECT user_id, type, message, severity
                 FROM notifications
                 ORDER BY id
             """)
         ).all()
 
-    assert [(row.type, row.severity) for row in rows] == [
-        ("OrderPlaced", "neutral"),
-        ("OrderReserved", "good"),
+    # Seller is user 1, buyer is user 2.
+    assert [(row.user_id, row.type, row.severity) for row in rows] == [
+        (1, "OrderPlaced", "neutral"),
+        (2, "OrderPlaced", "neutral"),
+        (2, "OrderReserved", "good"),
+        (1, "OrderReserved", "neutral"),
     ]
 
-    assert rows[0].message == f"Priya S. placed order #{order_id}."
-    assert rows[1].message == f"Stock reserved for order #{order_id}."
+    assert rows[0].message == f"New order #{order_id} from Priya S. ($13.00)."
+    assert rows[2].message == f"Order #{order_id} confirmed: your items are reserved for pickup."
+
+
+def test_redelivered_event_does_not_duplicate_notifications(db, bus):
+    _, _, _, event = create_listing_and_order(db, stock=10, ordered=2)
+
+    bus.publish(event)
+    bus.publish(event)  # duplicate delivery
+
+    assert read(
+        db,
+        "SELECT COUNT(*) FROM notifications WHERE type = 'OrderPlaced'",
+    ) == 2  # one for the seller, one for the buyer
 
 
 def test_audit_consumer_records_every_event_once(db, bus):
@@ -246,3 +266,30 @@ def test_audit_consumer_records_every_event_once(db, bus):
         "SELECT COUNT(*) FROM event_log WHERE event_id = :id",
         id=str(event.event_id),
     ) == 1
+
+
+def test_order_cancelled_before_reservation_never_takes_stock(db, bus):
+    # The buyer cancels while the order is still "placed", before the inventory
+    # consumer has handled OrderPlaced.
+    _, product_id, order_id, placed = create_listing_and_order(db, stock=10, ordered=4)
+    buyer = {"id": 2, "username": "test_buyer", "role": "buyer"}
+
+    orders_service.cancel_order(order_id, buyer, bus)
+    bus.publish(placed)  # OrderPlaced arrives late
+
+    assert read(db, "SELECT status FROM orders WHERE id = :id", id=order_id) == "cancelled"
+    assert read(db, "SELECT quantity_available FROM inventory WHERE product_id = :id", id=product_id) == 10
+    assert read(db, "SELECT quantity_reserved FROM inventory WHERE product_id = :id", id=product_id) == 0
+    assert "OrderReserved" not in bus.names()
+
+
+def test_order_completed_delivered_twice_removes_stock_once(db, bus):
+    _, product_id, order_id, placed = create_listing_and_order(db, stock=10, ordered=4)
+    bus.publish(placed)
+    completed = Event(name=EventName.ORDER_COMPLETED, payload=placed.payload)
+
+    bus.publish(completed)
+    bus.publish(completed)  # duplicate delivery
+
+    assert read(db, "SELECT quantity_available FROM inventory WHERE product_id = :id", id=product_id) == 6
+    assert read(db, "SELECT quantity_reserved FROM inventory WHERE product_id = :id", id=product_id) == 0

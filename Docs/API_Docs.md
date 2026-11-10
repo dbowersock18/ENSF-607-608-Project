@@ -75,13 +75,15 @@ Product responses include `price` (original), `discountPercent` (zero without an
 | POST | `/api/orders` | Submit a multi-item order as an authenticated Buyer | 202, 400, 401, 403, 404, 422 | `OrderPlaced` |
 | GET | `/api/orders` | List the current Buyer's orders or orders assigned to the current Seller's stores | 200, 401 | |
 | GET | `/api/orders/{order_id}` | Get an order and its items as the Buyer or the Seller of the assigned store | 200, 401, 403, 404, 422 | |
+| POST | `/api/orders/{order_id}/complete` | Hand over a `reserved` order as the Seller of the assigned store | 200, 401, 403, 404, 409, 422 | `OrderCompleted` |
+| POST | `/api/orders/{order_id}/cancel` | Cancel a `placed` or `reserved` order as its Buyer or the Seller of the assigned store | 200, 401, 403, 404, 409, 422 | `OrderCancelled` |
 
 ## 7. Notification and Event APIs
 
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
-| GET | `/api/notifications` | List notifications created by the notification worker | 200 | |
-| GET | `/api/events` | List events recorded by the audit worker | 200 | |
+| GET | `/api/notifications` | List the current user's notifications, created by the notification worker | 200, 401 | |
+| GET | `/api/events` | List events recorded by the audit worker as an Admin | 200, 401, 403 | |
 
 ## 8. Review APIs
 
@@ -101,7 +103,7 @@ Create with `storeId`, an integer `rating` from 1 to 5, and an optional `comment
 | GET | `/api/item-requests` | List open requests as a Seller | 200, 401, 403 | |
 | GET | `/api/item-requests/mine` | List the current Buyer's requests, including fulfilled and cancelled requests | 200, 401, 403 | |
 | GET | `/api/item-requests/{request_id}` | Get an owned request as a Buyer, or an open request as a Seller | 200, 401, 403, 404, 422 | |
-| POST | `/api/item-requests` | Create a request as a Buyer | 201, 401, 403, 404, 422 | |
+| POST | `/api/item-requests` | Create a request as a Buyer | 201, 401, 403, 404, 422 | `ItemRequestCreated` |
 | PATCH | `/api/item-requests/{request_id}` | Update an owned request as a Buyer | 200, 401, 403, 404, 422 | |
 | DELETE | `/api/item-requests/{request_id}` | Cancel an owned request as a Buyer | 204, 401, 403, 404, 422 | |
 

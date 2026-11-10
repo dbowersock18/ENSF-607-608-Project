@@ -9,8 +9,8 @@ RabbitMQ (hosted on CloudAMQP) is the **event channel / broker** between them.
 
 | Element | In this system |
 | ------- | -------------- |
-| Producers | Services in `backend/app/services/`, and the inventory consumer, which publishes the outcome of each order |
-| Events | Defined in `backend/app/events/definitions.py`; see the [event catalogue](event-catalog.md) |
+| Producers | Services in `backend/app/services/` (listings, orders, item requests), plus two consumers that publish follow-up events: inventory (`OrderReserved` / `OrderRejected`) and item request matching (`ItemRequestMatched`) |
+| Events | 8 events, defined in `backend/app/events/definitions.py`; see the [event catalogue](event-catalog.md) |
 | Channel / broker | RabbitMQ topic exchange `marketplace.events`, with one durable queue per consumer |
 | Consumers | Handlers in `backend/app/events/handlers/`, run by the worker |
 | Subscriptions | `backend/app/events/subscriptions.py`: which consumer listens to which event |
@@ -19,45 +19,49 @@ RabbitMQ (hosted on CloudAMQP) is the **event channel / broker** between them.
 
 ```mermaid
 flowchart LR
-    subgraph API["API process (producer)"]
+    subgraph API["API process (producers)"]
         LS["listings service<br/>create_listing()"]
-        OS["orders service<br/>place_order()"]
+        OS["orders service<br/>place_order()<br/>complete_order()<br/>cancel_order()"]
+        RS["item requests service<br/>create_request()"]
     end
 
     subgraph Broker["RabbitMQ (channel)"]
         EX{{"exchange<br/>marketplace.events<br/>(topic)"}}
-        QI[["queue<br/>inventory.reserve_stock"]]
+        QI[["queues<br/>inventory.reserve_stock<br/>inventory.remove_completed_stock<br/>inventory.release_cancelled_stock"]]
+        QM[["queue<br/>item_requests.match_new_listing"]]
         QN[["queue<br/>notifications.create_notification"]]
         QA[["queue<br/>audit_log.record_event"]]
     end
 
     subgraph Worker["Worker process (consumers)"]
-        CI["inventory consumer<br/>reserve_stock()"]
-        CN["notification consumer<br/>create_notification()"]
-        CA["audit consumer<br/>record_event()"]
+        CI["inventory consumer"]
+        CM["item request<br/>matching consumer"]
+        CN["notification consumer"]
+        CA["audit consumer"]
     end
 
     DB[("MySQL")]
 
     LS -- "ListingCreated" --> EX
-    OS -- "OrderPlaced" --> EX
-    EX -- "OrderPlaced" --> QI
-    EX -- "ListingCreated, OrderPlaced,<br/>OrderReserved, OrderRejected" --> QN
+    OS -- "OrderPlaced<br/>OrderCompleted<br/>OrderCancelled" --> EX
+    RS -- "ItemRequestCreated" --> EX
+    EX -- "OrderPlaced, OrderCompleted,<br/>OrderCancelled" --> QI
+    EX -- "ListingCreated" --> QM
+    EX -- "all 8 events" --> QN
     EX -- "# (all events)" --> QA
     QI --> CI
+    QM --> CM
     QN --> CN
     QA --> CA
-    CI -- "reserve stock,<br/>update order status" --> DB
+    CI -- "reserve / remove / return stock,<br/>update order status" --> DB
     CI -- "OrderReserved / OrderRejected" --> EX
-    CN -- "insert notification" --> DB
+    CM -- "find open requests" --> DB
+    CM -- "ItemRequestMatched" --> EX
+    CN -- "insert notifications<br/>for buyer / seller" --> DB
     CA -- "insert into event_log" --> DB
 ```
 
-## Flow 1: a seller creates a listing
-
-`POST /api/listings` → **ListingCreated** → `marketplace.events` → notification consumer → a "New listing" notification appears in `GET /api/notifications`.
-
-## Flow 2: a buyer places an order
+## Flow 1: a buyer places an order
 
 ```mermaid
 sequenceDiagram
@@ -69,37 +73,99 @@ sequenceDiagram
     participant Notif as Worker<br/>notification consumer
 
     Buyer->>API: POST /api/orders
-    API->>DB: INSERT order (status = placed)
+    API->>DB: INSERT order + items (status = placed)
     API->>MQ: publish OrderPlaced
     API-->>Buyer: 202 Accepted (status = placed)
 
     MQ->>Notif: OrderPlaced
-    Notif->>DB: INSERT notification "placed order #n"
+    Notif->>DB: notify seller "New order", buyer "Waiting for confirmation"
 
     MQ->>Inv: OrderPlaced
-    alt enough stock
-        Inv->>DB: UPDATE listing stock, order status = reserved
+    alt every item in stock
+        Inv->>DB: inventory: available → reserved<br/>order: status = reserved, stock_reserved = TRUE
         Inv->>MQ: publish OrderReserved
         MQ->>Notif: OrderReserved
-        Notif->>DB: INSERT notification "Stock reserved"
+        Notif->>DB: notify buyer "Reserved for pickup", seller "Ready for pickup"
     else not enough stock
-        Inv->>DB: order status = cancelled
+        Inv->>DB: order: status = cancelled
         Inv->>MQ: publish OrderRejected
         MQ->>Notif: OrderRejected
-        Notif->>DB: INSERT notification "Order cancelled"
+        Notif->>DB: notify buyer and seller with the reason
     end
 
     Buyer->>API: GET /api/orders/{id}
     API-->>Buyer: status = reserved or cancelled
 ```
 
-The audit consumer also receives every event above and records it in `event_log` (`GET /api/events`).
+## Flow 2: the order is completed or cancelled
+
+```mermaid
+sequenceDiagram
+    actor User as Seller or buyer
+    participant API as API<br/>orders service
+    participant DB as MySQL
+    participant MQ as RabbitMQ<br/>marketplace.events
+    participant Inv as Worker<br/>inventory consumer
+    participant Notif as Worker<br/>notification consumer
+
+    alt seller hands over the order
+        User->>API: POST /api/orders/{id}/complete
+        API->>DB: status = completed (only if reserved)
+        API->>MQ: publish OrderCompleted
+        MQ->>Inv: OrderCompleted
+        Inv->>DB: inventory: remove reserved quantity<br/>order: stock_reserved = FALSE
+        MQ->>Notif: OrderCompleted
+        Notif->>DB: notify buyer "Thank you for buying local!"
+    else buyer or seller cancels
+        User->>API: POST /api/orders/{id}/cancel
+        API->>DB: status = cancelled (only if placed or reserved)
+        API->>MQ: publish OrderCancelled
+        MQ->>Inv: OrderCancelled
+        Inv->>DB: if stock_reserved: reserved → available<br/>order: stock_reserved = FALSE
+        MQ->>Notif: OrderCancelled
+        Notif->>DB: notify the other party
+    end
+```
+
+## Flow 3: matching buyer requests with new listings
+
+Connects what buyers want with what sellers have, so surplus food finds a buyer instead of going to waste (SDG 12).
+
+```mermaid
+sequenceDiagram
+    actor Buyer
+    actor Seller
+    participant API as API
+    participant DB as MySQL
+    participant MQ as RabbitMQ<br/>marketplace.events
+    participant Match as Worker<br/>item request matching
+    participant Notif as Worker<br/>notification consumer
+
+    Buyer->>API: POST /api/item-requests "3 kg Tomatoes, max $7/kg"
+    API->>DB: INSERT item request (open)
+    API->>MQ: publish ItemRequestCreated
+    MQ->>Notif: ItemRequestCreated
+    Notif->>DB: notify every active seller "A buyer is looking for 3 kg of Tomatoes"
+
+    Seller->>API: POST /api/listings with "Cherry Tomatoes" at $6.50/kg
+    API->>DB: INSERT listing, products, inventory
+    API->>MQ: publish ListingCreated
+    MQ->>Match: ListingCreated
+    Match->>DB: find open requests matching the new products
+    Match->>MQ: publish ItemRequestMatched (one per request)
+    MQ->>Notif: ItemRequestMatched
+    Notif->>DB: notify the buyer "'Cherry Tomatoes' may match your request"
+```
+
+The audit consumer also receives every event above and records it in `event_log`, which admins can view at `GET /api/events`. Users see their own notifications at `GET /api/notifications`.
 
 ## Design decisions
 
 - **Why the order is accepted before stock is checked:** the API returns `202 Accepted` straight away and the inventory consumer decides the outcome. The frontend polls `GET /api/orders/{id}` to see the final status.
+- **Status changes are synchronous, stock changes are events:** completing or cancelling an order updates its status in the request, so the user gets an immediate answer (or `409` if the change is not allowed). The inventory consumer then settles the stock in the background.
 - **One queue per consumer:** each consumer receives its own copy of an event and fails independently. If the notification consumer fails, stock reservation still happens.
 - **Events wait for the worker:** the API declares the exchange and queues at startup, and messages are persistent. Events published while the worker is stopped are processed when it starts.
-- **At-least-once delivery:** a message is acknowledged only after its handler succeeds, so RabbitMQ may deliver an event twice. Consumers are written to be safe to run twice: inventory only acts on orders still `placed`, and the audit log ignores an `event_id` it has already recorded.
+- **At-least-once delivery:** a message is acknowledged only after its handler succeeds, so RabbitMQ may deliver an event twice. Every consumer is safe to run twice; see "Duplicate deliveries" in the [event catalogue](event-catalog.md).
 - **Publish after commit:** services commit the database transaction before publishing, so consumers always find the rows an event refers to.
+- **Notifications have recipients:** each notification belongs to one user, chosen by the notification consumer from the `buyer_user_id` / `seller_user_id` in the event payload.
 - **Known limitations:** if the API crashes between the commit and the publish, the event is lost (a transactional outbox would fix this). A message whose handler fails is logged and dropped (a dead-letter queue would keep it for inspection).

@@ -9,52 +9,129 @@ Every event published in the system. Event names are the RabbitMQ routing keys o
 | `occurred_at` | datetime (UTC) | When the event was created |
 | `payload` | object | Event-specific data, listed below. Decimal values are sent as strings |
 
-Defined in `backend/app/events/definitions.py`. Subscriptions are in `backend/app/events/subscriptions.py`.
+Defined in `backend/app/events/definitions.py`. Subscriptions are in `backend/app/events/subscriptions.py`. The audit consumer (`handlers/audit_log.py`) receives **every** event and records it in `event_log`; it is not repeated in each table below.
+
+## Summary
+
+| Event | Producer | Consumers (besides audit) |
+| ----- | -------- | ------------------------- |
+| ListingCreated | `POST /api/listings` | notifications, item request matching |
+| OrderPlaced | `POST /api/orders` | inventory (reserve), notifications |
+| OrderReserved | inventory consumer | notifications |
+| OrderRejected | inventory consumer | notifications |
+| OrderCompleted | `POST /api/orders/{id}/complete` | inventory (remove reserved stock), notifications |
+| OrderCancelled | `POST /api/orders/{id}/cancel` | inventory (return reserved stock), notifications |
+| ItemRequestCreated | `POST /api/item-requests` | notifications |
+| ItemRequestMatched | item request matching consumer | notifications |
+
+## Order payload
+
+All six order events carry the same fields, built by `order_payload()` in `services/orders.py`:
+
+`order_id`, `buyer_user_id`, `buyer_name`, `store_id`, `seller_user_id`, `total_amount`
+
+The buyer and seller ids tell the notification consumer who to notify. Consumers read order items and stock from the database.
 
 ## ListingCreated
 
-A seller added a new listing.
+A seller created a listing with one or more products.
 
 | | |
 | - | - |
 | Producer | `services/listings.py` → `create_listing()`, called by `POST /api/listings` |
-| Payload | `listing_id`, `store_id`, `product_id`, `product`, `price`, `unit`, `quantity` |
-| Consumers | notification consumer: "New listing" notification · audit consumer: logs the event |
+| Payload | `listing_id`, `store_id`, `seller_user_id`, `title`, `product_count` |
+| Consumers | **notifications**: tells the seller the listing is live · **item request matching** (`handlers/item_requests.py` → `match_new_listing()`): publishes `ItemRequestMatched` for each open request a product may satisfy |
 
 ## OrderPlaced
 
-A buyer placed an order. The order is saved with status `placed`; stock has not been checked yet.
+A buyer placed an order. It is saved with status `placed`; stock has not been checked yet.
 
 | | |
 | - | - |
-| Producer | `services/orders.py` → `place_order()`, called by `POST /api/orders` |
-| Payload | `order_id`, `listing_id`, `buyer_name`, `quantity`, `product`, `unit` |
-| Consumers | inventory consumer: reserves stock, publishes `OrderReserved` or `OrderRejected` · notification consumer · audit consumer |
+| Producer | `services/orders.py` → `place_order()`, called by `POST /api/orders` (returns `202`) |
+| Payload | order payload |
+| Consumers | **inventory** (`reserve_stock()`): if every item is in stock, moves the quantities from available to reserved, sets the order to `reserved` and publishes `OrderReserved`; otherwise sets it to `cancelled` and publishes `OrderRejected` · **notifications**: seller ("New order") and buyer ("Waiting for the store to confirm stock") |
 
 ## OrderReserved
 
-Stock was available and has been taken off the listing. The order status is now `reserved`.
+Stock was available and is now reserved. The order status is `reserved` and `orders.stock_reserved` is `TRUE`.
 
 | | |
 | - | - |
 | Producer | `events/handlers/inventory.py` → `reserve_stock()` |
-| Payload | same as `OrderPlaced` |
-| Consumers | notification consumer · audit consumer |
+| Payload | order payload |
+| Consumers | **notifications**: buyer ("reserved for pickup") and seller ("ready for pickup") |
 
 ## OrderRejected
 
-There was not enough stock. The order status is now `cancelled` and stock is unchanged.
+There was not enough stock. The order status is `cancelled` and stock is unchanged.
 
 | | |
 | - | - |
 | Producer | `events/handlers/inventory.py` → `reserve_stock()` |
-| Payload | same as `OrderPlaced`, plus `reason` |
-| Consumers | notification consumer · audit consumer |
+| Payload | order payload, plus `reason` |
+| Consumers | **notifications**: buyer and seller |
+
+## OrderCompleted
+
+The seller handed over a reserved order. The order status is `completed`.
+
+| | |
+| - | - |
+| Producer | `services/orders.py` → `complete_order()`, called by `POST /api/orders/{id}/complete` (seller of the store; order must be `reserved`, otherwise `409`) |
+| Payload | order payload |
+| Consumers | **inventory** (`remove_completed_stock()`): removes the reserved quantities from the inventory and sets `stock_reserved` to `FALSE` · **notifications**: buyer |
+
+## OrderCancelled
+
+The buyer or the seller cancelled an order that was `placed` or `reserved`. The order status is `cancelled`.
+
+| | |
+| - | - |
+| Producer | `services/orders.py` → `cancel_order()`, called by `POST /api/orders/{id}/cancel` (the order's buyer or the store's seller; otherwise `409` or `403`) |
+| Payload | order payload, plus `cancelled_by` (`buyer` or `seller`) and `reason` |
+| Consumers | **inventory** (`release_cancelled_stock()`): if the order held reserved stock, moves it back to available · **notifications**: the other party (seller if the buyer cancelled, and vice versa) |
+
+If an order is cancelled while still `placed`, the late `OrderPlaced` is ignored by the inventory consumer, so no stock is ever reserved for it.
+
+## ItemRequestCreated
+
+A buyer asked for an item that may not be listed yet.
+
+| | |
+| - | - |
+| Producer | `services/item_requests.py` → `create_request()`, called by `POST /api/item-requests` |
+| Payload | `request_id`, `buyer_user_id`, `item_name`, `quantity`, `unit`, `max_unit_price` (may be `null`) |
+| Consumers | **notifications**: every active seller ("A buyer is looking for…") |
+
+## ItemRequestMatched
+
+A new listing contains a product that may satisfy an open item request: the names overlap and the price is within the buyer's maximum, if set.
+
+| | |
+| - | - |
+| Producer | `events/handlers/item_requests.py` → `match_new_listing()`, on `ListingCreated` |
+| Payload | `request_id`, `buyer_user_id`, `item_name`, `listing_id`, `listing_title`, `store_id`, `product_id`, `product_name`, `price` |
+| Consumers | **notifications**: the buyer who made the request |
+
+The event id is derived from the listing and request ids, so if `ListingCreated` is delivered twice the same `ItemRequestMatched` is produced and consumers ignore the duplicate.
+
+## Duplicate deliveries
+
+RabbitMQ may deliver an event more than once, so every consumer is safe to run twice:
+
+| Consumer | How duplicates are ignored |
+| -------- | -------------------------- |
+| inventory: reserve | only acts on orders whose status is still `placed` |
+| inventory: remove / return stock | only acts while `orders.stock_reserved` is `TRUE`, and sets it to `FALSE` in the same transaction |
+| notifications | `(event_id, user_id)` is unique in `notifications` |
+| audit | `event_id` is the primary key of `event_log` |
+| item request matching | publishes match events with a fixed id per listing and request |
 
 ## Adding an event
 
 1. Add the name to `EventName` in `backend/app/events/definitions.py`.
 2. Publish it from a service (after the database commit) or from a consumer.
-3. Write or reuse a handler in `backend/app/events/handlers/`, and add a `Subscription` line in `subscriptions.py`.
+3. Write or reuse a handler in `backend/app/events/handlers/`, and add a `Subscription` line in `subscriptions.py`. Make sure the handler is safe to run twice.
 4. Add a section to this catalogue and update [event-flow.md](event-flow.md).
 5. Add tests in `backend/tests/events/` and `backend/tests/api/`.

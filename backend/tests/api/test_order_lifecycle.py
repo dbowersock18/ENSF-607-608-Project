@@ -1,0 +1,129 @@
+# Order lifecycle tests: complete or cancel an order -> event -> inventory consumer
+# settles the reserved stock -> notification consumer tells the other party.
+# Seller is user 1 (store 1), buyer is user 2; see the fixtures in tests/conftest.py.
+from sqlalchemy import text
+
+from app.core.security import get_current_user
+from app.main import app
+
+SELLER = {"id": 1, "username": "test_seller", "role": "seller", "is_active": True}
+OTHER_BUYER = {"id": 3, "username": "someone_else", "role": "buyer", "is_active": True}
+
+
+def act_as(user):
+    # Endpoints that accept any signed-in user (e.g. cancel) use this user.
+    app.dependency_overrides[get_current_user] = lambda: user
+
+
+def reserved_order(client, buyer_client, stock=10, quantity=4):
+    # Create a listing and place an order; the in-memory bus reserves it straight away.
+    listing = client.post("/api/listings", json={
+        "storeId": 1,
+        "title": "Fresh Vegetable Listing",
+        "products": [{"name": "Tomatoes", "category": "Vegetables",
+                      "price": "6.50", "unit": "kg", "quantity": stock}],
+    }).json()
+    product_id = listing["products"][0]["id"]
+
+    order = buyer_client.post("/api/orders", json={
+        "storeId": 1,
+        "items": [{"productId": product_id, "quantity": quantity}],
+    }).json()
+    assert buyer_client.get(f"/api/orders/{order['orderId']}").json()["status"] == "reserved"
+    return order["orderId"], product_id
+
+
+def stock(db, product_id):
+    with db.connect() as connection:
+        row = connection.execute(
+            text("SELECT quantity_available, quantity_reserved FROM inventory WHERE product_id = :id"),
+            {"id": product_id},
+        ).one()
+    return float(row.quantity_available), float(row.quantity_reserved)
+
+
+def notifications_for(db, user_id):
+    with db.connect() as connection:
+        return connection.execute(
+            text("SELECT type, message FROM notifications WHERE user_id = :id ORDER BY id"),
+            {"id": user_id},
+        ).all()
+
+
+def test_reserving_an_order_moves_stock_to_reserved(client, buyer_client, db):
+    _, product_id = reserved_order(client, buyer_client, stock=10, quantity=4)
+
+    assert stock(db, product_id) == (6, 4)
+
+
+def test_seller_completes_order_and_reserved_stock_is_removed(client, buyer_client, db, bus):
+    order_id, product_id = reserved_order(client, buyer_client)
+
+    response = client.post(f"/api/orders/{order_id}/complete")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "completed"
+    assert bus.names()[-1] == "OrderCompleted"
+    # The 4 kg was picked up: still 6 available, nothing reserved.
+    assert stock(db, product_id) == (6, 0)
+    assert notifications_for(db, 2)[-1].message == f"Order #{order_id} completed. Thank you for buying local!"
+
+
+def test_buyer_cancels_reserved_order_and_stock_is_returned(client, buyer_client, db, bus):
+    order_id, product_id = reserved_order(client, buyer_client)
+
+    response = buyer_client.post(f"/api/orders/{order_id}/cancel")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "cancelled"
+    assert response.json()["statusReason"] == "Cancelled by buyer"
+    assert bus.names()[-1] == "OrderCancelled"
+    assert stock(db, product_id) == (10, 0)
+    # The seller is told; the buyer, who cancelled, is not.
+    assert notifications_for(db, 1)[-1].message == f"Order #{order_id} was cancelled by the buyer."
+    assert notifications_for(db, 2)[-1].type != "OrderCancelled"
+
+
+def test_seller_cancels_order_and_buyer_is_notified(client, buyer_client, db):
+    order_id, product_id = reserved_order(client, buyer_client)
+    act_as(SELLER)
+
+    response = client.post(f"/api/orders/{order_id}/cancel")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["statusReason"] == "Cancelled by seller"
+    assert stock(db, product_id) == (10, 0)
+    assert notifications_for(db, 2)[-1].message == f"Order #{order_id} was cancelled by the store."
+
+
+def test_cancelled_order_cannot_be_completed(client, buyer_client):
+    order_id, _ = reserved_order(client, buyer_client)
+    buyer_client.post(f"/api/orders/{order_id}/cancel")
+
+    response = client.post(f"/api/orders/{order_id}/complete")
+
+    assert response.status_code == 409
+
+
+def test_completed_order_cannot_be_cancelled(client, buyer_client, db):
+    order_id, product_id = reserved_order(client, buyer_client)
+    client.post(f"/api/orders/{order_id}/complete")
+
+    response = buyer_client.post(f"/api/orders/{order_id}/cancel")
+
+    assert response.status_code == 409
+    assert stock(db, product_id) == (6, 0)
+
+
+def test_other_buyer_cannot_cancel_order(client, buyer_client, bus):
+    order_id, _ = reserved_order(client, buyer_client)
+    act_as(OTHER_BUYER)
+
+    response = buyer_client.post(f"/api/orders/{order_id}/cancel")
+
+    assert response.status_code == 403
+    assert "OrderCancelled" not in bus.names()
+
+
+def test_unknown_order_returns_404(client):
+    assert client.post("/api/orders/999/complete").status_code == 404
