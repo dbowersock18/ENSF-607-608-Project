@@ -28,6 +28,18 @@ export type ItemRequestUpdate = {
   maxUnitPrice: number
 }
 
+export type CreateStoreInput = {
+  name: string
+  description: string
+  address: {
+    street: string
+    city: string
+    province: string
+    postalCode: string
+    country: string
+  }
+}
+
 // export const DELIVERY_FEE = 4
 
 /** Price after any promotion is applied. */
@@ -54,7 +66,6 @@ async function fetchListingsFromApi(): Promise<Product[]> {
 // Single source of data for the views. Everything is mock data for now; once the
 // API exists, replace the refs below with fetched results and the views keep working.
 export const useMarketStore = defineStore('market', () => {
-  // Below code fetches item request logic
   
   // Below code explains how to fetch products
   // ref makes the value reactive. ie) any changes to products, updates the UI across the board
@@ -97,6 +108,7 @@ export const useMarketStore = defineStore('market', () => {
       return
     }
     orders.value = await response.json()
+
   }
 
   // Below code fetches item requests for the logged-in buyer
@@ -198,6 +210,38 @@ const requestError = ref<string | null>(null)
       requestLoading.value = false
     }
   }
+
+  async function createStore(store: CreateStoreInput) {
+      const auth = useAuthStore()
+      if (!auth.token) {
+        throw new Error('User must be logged in to create a store.')
+      }
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/stores',
+        {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+          body: JSON.stringify(store),
+        }
+      )
+      if (!response.ok) {
+        const errorBody = await response.text()
+        console.error('POST /api/stores failed:', {
+          status: response.status,
+          body: errorBody,
+        })
+        if (response.status === 401) {
+          auth.logout()
+        }
+        throw new Error(errorBody || `HTTP ${response.status}`)
+      }
+      return await response.json()
+    }
+
 
   async function cancelRequest(requestId: number) {
     const auth = useAuthStore()
@@ -308,6 +352,8 @@ const requestError = ref<string | null>(null)
     }
   }
 
+  
+
  return {
   products,
   orders,
@@ -325,5 +371,6 @@ const requestError = ref<string | null>(null)
   addToCart,
   setCartQuantity,
   loadListings,
+  createStore,
 }
 })
