@@ -6,6 +6,8 @@ PRODUCT_COLUMNS = """
     p.id, p.listing_id, s.seller_user_id,
     p.name, p.description, p.category,
     p.price, p.unit, p.is_active, p.created_at,
+    0 as discount_percent,
+    ROUND(p.price) AS sale_price,
     i.quantity_available, i.quantity_reserved,
     l.store_id,
     l.is_active AS listing_active,
@@ -18,7 +20,9 @@ PRODUCT_FROM = """
     JOIN stores s ON s.id = l.store_id
     JOIN inventory i ON i.product_id = p.id
 """
-
+# removed this line from above
+# COALESCE(pr.discount_percent, 0) AS discount_percent,
+# LEFT JOIN promotions pr ON pr.product_id = p.id AND pr.is_active = TRUE
 
 def list_products(connection, seller_user_id=None, include_inactive=False):
     conditions = []

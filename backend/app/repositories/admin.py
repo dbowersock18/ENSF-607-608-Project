@@ -1,0 +1,40 @@
+# admin database queries
+from sqlalchemy import text
+
+
+USER_SELECT = """
+    SELECT u.id, u.username, u.email, u.role, u.is_active, u.created_at,
+        EXISTS (SELECT 1 FROM admins a WHERE a.user_id = u.id) AS is_admin
+    FROM users u
+"""
+
+
+def list_users(connection):
+    rows = connection.execute(text(USER_SELECT + " ORDER BY u.id DESC LIMIT 100")).mappings().all()
+
+    return [dict(row) for row in rows]
+
+
+def get_user(connection, user_id, lock=False):
+    sql = USER_SELECT + " WHERE u.id = :user_id"
+
+    if lock:
+        sql += " FOR UPDATE"
+
+    row = connection.execute(text(sql), {"user_id": user_id}).mappings().first()
+
+    return dict(row) if row else None
+
+
+def update_user_status(connection, user_id, is_active):
+    connection.execute(
+        text("""
+            UPDATE users
+            SET is_active = :is_active
+            WHERE id = :user_id
+        """),
+        {
+            "user_id": user_id,
+            "is_active": is_active,
+        },
+    )

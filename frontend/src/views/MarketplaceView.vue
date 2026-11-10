@@ -2,14 +2,14 @@
 import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
-import { daysLeft, salePrice, useMarketStore } from '@/stores/market'
+import { useMarketStore } from '@/stores/market'
 import { CATEGORIES, type Category } from '@/data/mockData'
 import { money } from '@/utils/format'
 import ListingCard from '@/components/ListingCard.vue'
 import { onMounted } from 'vue'
 
 const store = useMarketStore()
-const { listings, cartCount, cartTotal } = storeToRefs(store)
+const { products, cartCount, cartTotal } = storeToRefs(store)
 
 const search = ref('')
 const category = ref<Category | 'All'>('All')
@@ -21,16 +21,23 @@ const LOCATIONS = ['<5km', '<20km>', '<100km>']
 const visible = computed(() => {
   const term = search.value.trim().toLowerCase()
 
-return listings.value
-  // Filter by product name only (backend does not return title or storeName)
-  .filter((l) => !term || l.product.toLowerCase().includes(term))
-
-  // Sorting: backend does not return bestBefore or discountPercent
+return products.value
+  // filter based on description
+  .filter((l) => !term || l.name.toLowerCase().includes(term))
+  // filter based on price
   .sort((a, b) =>
     sort.value === 'price'
-      ? a.price - b.price
-      : a.id - b.id // fallback sort (stable)
+      ? parseFloat(a.price) - parseFloat(b.price)
+      : a.id - b.id
   )
+  // filter based on cateogry
+  .filter(
+      (p) =>
+        category.value === 'All' ||
+        p.category === category.value
+    )
+    // filter sold / no inventory items
+  .filter((p) => Number(p.quantityAvailable) > 0)
 })
 
 const market = useMarketStore()
@@ -65,12 +72,12 @@ onMounted(() => {
         <option v-for="c in CATEGORIES" :key="c">{{ c }}</option>
       </select>
       <select v-model="location" aria-label="Location">
-        <option value="All">All locations</option>
+        <option value="All">All locations (DNW)</option>
         <option v-for="loc in LOCATIONS" :key="loc">{{ loc }}</option>
       </select>
       <div class="segmented" role="group" aria-label="Sort by">
         <button type="button" :aria-pressed="sort === 'expiring'" @click="sort = 'expiring'">
-          Expiring soon
+          Expiring soon (DNW)
         </button>
         <button type="button" :aria-pressed="sort === 'price'" @click="sort = 'price'">
           Lowest price
@@ -79,7 +86,7 @@ onMounted(() => {
     </div>
 
     <section class="listings">
-      <ListingCard v-for="l in visible" :key="l.id" :listing="l" @add="store.addToCart" />
+      <ListingCard v-for="l in visible" :key="l.id" :product="l" @add="store.addToCart" />
       <p v-if="visible.length === 0" class="empty">No listings match your search.</p>
     </section>
   </div>

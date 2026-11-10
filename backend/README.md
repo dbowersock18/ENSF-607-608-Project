@@ -111,6 +111,11 @@ If either check fails, the API logs the reason and exits with `Application start
 | POST | `/api/products` | Seller JWT; create a product; returns `201` | |
 | PATCH | `/api/products/{id}` | Owner JWT; update a product | |
 | DELETE | `/api/products/{id}` | Owner JWT; deactivate a product; returns `204` | |
+| GET | `/api/promotions` | Seller JWT; own promotions, including inactive ones | |
+| GET | `/api/promotions/{id}` | Owner JWT; get a promotion | |
+| POST | `/api/promotions` | Seller JWT; create a promotion for an owned product; returns `201` | |
+| PATCH | `/api/promotions/{id}` | Owner JWT; update the percentage or active status | |
+| DELETE | `/api/promotions/{id}` | Owner JWT; deactivate a promotion; returns `204` | |
 | GET | `/api/item-requests` | Seller JWT; browse open item requests | |
 | GET | `/api/item-requests/mine` | Buyer JWT; own requests in all statuses | |
 | GET | `/api/item-requests/{id}` | Owner buyer, or seller while the request is open | |
@@ -127,13 +132,16 @@ JSON field names are camelCase (`buyerName`, `listingId`) to match the frontend'
 
 Stores use a name, optional description, and a public pickup `address` with street and city (province/country default to AB/Canada). Deactivating a store hides its listings and blocks new listings and orders while existing orders continue processing.
 
-Products belong to sellers and hold a name, optional description, and category (`Vegetables`, `Fruit`, `Bakery`, or `Preserves`, matching the frontend categories). A seller can reuse a product at several owned stores. Prices, units, and quantities belong to listings. Product management uses the same seller JWT/ownership checks as Store management.
+Listings group products within a seller's store. Each Product belongs to one listing and holds its name, optional description, category (`Vegetables`, `Fruit`, `Bakery`, or `Preserves`), original unit price, and unit. Available/reserved quantities are stored in Inventory. Product management uses the same seller JWT/ownership checks as Store management.
 
-New listings require `productId` instead of a text `product` input. Responses still include the product name as `product`, and now include `productId`; renaming a product updates the displayed name on its linked listings. Older listings retain their text names with `productId: null`. Deactivating a product hides its linked listings and blocks new listings and orders for it; accepted orders continue processing. Use `PATCH {"isActive": true}` to reactivate it. Product changes do not publish events; `ListingCreated` includes `product_id`.
+New listings require `storeId`, `title`, and a `products` array. Listing responses contain nested products; additional products can be created with `listingId`. Deactivating a product hides it from public listing responses and blocks new orders for it; accepted orders continue processing. Use `PATCH {"isActive": true}` to reactivate it.
 
 Item requests require a buyer token, `itemName`, positive `quantity`, and `unit`; `description` and positive `maxUnitPrice` are optional. Owners can edit requests, PATCH `status` to `fulfilled` or `open`, and DELETE to cancel. Sellers can browse open requests. Fulfillment is manual; no matching, notifications, or orders are triggered.
 
 Reviews: public `GET /api/reviews?storeId=1` and `GET /api/reviews/{id}`; buyer-only POST, owner-only PATCH and DELETE at `/api/reviews`. Create with `storeId`, `rating` (1–5), and optional `comment`. One review per buyer per store; no purchase verification. Create the `reviews` table from `database/schema.sql` after `buyers` and `stores` exist; no existing tables need changes.
+Promotions apply to one owned Product: POST `/api/promotions` with `{"productId": 1, "discountPercent": 20}`. Each product has at most one promotion; a second POST returns `400`, so update or reactivate the existing record instead. PATCH accepts `discountPercent` (greater than 0 and less than 100, up to two decimal places) and `isActive`. DELETE deactivates it; no schedules, coupons, or additional events are used.
+
+Product responses, including products nested in listings, retain `price` as the original unit price and add `discountPercent` and `salePrice`. Without an active promotion, the discount is zero and sale price equals the original price. The backend rounds the sale unit price to cents, then calculates order line totals from that price and quantity. Orders save that sale price in `order_items.unit_price`, so later price or promotion changes do not affect existing orders. The frontend should display/use `salePrice`; checkout still sends only product IDs and quantities. Decimal values use the same JSON string format as existing prices.
 
 ### 4. Run the event worker
 
@@ -155,8 +163,8 @@ You can also watch the exchange and queues in the RabbitMQ management UI, linked
 
 With the API and worker running, open http://localhost:8000/docs and:
 
-1. Log in as a seller and authorize in Swagger. `POST /api/stores` with `{"name": "Market Garden", "address": {"street": "123 Market Road", "city": "Calgary"}}`. Create a product with `POST /api/products`: `{"name": "Tomatoes", "description": "Fresh garden tomatoes", "category": "Vegetables"}`. Then `POST /api/listings` with `{"storeId": <store id>, "productId": <product id>, "price": 6.5, "unit": "kg", "quantity": 10}`. Note the returned listing `id`.
-2. `POST /api/orders` with `{"listingId": <id>, "buyerName": "Priya S.", "quantity": 4}`. The response says `"status": "placed"`.
+1. Log in as a seller and authorize in Swagger. Create a store, then `POST /api/listings` with `{"storeId": <store id>, "title": "Garden produce", "products": [{"name": "Tomatoes", "category": "Vegetables", "price": 6.5, "unit": "kg", "quantity": 10}]}`. Note the returned product `id`. Optionally create a promotion using that ID.
+2. Log in as a buyer and authorize with the buyer token. `POST /api/orders` with `{"storeId": <store id>, "items": [{"productId": <product id>, "quantity": 4}]}`. The response says `"status": "placed"` and includes saved prices and the total.
 3. `GET /api/orders/{orderId}`. The worker has reserved the stock, so the status is now `reserved`. Order more than is in stock to see `cancelled` instead.
 4. `GET /api/notifications` and `GET /api/events` show what each consumer did.
 
@@ -176,18 +184,11 @@ Do not create, alter, or drop tables on the hosted databases by hand outside thi
 
 `schema.sql` must use MySQL syntax, e.g. `INT AUTO_INCREMENT PRIMARY KEY` and `DATETIME`. Tables use the InnoDB engine (the default) so foreign keys are enforced.
 
-For the Product update on a database that already has the Store changes, create `products` using its definition in `schema.sql`, then apply this once (check whether the column/constraint already exists first):
-
-```sql
-ALTER TABLE listings
-    ADD COLUMN product_id INT NULL,
-    ADD CONSTRAINT fk_listings_product
-        FOREIGN KEY (product_id) REFERENCES products(id);
-```
-
-Existing listing names, quantities, and orders are preserved; do not drop or recreate `listings`. Older store-linked listings remain available using their text names and can be linked to a verified product owned by the same seller later. Fresh databases include the relationship in `schema.sql`; rerunning its `CREATE TABLE IF NOT EXISTS` statements does not alter existing tables.
+Databases from before the merged multi-product Listing/Order changes need a coordinated migration or development reset to the current schema. Rerunning `CREATE TABLE IF NOT EXISTS` does not update existing tables. The Promotion change itself only adds the table described below.
 
 For Item Requests, create the `item_requests` table from `schema.sql` after `buyers` exists; no existing tables need changes.
+
+For Promotions, create only the new `promotions` table from `schema.sql` after `products` exists. Existing products and orders need no data or column changes. Apply this before running the updated Product queries, which join this table.
 
 ## Production
 

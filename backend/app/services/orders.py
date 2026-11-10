@@ -45,7 +45,7 @@ def place_order(data: OrderCreate, bus: EventBus, user):
                 raise BadRequestError(f"Product {item.product_id} does not belong to store {data.store_id}")
 
             # Calculate the line total and round to 2 decimal places using ROUND_HALF_UP.
-            line_total = (product["price"] * item.quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            line_total = (product["sale_price"] * item.quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
             total_amount += line_total
 
@@ -53,7 +53,7 @@ def place_order(data: OrderCreate, bus: EventBus, user):
                 "product_id": product["id"],
                 "product_name": product["name"],
                 "quantity": item.quantity,
-                "unit_price": product["price"],
+                "unit_price": product["sale_price"],
                 "unit": product["unit"],
             })
 

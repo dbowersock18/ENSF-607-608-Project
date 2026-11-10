@@ -58,6 +58,16 @@ CREATE TABLE IF NOT EXISTS sellers (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 
+-- Admins table
+CREATE TABLE IF NOT EXISTS admins (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL UNIQUE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_admins_user
+        FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
 
 -- Seller owned storefronts. Different stores may use the same physical location,
 -- recorded as separate address rows owned by each seller.
@@ -131,6 +141,21 @@ CREATE TABLE IF NOT EXISTS inventory (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
   
+-- One reusable percentage promotion per product; deactivate it instead of deleting it.
+CREATE TABLE IF NOT EXISTS promotions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    product_id INT NOT NULL UNIQUE,
+    discount_percent DECIMAL(5, 2) NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_promotions_product
+        FOREIGN KEY (product_id) REFERENCES products(id),
+    CONSTRAINT chk_promotions_discount
+        CHECK (discount_percent > 0 AND discount_percent < 100)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
+
 -- Buyer requests for items that may not yet have a product or listing.
 CREATE TABLE IF NOT EXISTS item_requests (
     id INT AUTO_INCREMENT PRIMARY KEY,

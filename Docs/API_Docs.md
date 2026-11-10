@@ -1,6 +1,14 @@
 # API Docs
 
 See Details on URL: `http://localhost:8000/docs`
+
+## 0. Health APIs
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| GET | `/api/health` | Check whether the API is responding | 200 | |
+| GET | `/api/health/db` | Check database connectivity | 200, 503 | |
+
 ## 1. User APIs
 
 | Method | Endpoint | Description | Status Codes | Event published |
@@ -46,7 +54,21 @@ See Details on URL: `http://localhost:8000/docs`
 | PATCH | `/api/products/{product_id}` | Update a product owned by the current Seller | 200, 401, 403, 404, 422 | |
 | DELETE | `/api/products/{product_id}` | Deactivate a product owned by the current Seller | 204, 401, 403, 404, 422 | |
 
-## 5. Order APIs
+## 5. Promotion APIs
+
+All endpoints require a seller token; sellers can manage only promotions for their own products.
+
+| Method | Endpoint | Description | Status Codes |
+|---|---|---|---|
+| GET | `/api/promotions` | List own promotions, including inactive records | 200, 401, 403 |
+| GET | `/api/promotions/{id}` | Get an owned promotion | 200, 401, 403, 404, 422 |
+| POST | `/api/promotions` | Create with `productId` and `discountPercent`; one per product | 201, 400, 401, 403, 404, 422 |
+| PATCH | `/api/promotions/{id}` | Update `discountPercent` or `isActive` | 200, 401, 403, 404, 422 |
+| DELETE | `/api/promotions/{id}` | Deactivate an owned promotion | 204, 401, 403, 404, 422 |
+
+Product responses include `price` (original), `discountPercent` (zero without an active promotion), and `salePrice`. The same fields appear inside listings. Orders calculate their totals from `salePrice` and save that unit price; clients cannot set purchase prices. No dates or stacked discounts are supported in this version.
+
+## 6. Order APIs
 
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
@@ -54,14 +76,14 @@ See Details on URL: `http://localhost:8000/docs`
 | GET | `/api/orders` | List the current Buyer's orders or orders assigned to the current Seller's stores | 200, 401 | |
 | GET | `/api/orders/{order_id}` | Get an order and its items as the Buyer or the Seller of the assigned store | 200, 401, 403, 404, 422 | |
 
-## 6. Notification and Event APIs
+## 7. Notification and Event APIs
 
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
 | GET | `/api/notifications` | List notifications created by the notification worker | 200 | |
 | GET | `/api/events` | List events recorded by the audit worker | 200 | |
 
-## 7. Review APIs
+## 8. Review APIs
 
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
@@ -72,3 +94,25 @@ See Details on URL: `http://localhost:8000/docs`
 | DELETE | `/api/reviews/{review_id}` | Buyer JWT; delete an owned review | 204, 401, 403, 404, 422 | |
 
 Create with `storeId`, an integer `rating` from 1 to 5, and an optional `comment` (up to 2000 characters). PATCH accepts `rating` and/or `comment`; `comment: null` clears the comment. Only active stores accept new reviews. Existing reviews remain readable and manageable after store deactivation. Purchase verification is not included.
+## 9. Item Request APIs
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| GET | `/api/item-requests` | List open requests as a Seller | 200, 401, 403 | |
+| GET | `/api/item-requests/mine` | List the current Buyer's requests, including fulfilled and cancelled requests | 200, 401, 403 | |
+| GET | `/api/item-requests/{request_id}` | Get an owned request as a Buyer, or an open request as a Seller | 200, 401, 403, 404, 422 | |
+| POST | `/api/item-requests` | Create a request as a Buyer | 201, 401, 403, 404, 422 | |
+| PATCH | `/api/item-requests/{request_id}` | Update an owned request as a Buyer | 200, 401, 403, 404, 422 | |
+| DELETE | `/api/item-requests/{request_id}` | Cancel an owned request as a Buyer | 204, 401, 403, 404, 422 | |
+
+## 10. Admin APIs
+
+Admin permission is assigned through the `admins` table.
+Public registration does not grant Admin permission.
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| GET | `/api/admin/users` | List users | 200, 401, 403 | |
+| PATCH | `/api/admin/users/{user_id}/status` | Activate or deactivate an ordinary user account | 200, 400, 401, 403, 404, 422 | |
+| GET | `/api/admin/listings` | List listings, including inactive records | 200, 401, 403 | |
+| PATCH | `/api/admin/listings/{listing_id}/status` | Activate or deactivate a listing | 200, 401, 403, 404, 422 | |

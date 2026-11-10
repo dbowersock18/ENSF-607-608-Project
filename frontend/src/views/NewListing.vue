@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { daysLeft, useMarketStore, type NewListingInput } from '@/stores/market'
+import { useMarketStore} from '@/stores/market'
 import { useAuthStore } from '@/stores/auth'
-import { CATEGORIES, DEMO_TODAY, SELLER_STORE, type Listing } from '@/data/mockData'
+import { CATEGORIES } from '@/data/mockData'
 import ListingCard from '@/components/ListingCard.vue'
 
 const store = useMarketStore()
@@ -11,70 +11,101 @@ const authStore = useAuthStore()
 
 const UNITS = ['kg']
 
-function emptyForm(): NewListingInput {
+function emptyForm() {
   return {
-    product: '',
-    storeName: '',
-    // description: '',
-    // category: 'Vegetables',
-    price: 0,
-    unit: 0,
-    quantity: 0,
-    // bestBefore: '',
-    // discountPercent: undefined,
+    title: '',
+    description: '',
+    products: [
+      {
+        name: '',
+        description: '',
+        category: 'Vegetables',
+        price: 0,
+        unit: 'kg',
+        quantity: 0,
+      },
+    ],
   }
+}
+
+function createEmptyProduct() {
+  return {
+    name: '',
+    description: '',
+    category: 'Vegetables',
+    price: 0,
+    unit: 'kg',
+    quantity: 0,
+  }
+}
+
+function addProduct() {
+  form.products.push(createEmptyProduct())
+}
+
+function removeProduct(index: number) {
+  if (form.products.length === 1) return
+  form.products.splice(index, 1)
 }
 
 const form = reactive<NewListingInput>(emptyForm())
 const published = ref<Listing | null>(null)
 
-// RECOMMEND TO DELETE THE PREVIEW
-// Shown in the preview exactly as buyers will see it in the Marketplace.
-// const preview = computed<Listing>(() => ({
-//   ...form,
-//   id: 0,
-//   storeName: SELLER_STORE,
-//   createdAt: DEMO_TODAY,
-// }))
 
 const errors = computed(() => {
-  const e: Partial<Record<keyof NewListingInput, string>> = {}
-  if (!form.product.trim()) e.product = 'Enter the product name.'
-  if (!form.storeName.trim()) e.storeName = 'Enter a title buyers will see.'
-  if (!(form.price > 0)) e.price = 'Price must be more than $0.'
-  if (!(form.quantity > 0)) e.quantity = 'Quantity must be more than 0.'
+  const e: Record<string, string> = {}
+
+  if (!form.title.trim()) {
+    e.title = 'Enter a listing title.'
+  }
+
+  for (const product of form.products) {
+    if (!product.name.trim()) {
+      e.productName = 'Every product requires a name.'
+    }
+
+    if (!(product.price > 0)) {
+      e.price = 'All products must have a valid price.'
+    }
+
+    if (!(product.quantity > 0)) {
+      e.quantity = 'All products must have a valid quantity.'
+    }
+  }
+
   return e
 })
-
-// RECOMMEND TO DELETE
-// // Suggest a discount when the produce is close to expiring (SDG 12.3: less food waste).
-// const suggestDiscount = computed(
-//   () => form.bestBefore && daysLeft(form.bestBefore) <= 2 && !form.discountPercent,
-// )
-
-// RECOMMEND TO DELETE
-// function publish() {
-//   submitted.value = true
-//   if (Object.keys(errors.value).length > 0) return
-//   published.value = store.addListing({
-//     ...form,
-//     product: form.product.trim(),
-//     title: form.title.trim(),
-//     description: form.description.trim(),
-//     discountPercent: form.discountPercent || undefined,
-//   })
-// }
 
 const submitted = ref(false)
 const showSuccess = ref(false) 
 
+// Pushes the form to the database
 async function publish() {
   submitted.value = true
 
   // Validation
   if (Object.keys(errors.value).length > 0) return
 
+  // fetches users storeID
   try {
+        const storeResponse = await fetch(
+      'http://127.0.0.1:8000/api/stores/mine',
+      {
+        headers: {
+          Authorization: `Bearer ${authStore.token}`
+        }
+      }
+    )
+
+    const stores = await storeResponse.json()
+
+    if (!stores.length) {
+      throw new Error('Seller has no store')
+    }
+
+  const storeId = stores[0].id
+
+    // Creates Listing
     const response = await fetch('http://127.0.0.1:8000/api/listings', {
       method: 'POST',
       headers: {
@@ -82,12 +113,11 @@ async function publish() {
         Authorization: `Bearer ${authStore.token}`
       },
       body: JSON.stringify({
-        store_id: 1, // TEMPORARY
-        product: form.product,
-        price: form.price,
-        unit: form.unit,
-        quantity: form.quantity,
-      }),
+        store_id: storeId,
+        title: form.title,
+        description: form.description,
+        products: form.products,
+  }),
     })
     console.log('response', response);
     if (!response.ok) {
@@ -108,12 +138,6 @@ async function publish() {
   }
 }
 
-// RECOMMEND TO DELETE
-// function startAgain() {
-//   Object.assign(form, emptyForm())
-//   submitted.value = false
-//   published.value = null
-// }
 </script>
 
 <template>
@@ -129,71 +153,116 @@ async function publish() {
       <RouterLink to="/seller" class="btn">Back to dashboard</RouterLink>
     </header>
 
-    <!-- RECOMMEND TO DELETE -->
-    <!-- <section v-if="published" class="card done" role="status">
-      <h2>Listing published</h2>
-      <p>
-        <strong>{{ published.storeName }}</strong> is now in the Marketplace and in your inventory.
-      </p>
-      <div class="actions">
-        <RouterLink to="/" class="btn btn-primary">View in Marketplace</RouterLink>
-        <RouterLink to="/seller" class="btn">Back to dashboard</RouterLink>
-        <button type="button" class="btn" @click="startAgain">Add another listing</button>
-      </div>
-    </section> -->
-
     <div class="layout">
       <form class="card form" @submit.prevent="publish">
-        <fieldset>
-          <label>
-            Product name
-            <input v-model="form.product" type="text" placeholder="e.g. Tomatoes" />
-            <span v-if="submitted && errors.product" class="error">{{ errors.product }}</span>
-          </label>
-          <label>
-            Store Name
-            <input v-model="form.storeName" type="text" placeholder="e.g. Honest Gardens" />
-            <span v-if="submitted && errors.storeName" class="error">{{ errors.storeName }}</span>
-          </label>
-          <!-- RECOMMEND TO DELETE AS WE DONT HAVE CATEGORY-->
-          <!-- <label>
-            Description
-            <textarea
-              v-model="form.description"
-              rows="3"
-              placeholder="How it was grown, when it was picked…"
-            />
-          </label> -->
-          <!-- RECOMMEND TO DELETE WE DONT HAVE CATEGORY -->
-          <!-- <label>
-            Category
-            <select v-model="form.category">
-              <option v-for="c in CATEGORIES" :key="c">{{ c }}</option>
-            </select>
-          </label> -->
-        </fieldset>
+      <fieldset>
+      <legend>Listing Information</legend>
+      <label>
+        Listing Title
+        <input
+          v-model="form.title"
+          type="text"
+          placeholder="e.g. Weekly Harvest Bundle"
+        />
+        <span v-if="submitted && errors.title" class="error">
+          {{ errors.title }}
+        </span>
+      </label>
+      <label>
+        Listing Description
+        <textarea
+          v-model="form.description"
+          rows="3"
+          placeholder="Describe this listing"/>
+      </label>
+    </fieldset>
 
-        <fieldset>
-          <legend>Price and stock</legend>
-          <div class="row">
-            <label>
-              Price per unit ($)
-              <input v-model.number="form.price" type="number" min="0" step="0.25" />
-              <span v-if="submitted && errors.price" class="error">{{ errors.price }}</span>
-            </label>
-            <label>
-              Unit (Kg)
-              <select v-model="form.unit">
-                <option v-for="u in UNITS" :key="u">{{ u }}</option>
-              </select>
-            </label>
-            <label>
-              Quantity available
-              <input v-model.number="form.quantity" type="number" min="0" step="1" />
-              <span v-if="submitted && errors.quantity" class="error">{{ errors.quantity }}</span>
-            </label>
-          </div>
-        </fieldset>
+    <fieldset>
+      <legend>Products</legend>
+
+      <div
+        v-for="(product, index) in form.products"
+        :key="index"
+        class="product-card"
+      >
+        <div class="product-header">
+          <h3>Product {{ index + 1 }}</h3>
+
+          <button
+            v-if="form.products.length > 1"
+            type="button"
+            class="btn btn-danger"
+            @click="removeProduct(index)"
+          >
+            Remove Product
+          </button>
+        </div>
+        <label>
+          Product Name
+          <input
+            v-model="product.name"
+            type="text"
+            placeholder="e.g. Tomatoes"
+          />
+        </label>
+
+        <label>
+          Product Description
+          <textarea
+            v-model="product.description"
+            rows="2"
+            placeholder="Fresh tomatoes picked this morning"
+          />
+        </label>
+        <label>
+          Category
+          <select v-model="product.category">
+            <option
+              v-for="c in CATEGORIES"
+              :key="c"
+              :value="c"
+            >
+              {{ c }}
+            </option>
+          </select>
+        </label>
+        <div class="row">
+          <label>
+            Price ($)
+            <input
+              v-model.number="product.price"
+              type="number"
+              min="0"
+              step="0.01"
+            />
+          </label>
+          <label>
+            Unit
+            <select v-model="product.unit">
+              <option v-for="u in UNITS" :key="u" :value="u">
+                {{ u }}
+              </option>
+            </select>
+          </label>
+          <label>
+            Quantity
+            <input
+              v-model.number="product.quantity"
+              type="number"
+              min="0"
+              step="1"
+            />
+          </label>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="btn btn-secondary"
+        @click="addProduct"
+      >
+        + Add Product
+      </button>
+    </fieldset>
 
         <!-- RECOMMEND TO DELETE UNTIL WE INCORPORATE FRESHNESS-->
         <!-- <fieldset>

@@ -5,7 +5,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api.routes import item_requests, listings, notifications, orders, products, reviews, stores, users
+from app.api.routes import item_requests, listings, notifications, orders, products, promotions, stores, users, admin, reviews
 from app.core.config import settings
 from app.core.db import check_connection, ensure_connection
 from app.events.rabbitmq_bus import RabbitMQEventBus
@@ -58,8 +58,10 @@ def health_db():
 app.include_router(users.router)
 app.include_router(stores.router)
 app.include_router(products.router)
+app.include_router(promotions.router)
 app.include_router(item_requests.router)
 app.include_router(reviews.router)
 app.include_router(listings.router)
 app.include_router(orders.router)
 app.include_router(notifications.router)
+app.include_router(admin.router)

@@ -9,25 +9,43 @@ export type OrderStatus = 'placed' | 'reserved' | 'completed' | 'cancelled' | 'p
 export type Severity = 'neutral' | 'good' | 'warning' | 'critical'
 
 // Database structure for listing. Establishes the template
-export interface Listing {
-    "id": number,
-    "storeID": number,
-    "storeName": string,
-    "product": string,
-    "price": number,
-    "unit": number,
-    "quantity": number
+export interface Product {
+    "id": number
+    "sellerUserId": number,
+    "name": string,
+    "description": string,
+    "category": string,
+    "isActive": true,
+    "createdAt": string,
+    "listingId": number,
+    "price": string,
+    "discountPercent": string,
+    "salePrice": string,
+    "unit": string,
+    "quantityAvailable": string,
+    "quantityReserved": string
 }
 
 export interface Order {
-    "orderId": number,
-    "listingId": number,
-    "buyerName": string,
-    "quantity": number,
-    "status": string,
-    "statusReason": string,
-    "createdAt": string,
-    "updatedAt": string
+  orderId: number
+  buyerName: string
+  buyerUserId: number
+  storeId: number
+  totalAmount: string
+  items: OrderItem[]
+  status: string
+  statusReason: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface OrderItem {
+  productId: number
+  productName: string
+  quantity: string
+  unitPrice: string
+  unit: string
+  lineTotal: string
 }
 
 /** Kilograms of a seller's produce by outcome, per month. */
@@ -82,60 +100,6 @@ export interface UserRecord {
 export const CATEGORIES: Category[] = ['Vegetables', 'Fruit', 'Bakery', 'Preserves']
 
 export const SELLER_STORE = 'Green Acres Farm'
-
-// DELETE MOCK DATA
-// export const orders: Order[] = [
-//   {
-//     orderId: 1048,
-//     orderDate: '2026-10-11',
-//     buyerName: 'Priya S.',
-//     storeName: 'Green Acres Farm',
-//     items: 'Tomatoes 2 kg, Spinach 1 bag',
-//     totalAmount: 14.75,
-//     status: 'placed',
-//     delivery: 'Pickup',
-//   },
-//   {
-//     orderId: 1047,
-//     orderDate: '2026-10-10',
-//     buyerName: 'Marcus L.',
-//     storeName: 'Bow River Bakery',
-//     items: 'Sourdough 2 loaves',
-//     totalAmount: 11.2,
-//     status: 'reserved',
-//     delivery: 'Pickup',
-//   },
-//   {
-//     orderId: 1046,
-//     orderDate: '2026-10-10',
-//     buyerName: 'Aisha K.',
-//     storeName: 'Prairie Orchard',
-//     items: 'Apples 3 kg, Jam 1 jar',
-//     totalAmount: 22.25,
-//     status: 'payment-failed',
-//     delivery: 'Delivery',
-//   },
-//   {
-//     orderId: 1044,
-//     orderDate: '2026-10-09',
-//     buyerName: 'Priya S.',
-//     storeName: 'Green Acres Farm',
-//     items: 'Carrots 3 bunches',
-//     totalAmount: 10.5,
-//     status: 'completed',
-//     delivery: 'Delivery',
-//   },
-//   {
-//     orderId: 1043,
-//     orderDate: '2026-10-08',
-//     buyerName: 'Chen W.',
-//     storeName: 'Prairie Orchard',
-//     items: 'Apples 5 kg',
-//     totalAmount: 21.25,
-//     status: 'cancelled',
-//     delivery: 'Pickup',
-//   },
-// ]
 
 export const sellerProduce: MonthlyProduce[] = [
   { month: '2026-05', sold: 310, discounted: 20, disposed: 64 },
@@ -206,109 +170,109 @@ export const notifications: Notification[] = [
 ]
 
 // Fixed "today" so the sample best-before dates always look the same in demos.
-export const DEMO_TODAY = '2026-10-11'
+// export const DEMO_TODAY = '2026-10-11'
 
-export const users: UserRecord[] = [
-  {
-    id: 1,
-    username: 'marketadmin',
-    email: 'admin@farmersmarket.ca',
-    role: 'buyer',
-    isAdmin: true,
-    isActive: true,
-    createdAt: '2026-05-01',
-    orders: 0,
-    spent: 0,
-  },
-  {
-    id: 2,
-    username: 'greenacres',
-    email: 'hello@greenacres.ca',
-    role: 'seller',
-    isAdmin: false,
-    isActive: true,
-    createdAt: '2026-05-03',
-    storeName: 'Green Acres Farm',
-    orders: 71,
-    spent: 0,
-  },
-  {
-    id: 3,
-    username: 'prairieorchard',
-    email: 'orders@prairieorchard.ca',
-    role: 'seller',
-    isAdmin: false,
-    isActive: true,
-    createdAt: '2026-05-04',
-    storeName: 'Prairie Orchard',
-    orders: 58,
-    spent: 0,
-  },
-  {
-    id: 4,
-    username: 'bowriverbakery',
-    email: null,
-    role: 'seller',
-    isAdmin: false,
-    isActive: true,
-    createdAt: '2026-05-10',
-    storeName: 'Bow River Bakery',
-    orders: 49,
-    spent: 0,
-  },
-  {
-    id: 5,
-    username: 'priya',
-    email: 'priya@example.ca',
-    role: 'buyer',
-    isAdmin: false,
-    isActive: true,
-    createdAt: '2026-06-02',
-    orders: 14,
-    spent: 186.4,
-  },
-  {
-    id: 6,
-    username: 'marcus',
-    email: 'marcus@example.ca',
-    role: 'buyer',
-    isAdmin: false,
-    isActive: true,
-    createdAt: '2026-06-15',
-    orders: 9,
-    spent: 102.75,
-  },
-  {
-    id: 7,
-    username: 'aisha',
-    email: null,
-    role: 'buyer',
-    isAdmin: false,
-    isActive: true,
-    createdAt: '2026-07-21',
-    orders: 6,
-    spent: 71.3,
-  },
-  {
-    id: 8,
-    username: 'tom',
-    email: 'tom@example.ca',
-    role: 'buyer',
-    isAdmin: false,
-    isActive: true,
-    createdAt: '2026-08-08',
-    orders: 11,
-    spent: 129.9,
-  },
-  {
-    id: 9,
-    username: 'chen',
-    email: 'chen@example.ca',
-    role: 'buyer',
-    isAdmin: false,
-    isActive: false,
-    createdAt: '2026-09-12',
-    orders: 2,
-    spent: 21.25,
-  },
-]
+// export const users: UserRecord[] = [
+//   {
+//     id: 1,
+//     username: 'marketadmin',
+//     email: 'admin@farmersmarket.ca',
+//     role: 'buyer',
+//     isAdmin: true,
+//     isActive: true,
+//     createdAt: '2026-05-01',
+//     orders: 0,
+//     spent: 0,
+//   },
+//   {
+//     id: 2,
+//     username: 'greenacres',
+//     email: 'hello@greenacres.ca',
+//     role: 'seller',
+//     isAdmin: false,
+//     isActive: true,
+//     createdAt: '2026-05-03',
+//     storeName: 'Green Acres Farm',
+//     orders: 71,
+//     spent: 0,
+//   },
+//   {
+//     id: 3,
+//     username: 'prairieorchard',
+//     email: 'orders@prairieorchard.ca',
+//     role: 'seller',
+//     isAdmin: false,
+//     isActive: true,
+//     createdAt: '2026-05-04',
+//     storeName: 'Prairie Orchard',
+//     orders: 58,
+//     spent: 0,
+//   },
+//   {
+//     id: 4,
+//     username: 'bowriverbakery',
+//     email: null,
+//     role: 'seller',
+//     isAdmin: false,
+//     isActive: true,
+//     createdAt: '2026-05-10',
+//     storeName: 'Bow River Bakery',
+//     orders: 49,
+//     spent: 0,
+//   },
+//   {
+//     id: 5,
+//     username: 'priya',
+//     email: 'priya@example.ca',
+//     role: 'buyer',
+//     isAdmin: false,
+//     isActive: true,
+//     createdAt: '2026-06-02',
+//     orders: 14,
+//     spent: 186.4,
+//   },
+//   {
+//     id: 6,
+//     username: 'marcus',
+//     email: 'marcus@example.ca',
+//     role: 'buyer',
+//     isAdmin: false,
+//     isActive: true,
+//     createdAt: '2026-06-15',
+//     orders: 9,
+//     spent: 102.75,
+//   },
+//   {
+//     id: 7,
+//     username: 'aisha',
+//     email: null,
+//     role: 'buyer',
+//     isAdmin: false,
+//     isActive: true,
+//     createdAt: '2026-07-21',
+//     orders: 6,
+//     spent: 71.3,
+//   },
+//   {
+//     id: 8,
+//     username: 'tom',
+//     email: 'tom@example.ca',
+//     role: 'buyer',
+//     isAdmin: false,
+//     isActive: true,
+//     createdAt: '2026-08-08',
+//     orders: 11,
+//     spent: 129.9,
+//   },
+//   {
+//     id: 9,
+//     username: 'chen',
+//     email: 'chen@example.ca',
+//     role: 'buyer',
+//     isAdmin: false,
+//     isActive: false,
+//     createdAt: '2026-09-12',
+//     orders: 2,
+//     spent: 21.25,
+//   },
+// ]
