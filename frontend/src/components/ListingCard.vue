@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { Product } from '@/data/mockData'
+import type { Product } from '@/data/Data'
 import { money } from '@/utils/format'
 
 // Props: listing from backend
-defineProps<{ product: Product; preview?: boolean }>()
+defineProps<{ product: Product; preview?: boolean; seller?:boolean }>()
 defineEmits<{ add: [id: number] }>()
 </script>
 
@@ -35,10 +35,16 @@ defineEmits<{ add: [id: number] }>()
     <button
       type="button"
       class="btn btn-primary"
-      :disabled="preview || parseFloat(product.quantityAvailable) <= 0"
+      :disabled="preview || seller || (parseFloat(product.quantityAvailable) - parseFloat(product.quantityReserved)) <= 0"
       @click="$emit('add', product.id)"
     >
-      {{ !preview && parseFloat(product.quantityAvailable) <= 0 ? 'Sold out' : 'Add to cart' }}
+      {{
+        seller
+          ? 'Seller disabled'
+          : !preview && (parseFloat(product.quantityAvailable)-parseFloat(product.quantityReserved)) <= 0
+            ? 'Sold out'
+            : 'Add to cart'
+      }}
     </button>
   </article>
 </template>

@@ -3,12 +3,12 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useAuthStore} from '@/stores/auth'
-import { useMarketStore } from '@/stores/market'
+// import { useMarketStore } from '@/stores/market'
 
 // Account button shown in the top-right of every page, with a dropdown menu.
 const auth = useAuthStore()
 const { user, demo } = storeToRefs(auth)
-const { unreadCount } = storeToRefs(useMarketStore())
+// const { unreadCount } = storeToRefs(useMarketStore())
 const route = useRoute()
 const router = useRouter()
 
@@ -58,14 +58,6 @@ onMounted(() => document.addEventListener('click', onDocumentClick))
 onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
 watch(() => route.fullPath, close)
 
-// RECOMMEND TO DELETE
-// function switchView(mode: ViewMode) {
-//   auth.setViewMode(mode)
-//   close()
-//   if (mode === 'admin') router.push('/admin')
-//   else router.push(auth.isSeller ? '/seller' : '/')
-// }
-
 function logout() {
   auth.logout()
   close()
@@ -92,7 +84,8 @@ function logout() {
         />
       </svg>
       <span class="label">{{ user ? user.username : 'Account' }}</span>
-      <span v-if="user && unreadCount > 0" class="dot" aria-hidden="true">{{ unreadCount }}</span>
+      <!-- BELOW CONTROLS THE NOTIFICATIONS --> 
+      <!-- <span v-if="user && unreadCount > 0" class="dot" aria-hidden="true">{{ unreadCount }}</span> -->
       <svg class="caret" viewBox="0 0 24 24" aria-hidden="true">
         <path fill="currentColor" d="M7 10l5 5 5-5z" />
       </svg>
@@ -106,36 +99,11 @@ function logout() {
             <strong>{{ user.username }}</strong>
             <span class="tags">
               <span class="tag">{{ user.role === 'seller' ? 'Seller' : 'Buyer' }}</span>
-              <span v-if="isAdmin" class="tag admin">Admin</span>
+              <!-- <span v-if="isAdmin" class="tag admin">Admin</span> -->
               <span v-if="demo" class="tag muted">Demo</span>
             </span>
           </div>
         </div>
-
-        <!-- RECOMMEND TO DELETE -->
-        <!-- <div v-if="isAdmin" class="switch" role="group" aria-label="Switch view">
-          <span class="switch-label">View as</span>
-          <div class="segmented">
-            <button
-              type="button"
-              role="menuitemradio"
-              :aria-checked="viewMode === 'user'"
-              :aria-pressed="viewMode === 'user'"
-              @click="switchView('user')"
-            >
-              User
-            </button>
-            <button
-              type="button"
-              role="menuitemradio"
-              :aria-checked="viewMode === 'admin'"
-              :aria-pressed="viewMode === 'admin'"
-              @click="switchView('admin')"
-            >
-              Admin
-            </button>
-          </div>
-        </div> -->
 
         <RouterLink
           :to="user.role === 'seller' ? '/seller' : '/buyer'"
@@ -150,17 +118,16 @@ function logout() {
           </svg>
           Order history
         </RouterLink>
-        <!-- REMOVED MESSAGES FOR THE TIME BEING-->
-        <!-- <RouterLink to="/messages" role="menuitem" class="item">
+        <RouterLink to="/messages" role="menuitem" class="item">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path
               fill="currentColor"
               d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4-8 5-8-5V6l8 5 8-5z"
             />
           </svg>
-          Messages
-          <span v-if="unreadCount > 0" class="count">{{ unreadCount }} new</span>
-        </RouterLink> -->
+          Notifications
+          <!-- <span v-if="unreadCount > 0" class="count">{{ unreadCount }} new</span> -->
+        </RouterLink>
         <RouterLink to="/settings" role="menuitem" class="item">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path

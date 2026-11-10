@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import MarketplaceView from '../views/MarketplaceView.vue'
+import CreateRequestView from '@/views/CreateRequestView.vue'
 import { useAuthStore, type Role } from '@/stores/auth'
 
 declare module 'vue-router' {
@@ -47,12 +48,6 @@ const router = createRouter({
       meta: { requiresAuth: true},
     },
     {
-      path: '/admin/records',
-      name: 'admin-records',
-      component: () => import('../views/AdminRecordsView.vue'),
-      meta: { requiresAuth: true },
-    },
-    {
       path: '/messages',
       name: 'messages',
       component: () => import('../views/MessagesView.vue'),
@@ -79,13 +74,13 @@ const router = createRouter({
     {
       path: '/reports',
       name: 'reports',
-      component: () => import('../views/ReportsView.vue'),
+      component: () => import('../views/Reports.vue'),
       meta: { requiresAuth: true},
     },
     {
-      path: '/reports_beta',
-      name: 'reports_beta',
-      component: () => import('../views/ReportsView_beta.vue'),
+      path: '/reports',
+      name: 'reports',
+      component: () => import('../views/Reports.vue'),
       meta: { requiresAuth: true},
     },
     {
@@ -103,6 +98,11 @@ const router = createRouter({
       component: () => import('../views/AboutView.vue'),
       meta: { requiresAuth: true}
     },
+    {
+      path: '/buyer/request/new',
+      name: 'create-request',
+      component: CreateRequestView,
+    }
   ],
 })
 
@@ -120,9 +120,10 @@ router.beforeEach((to) => {
         : 'Log in to open this page.'
     return { path: '/login', query: { redirect: to.fullPath, reason } }
   }
-  if (to.meta.admin && !auth.isAdmin) {
-    return { path: '/', query: { notice: 'That page is for admin accounts.' } }
-  }
+  // DELETE CODE BELOW
+  // if (to.meta.admin && !auth.isAdmin) {
+  //   return { path: '/', query: { notice: 'That page is for admin accounts.' } }
+  // }
   if (to.meta.role && auth.user?.role !== to.meta.role) {
     return { path: '/', query: { notice: 'That page is for seller accounts.' } }
   }
