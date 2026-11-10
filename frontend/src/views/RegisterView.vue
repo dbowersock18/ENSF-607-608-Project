@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore, type Role } from '@/stores/auth'
 import AuthLayout from '@/components/layout/AuthLayout.vue'
+import { useMarketStore } from '@/stores/market'
+const market = useMarketStore()
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -18,38 +20,143 @@ const form = reactive({
   email: '',
   password: '',
   confirm: '',
+  storeName: '',
+  street: '',
+  city: '',
+  postalCode: '',
 })
+
 const submitted = ref(false)
 const serverError = ref('')
 const busy = ref(false)
 
 // Same rules as RegisterInput in backend/app/api/routes/users.py.
 const errors = computed(() => {
-  const e: Partial<Record<'username' | 'email' | 'password' | 'confirm', string>> = {}
+  const e: Partial<
+    Record<
+      | 'username'
+      | 'email'
+      | 'password'
+      | 'confirm'
+      | 'storeName'
+      | 'street'
+      | 'city'
+      | 'postalCode',
+      string
+    >
+  > = {}
   const name = form.username.trim()
-  if (name.length < 3 || name.length > 32) e.username = 'Use 3 to 32 characters.'
-  if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+  if (name.length < 3 || name.length > 32) {
+    e.username = 'Use 3 to 32 characters.'
+  }
+  if (
+    form.email.trim() &&
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
+  ) {
     e.email = 'Enter a valid email, or leave it empty.'
   }
-  if (form.password.length < 8) e.password = 'Use at least 8 characters.'
-  else if (form.password.length > 128) e.password = 'Use 128 characters or fewer.'
-  if (form.confirm !== form.password) e.confirm = 'Passwords do not match.'
+  if (form.password.length < 8) {
+    e.password = 'Use at least 8 characters.'
+  } else if (form.password.length > 128) {
+    e.password = 'Use 128 characters or fewer.'
+  }
+  if (form.confirm !== form.password) {
+    e.confirm = 'Passwords do not match.'
+  }
+  if (form.role === 'seller') {
+    if (!form.storeName.trim()) {
+      e.storeName = 'Enter a store name.'
+    }
+    if (!form.street.trim()) {
+      e.street = 'Enter a street address.'
+    }
+    if (!form.city.trim()) {
+      e.city = 'Enter a city.'
+    }
+  }
   return e
 })
 
 async function submit() {
   submitted.value = true
   serverError.value = ''
+
   if (Object.keys(errors.value).length > 0) return
+
   busy.value = true
-  const result = await auth.register(form)
-  busy.value = false
-  if (!result.ok) {
-    serverError.value = result.error
-    return
+
+  try {
+    // 1. Register user
+    const result = await auth.register({
+      role: form.role,
+      username: form.username,
+      email: form.email,
+      password: form.password,
+    })
+
+    if (!result.ok) {
+      serverError.value = result.error
+      return
+    }
+
+    // 2. Seller: login automatically and create store
+    if (form.role === 'seller') {
+      const loginResult = await auth.login(
+        form.username,
+        form.password,
+      )
+
+      if (!loginResult.ok) {
+        serverError.value =
+          `Account created, but automatic login failed: ${loginResult.error}`
+        return
+      }
+
+      // auth.login() has populated auth.token
+      await market.createStore({
+        name: form.storeName.trim(),
+        description: '',
+        address: {
+          street: form.street.trim(),
+          city: form.city.trim(),
+          province: 'AB',
+          postalCode: form.postalCode.trim(),
+          country: 'Canada',
+        },
+      })
+    }
+
+    // 3. Registration complete
+    router.push({
+      path: '/login',
+      query: {
+        registered: result.user.username,
+      },
+    })
+
+  } catch (error) {
+    console.error('Registration/store creation failed:', error)
+
+    serverError.value =
+      error instanceof Error
+        ? error.message
+        : 'Something went wrong while creating your account.'
+  } finally {
+    busy.value = false
   }
-  router.push({ path: '/login', query: { registered: result.user.username } })
 }
+
+watch(
+  () => form.role,
+  (role) => {
+    if (role === 'buyer') {
+      form.storeName = ''
+      form.street = ''
+      form.city = ''
+      form.postalCode = ''
+    }
+  },
+)
 </script>
 
 <template>
@@ -57,17 +164,40 @@ async function submit() {
     <form class="form" novalidate @submit.prevent="submit">
       <fieldset class="roles">
         <legend>I'm joining to…</legend>
-        <label
-          v-for="r in ROLES"
-          :key="r.value"
-          class="role"
-          :class="{ selected: form.role === r.value }"
-        >
+        <label v-for="r in ROLES" :key="r.value" class="role" :class="{ selected: form.role === r.value }">
           <input v-model="form.role" type="radio" name="role" :value="r.value" />
           <strong>{{ r.title }}</strong>
           <span>{{ r.text }}</span>
         </label>
       </fieldset>
+
+      <template v-if="form.role === 'seller'">
+        <label>
+          Store name
+          <input v-model="form.storeName" type="text" placeholder="Enter your store name" />
+          <span v-if="submitted && errors.storeName" class="field-error">
+            {{ errors.storeName }}
+          </span>
+        </label>
+        <label>
+          Street address
+          <input v-model="form.street" type="text" autocomplete="street-address" placeholder="123 Main Street" />
+          <span v-if="submitted && errors.street" class="field-error">
+            {{ errors.street }}
+          </span>
+        </label>
+        <label>
+          City
+          <input v-model="form.city" type="text" autocomplete="address-level2" placeholder="Calgary" />
+          <span v-if="submitted && errors.city" class="field-error">
+            {{ errors.city }}
+          </span>
+        </label>
+        <label>
+          Postal code
+          <input v-model="form.postalCode" type="text" autocomplete="postal-code" placeholder="T2P 1J9" />
+        </label>
+      </template>
 
       <label>
         Username
@@ -102,7 +232,8 @@ async function submit() {
       </button>
     </form>
 
-    <p class="switch">Already have an account? <RouterLink to="/login">Log in</RouterLink></p>
+    <p class="switch">Already have an account? <RouterLink to="/login">Log in</RouterLink>
+    </p>
   </AuthLayout>
 </template>
 
