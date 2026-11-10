@@ -14,6 +14,7 @@ See Details on URL: `http://localhost:8000/docs`
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
 | POST | `/api/auth/register` | Register an account | 201, 409, 422 | |
+| POST | `/api/auth/register/seller` | Register a Seller and create their first store in one transaction | 201, 409, 422 | |
 | POST | `/api/auth/login` | Log in | 200, 401, 422 | |
 | GET | `/api/users/me` | Get the current account | 200, 401 | |
 | GET | `/api/buyers/me` | Get own buyer profile | 200, 401, 403, 404 | |

@@ -11,6 +11,8 @@ from app.core.security import (
     get_current_user, get_current_buyer, get_current_seller,
 )
 from app.core.config import settings
+from app.repositories import stores as stores_repo
+from app.schemas.stores import Store, StoreCreate
 
 
 router = APIRouter(prefix="/api", tags=["Accounts"])
@@ -63,6 +65,19 @@ class UserOutput(BaseModel):
     email: EmailStr | None
     role: Literal["buyer", "seller"]
     is_admin: bool = False
+
+# Input model for registering a seller together with their first store.
+class SellerRegisterInput(RegisterInput):
+    # Always a seller; sending "role": "seller" is allowed but not required.
+    role: Literal["seller"] = "seller"
+    # Shown on the seller profile. Defaults to the store name if not given.
+    display_name: str | None = Field(default=None, min_length=1, max_length=100)
+    store: StoreCreate
+
+# Output model for seller registration: the new account and its store.
+class SellerRegisterOutput(BaseModel):
+    user: UserOutput
+    store: Store
 
 # Output model for user login.  
 class LoginInput(UsernameInput):
@@ -242,55 +257,64 @@ def save_address(connection, address_id, user_id, address: AddressInput):
 
     return address_id
 
+# Insert a user and their buyer or seller profile, and return the new user id.
+def insert_account(connection, data: RegisterInput, display_name=None):
+    result = connection.execute(
+        text("""
+            INSERT INTO users (username, password_hash, email, role)
+            VALUES (:username, :password_hash, :email, :role)
+        """),
+        {
+            "username": data.username,
+            "password_hash": hash_password(data.password),
+            "email": data.email,
+            "role": data.role,
+        },
+    )
+    # Get the last inserted row id, which is the user id.
+    user_id = result.lastrowid
+
+    if data.role == "seller":
+        connection.execute(
+            text("""
+                INSERT INTO sellers (user_id, display_name)
+                VALUES (:user_id, :display_name)
+            """),
+            {"user_id": user_id, "display_name": display_name},
+        )
+    else:
+        connection.execute(
+            text("""
+                INSERT INTO buyers (user_id)
+                VALUES (:user_id)
+            """),
+            {"user_id": user_id},
+        )
+
+    return user_id
+
+# Turn a duplicate username or email into a 409 response.
+def duplicate_account_error(error: IntegrityError):
+    # MySQL error 1062 means a duplicate unique value.
+    if error.orig.args[0] == 1062:
+        return HTTPException(
+            status_code=409,
+            detail="Username or email is already registered"
+        )
+    return None
+
 # Register a new user account, and return the user information.
 @router.post("/auth/register", response_model=UserOutput, status_code=201,
              responses={409: {"description": "Username or email is already registered"}},)
 def register(data: RegisterInput):
-    parameters = {
-        "username": data.username,
-        "password_hash": hash_password(data.password),
-        "email": data.email,
-        "role": data.role,
-    }
-
     try:
         with engine.begin() as connection:
-            # Execute the SQL statement.
-            result = connection.execute(
-                text("""
-                    INSERT INTO users (username, password_hash, email, role)
-                    VALUES (:username, :password_hash, :email, :role)
-                """),
-                # Pass the parameters for the SQL statement.
-                parameters,
-            )
-            # Get the last inserted row id, which is the user id.
-            user_id = result.lastrowid
-
-            if data.role == "seller":
-                connection.execute(
-                    text("""
-                        INSERT INTO sellers (user_id)
-                        VALUES (:user_id)
-                    """),
-                    {"user_id": user_id},
-                )
-            else:
-                connection.execute(
-                    text("""
-                        INSERT INTO buyers (user_id)
-                        VALUES (:user_id)
-                    """),
-                    {"user_id": user_id},
-                )
+            user_id = insert_account(connection, data)
 
     except IntegrityError as error:
-        # MySQL error 1062 means a duplicate unique value.
-        if error.orig.args[0] == 1062:
-            raise HTTPException(
-                status_code=409,
-                detail="Username or email is already registered"
-            ) from None # Do not show the original exception in the response for security.
+        conflict = duplicate_account_error(error)
+        if conflict:
+            raise conflict from None # Do not show the original exception in the response for security.
 
         raise # Raise the original exception if it is not a duplicate error.
 
@@ -299,6 +323,39 @@ def register(data: RegisterInput):
         "username": data.username,
         "email": data.email,
         "role": data.role
+    }
+
+# Register a seller and create their first store in one step.
+# Everything is saved in one transaction: if any part fails, nothing is created.
+@router.post("/auth/register/seller", response_model=SellerRegisterOutput, status_code=201,
+             responses={409: {"description": "Username or email is already registered"}},)
+def register_seller(data: SellerRegisterInput):
+    try:
+        with engine.begin() as connection:
+            user_id = insert_account(connection, data, data.display_name or data.store.name)
+
+            # The store gets its own address row, separate from the seller's profile address.
+            address_id = stores_repo.insert_address(connection, user_id, data.store.address.model_dump())
+            store_id = stores_repo.insert_store(
+                connection, user_id, data.store.name, data.store.description, address_id
+            )
+            store = stores_repo.get_store(connection, store_id)
+
+    except IntegrityError as error:
+        conflict = duplicate_account_error(error)
+        if conflict:
+            raise conflict from None
+
+        raise
+
+    return {
+        "user": {
+            "id": user_id,
+            "username": data.username,
+            "email": data.email,
+            "role": data.role,
+        },
+        "store": store,
     }
 
 # Login an existing user account, and return the access token.
