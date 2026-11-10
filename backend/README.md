@@ -103,6 +103,7 @@ If either check fails, the API logs the reason and exits with `Application start
 | GET | `/api/stores/mine` | Seller JWT; own stores, including inactive ones | |
 | GET | `/api/stores/{id}` | One active store | |
 | POST | `/api/stores` | Seller JWT; create a store and pickup address; returns `201` | |
+| POST | `/api/auth/register/seller` | No login; register a seller and their first store in one step; returns `201` with `user` and `store` | |
 | PATCH | `/api/stores/{id}` | Owner JWT; update a store | |
 | DELETE | `/api/stores/{id}` | Owner JWT; deactivate a store; returns `204` | |
 | GET | `/api/products` | Active products; optional `?sellerUserId=1` filter | |
@@ -133,6 +134,8 @@ If either check fails, the API logs the reason and exits with `Application start
 Consumers also publish events: the inventory consumer publishes `OrderReserved` / `OrderRejected`, and the item request matching consumer publishes `ItemRequestMatched` when a new listing may satisfy an open request.
 
 JSON field names are camelCase (`buyerName`, `listingId`) to match the frontend's TypeScript types. Try them in the Swagger UI at `/docs`.
+
+New sellers can register and create their first store in one request: POST `/api/auth/register/seller` with the usual account fields, an optional `display_name` (defaults to the store name), and a `store` object, e.g. `{"username": "green_acres", "password": "...", "store": {"name": "Green Acres Farm Stand", "address": {"street": "1 Farm Road", "city": "Calgary"}}}`. If any part fails (e.g. the username is taken), nothing is created.
 
 Stores use a name, optional description, and a public pickup `address` with street and city (province/country default to AB/Canada). Deactivating a store hides its listings and blocks new listings and orders while existing orders continue processing.
 
