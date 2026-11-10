@@ -116,3 +116,15 @@ def update_store(connection, store_id, store):
         {"id": store_id, "name": store["name"],
          "description": store["description"], "is_active": store["is_active"]},
     )
+
+
+def list_active_seller_ids(connection):
+    # User ids of every seller whose account is active.
+    rows = connection.execute(text("""
+        SELECT s.user_id
+        FROM sellers s
+        JOIN users u ON u.id = s.user_id
+        WHERE u.is_active = TRUE
+        ORDER BY s.user_id
+    """))
+    return [row.user_id for row in rows]

@@ -7,13 +7,45 @@ from app.repositories import products as products_repo
 from app.repositories import stores as stores_repo
 from app.repositories import orders as orders_repo
 from app.schemas.orders import OrderCreate
-from app.services.errors import NotFoundError, ForbiddenError, BadRequestError
+from app.services.errors import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 
 
 # This function is used to add items to an order.
 def add_items(connection, order):
     order["items"] = orders_repo.get_items(connection, order["id"])
     return order
+
+
+def order_payload(order, seller_user_id):
+    # Shared payload for every order event. It names the buyer and the seller,
+    # so the notification consumer knows who to notify.
+    return {
+        "order_id": order["id"],
+        "buyer_user_id": order["buyer_user_id"],
+        "buyer_name": order["buyer_name"],
+        "store_id": order["store_id"],
+        "seller_user_id": seller_user_id,
+        "total_amount": str(order["total_amount"]),
+    }
+
+
+def order_store_id(connection, data: OrderCreate):
+    # Work out which store the order is for from its products. Every item must come
+    # from the same store, because each order is fulfilled by one seller.
+    store_ids = set()
+    for item in data.items:
+        product = products_repo.get_product(connection, item.product_id)
+        if product is None:
+            raise NotFoundError(f"Product {item.product_id} not found")
+        store_ids.add(product["store_id"])
+
+    if len(store_ids) > 1:
+        raise BadRequestError("All items in an order must come from the same store")
+
+    store_id = store_ids.pop()
+    if data.store_id is not None and data.store_id != store_id:
+        raise BadRequestError(f"The products do not belong to store {data.store_id}")
+    return store_id
 
 
 def place_order(data: OrderCreate, bus: EventBus, user):
@@ -23,8 +55,10 @@ def place_order(data: OrderCreate, bus: EventBus, user):
         if not orders_repo.buyer_exists(connection, user["id"]):
             raise NotFoundError("Buyer not found")
 
+        store_id = order_store_id(connection, data)
+
         # Lock the store while checking it so deactivation cannot overlap the insert.
-        store = stores_repo.get_store_for_update(connection, data.store_id)
+        store = stores_repo.get_store_for_update(connection, store_id)
         if store is None or not store["is_active"]:
             raise NotFoundError("Store not found")
 
@@ -41,8 +75,9 @@ def place_order(data: OrderCreate, bus: EventBus, user):
                 or not product["listing_active"]
                 or not product["store_active"]):
                 raise NotFoundError(f"Product {item.product_id} is inactive")
-            if product["store_id"] != data.store_id:
-                raise BadRequestError(f"Product {item.product_id} does not belong to store {data.store_id}")
+            # Checked again under the lock, in case the product moved since order_store_id().
+            if product["store_id"] != store_id:
+                raise BadRequestError(f"Product {item.product_id} does not belong to store {store_id}")
 
             # Calculate the line total and round to 2 decimal places using ROUND_HALF_UP.
             line_total = (product["sale_price"] * item.quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -58,7 +93,7 @@ def place_order(data: OrderCreate, bus: EventBus, user):
             })
 
         order_id = orders_repo.insert_order(
-            connection, user["id"], data.store_id,
+            connection, user["id"], store_id,
             user["username"], total_amount,
         )
 
@@ -73,10 +108,7 @@ def place_order(data: OrderCreate, bus: EventBus, user):
 
     bus.publish(Event(
         name=EventName.ORDER_PLACED,
-        payload={
-            "order_id": order_id,
-            "buyer_name": user["username"],
-        },
+        payload=order_payload(order, store["seller_user_id"]),
     ))
 
     return order
@@ -105,4 +137,64 @@ def list_orders(user):
         orders = orders_repo.list_orders(connection, user["id"], user["role"])
 
         return [add_items(connection, order) for order in orders]
-    
+
+
+def complete_order(order_id, user, bus: EventBus):
+    # The seller hands over a reserved order. The inventory consumer then removes the
+    # reserved stock when it handles OrderCompleted.
+    with engine.begin() as connection:
+        # Lock the order so it cannot be cancelled at the same time.
+        order = orders_repo.get_order(connection, order_id, lock=True)
+        if order is None:
+            raise NotFoundError(f"Order {order_id} not found")
+
+        store = stores_repo.get_store(connection, order["store_id"])
+        if store is None or store["seller_user_id"] != user["id"]:
+            raise ForbiddenError("You do not own this order")
+
+        if order["status"] != "reserved":
+            raise ConflictError(f"Only reserved orders can be completed; this order is {order['status']}")
+
+        orders_repo.update_status(connection, order_id, "completed")
+        order = add_items(connection, orders_repo.get_order(connection, order_id))
+
+    bus.publish(Event(
+        name=EventName.ORDER_COMPLETED,
+        payload=order_payload(order, store["seller_user_id"]),
+    ))
+    return order
+
+
+def cancel_order(order_id, user, bus: EventBus):
+    # The buyer or the seller cancels an order that is not finished yet. If the order
+    # holds reserved stock, the inventory consumer returns it when it handles OrderCancelled.
+    with engine.begin() as connection:
+        # Lock the order so the inventory consumer cannot reserve it at the same time.
+        order = orders_repo.get_order(connection, order_id, lock=True)
+        if order is None:
+            raise NotFoundError(f"Order {order_id} not found")
+
+        store = stores_repo.get_store(connection, order["store_id"])
+        if user["role"] == "buyer":
+            is_owner = order["buyer_user_id"] == user["id"]
+        else:
+            is_owner = store is not None and store["seller_user_id"] == user["id"]
+        if not is_owner:
+            raise ForbiddenError("You do not own this order")
+
+        if order["status"] not in ("placed", "reserved"):
+            raise ConflictError(f"Only placed or reserved orders can be cancelled; this order is {order['status']}")
+
+        reason = f"Cancelled by {user['role']}"
+        orders_repo.update_status(connection, order_id, "cancelled", reason)
+        order = add_items(connection, orders_repo.get_order(connection, order_id))
+
+    bus.publish(Event(
+        name=EventName.ORDER_CANCELLED,
+        payload={
+            **order_payload(order, store["seller_user_id"]),
+            "cancelled_by": user["role"],
+            "reason": reason,
+        },
+    ))
+    return order

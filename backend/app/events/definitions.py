@@ -15,6 +15,10 @@ class EventName(StrEnum):
     ORDER_PLACED = "OrderPlaced"
     ORDER_RESERVED = "OrderReserved"
     ORDER_REJECTED = "OrderRejected"
+    ORDER_COMPLETED = "OrderCompleted"
+    ORDER_CANCELLED = "OrderCancelled"
+    ITEM_REQUEST_CREATED = "ItemRequestCreated"
+    ITEM_REQUEST_MATCHED = "ItemRequestMatched"
 
 
 def utc_now():
@@ -23,6 +27,7 @@ def utc_now():
 
 class Event(BaseModel):
     # Unique id, so consumers can recognise an event they have already processed.
+    # Usually random; a consumer may pass a fixed id so that redelivery produces the same event.
     event_id: UUID = Field(default_factory=uuid4)
     name: EventName
     occurred_at: datetime = Field(default_factory=utc_now)

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Notification } from '@/data/mockData'
+import type { Notification } from '@/data/Data.ts'
 import { formatDate } from '@/utils/format'
 import StatusBadge from './StatusBadge.vue'
 

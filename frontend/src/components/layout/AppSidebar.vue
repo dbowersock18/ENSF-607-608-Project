@@ -17,12 +17,7 @@ const sections = [
         to: '/',
         label: 'Marketplace',
         icon: 'M4 4h16l-1.5 9h-13zM6 15h12v2H6zm1 4a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0zm7 0a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0z',
-      },
-      {
-        to: '/cart',
-        label: 'Cart',
-        icon: 'M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 4H2V2h4.6l1 2H22l-3.5 8H8.4l-.9 2H19v2H4.3l2.4-4.7L5.2 4z',
-      },
+      }
     ],
   },
   {
@@ -38,11 +33,6 @@ const sections = [
         to: '/admin',
         label: 'Admin dashboard',
         icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
-      },
-        {
-        to: '/reports_beta',
-        label: 'Reports_beta',
-        icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z',
       }
     ],
   },
@@ -50,6 +40,11 @@ const sections = [
     heading: 'Dashboards',
     roles: ['buyer'],
     links: [
+      {
+        to: '/cart',
+        label: 'Cart',
+        icon: 'M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 4H2V2h4.6l1 2H22l-3.5 8H8.4l-.9 2H19v2H4.3l2.4-4.7L5.2 4z',
+      },
       {
         to: '/buyer',
         label: 'Buyer Dashboard',
@@ -60,11 +55,6 @@ const sections = [
         label: 'Admin dashboard',
         icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
       },
-        {
-        to: '/reports_beta',
-        label: 'Reports_beta',
-        icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z',
-      }
     ],
   },
   {
@@ -73,50 +63,21 @@ const sections = [
     links: [
       {to: '/about',
         label: 'About',
-        icon: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 10 10A10 10 0 0 0 12 2z',}
+        icon: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 10 10A10 10 0 0 0 12 2z',},
+        {
+        to: '/reports',
+        label: 'Reports',
+        icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z',
+      }
     ],
   },
-  // {
-  //   // PROPOSE TO DELETE THIS LAYOUT
-  //   heading: 'Manage',
-  //   view: 'admin',
-  //   links: [
-  //     {
-  //       to: '/admin',
-  //       label: 'Admin dashboard',
-  //       icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z',
-  //     },
-  //     {
-  //       to: '/admin/records',
-  //       label: 'Records',
-  //       icon: 'M4 4h16v4H4zm0 6h16v4H4zm0 6h16v4H4z',
-  //     },
-  //     // { to: '/reports', label: 'Reports', icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z' },
-  //     {
-  //       to: '/reports_beta',
-  //       label: 'Reports_beta',
-  //       icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z',
-  //     },
-  //   ],
-  // },
-  // {
-  //   heading: '',
-  //   view: 'both',
-  //   links: [
-  //     {
-  //       to: '/about',
-  //       label: 'About',
-  //       icon: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 10 10A10 10 0 0 0 12 2z',
-  //     },
-  //   ],
-  // },
 ]
 
 const visibleSections = computed(() => {
   if (!user.value) return []
 
   return sections.filter((section) =>
-    section.roles.includes(user.value.role)
+      user.value && section.roles.includes(user.value.role)
   )
 })
 </script>

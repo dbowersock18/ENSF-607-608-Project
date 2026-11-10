@@ -179,8 +179,11 @@ CREATE TABLE IF NOT EXISTS item_requests (
   DEFAULT CHARSET=utf8mb4;
 
 -- Order Table
--- An order for one listing. The status is updated by event consumers:
--- placed -> reserved (stock was available) or cancelled (not enough stock).
+-- Status changes (see docs/architecture/event-flow.md):
+--   placed -> reserved (inventory consumer: stock was available)
+--   placed -> cancelled (inventory consumer: not enough stock, or buyer/seller cancelled)
+--   reserved -> completed (seller marks it picked up) or cancelled (buyer/seller cancelled)
+-- stock_reserved is TRUE while the order holds reserved stock in the inventory table.
 CREATE TABLE IF NOT EXISTS orders (
     id INT NOT NULL AUTO_INCREMENT,
     buyer_user_id INT NOT NULL,
@@ -189,6 +192,7 @@ CREATE TABLE IF NOT EXISTS orders (
     buyer_name VARCHAR(100) NOT NULL,
     status ENUM('placed', 'reserved', 'completed', 'cancelled', 'payment-failed') NOT NULL DEFAULT 'placed',
     status_reason VARCHAR(255) NULL,
+    stock_reserved BOOLEAN NOT NULL DEFAULT FALSE,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
@@ -224,16 +228,44 @@ CREATE TABLE IF NOT EXISTS order_items (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 
+-- Review Table
+CREATE TABLE IF NOT EXISTS reviews (
+    id INT NOT NULL AUTO_INCREMENT,
+    buyer_user_id INT NOT NULL,
+    store_id INT NOT NULL,
+    rating INT NOT NULL,
+    comment TEXT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (id),
+    CONSTRAINT uq_reviews_buyer_store UNIQUE (buyer_user_id, store_id),
+    CONSTRAINT fk_reviews_buyer
+        FOREIGN KEY (buyer_user_id) REFERENCES buyers(user_id),
+    CONSTRAINT fk_reviews_store
+        FOREIGN KEY (store_id) REFERENCES stores(id),
+    CONSTRAINT chk_reviews_rating CHECK (rating BETWEEN 1 AND 5)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
+
 -- Notification Table
--- Messages created by the notification consumer, one per relevant event.
+-- Messages created by the notification consumer for the users an event concerns.
+-- (event_id, user_id) is unique, so an event delivered twice notifies each user once.
 CREATE TABLE IF NOT EXISTS notifications (
     id INT NOT NULL AUTO_INCREMENT,
+    user_id INT NOT NULL,
+    event_id CHAR(36) NOT NULL,
     type VARCHAR(50) NOT NULL,
     message VARCHAR(500) NOT NULL,
     severity ENUM('neutral', 'good', 'warning', 'critical') NOT NULL DEFAULT 'neutral',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    PRIMARY KEY (id)
+    PRIMARY KEY (id),
+    CONSTRAINT fk_notifications_user
+        FOREIGN KEY (user_id) REFERENCES users(id),
+    CONSTRAINT uq_notifications_event_user
+        UNIQUE (event_id, user_id),
+    INDEX idx_notifications_user (user_id, id)
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 

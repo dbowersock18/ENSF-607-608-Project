@@ -28,7 +28,7 @@ Vue frontend ──HTTP──▶ FastAPI (producer) ──event──▶ RabbitM
 | Event consumers  | Worker process handlers (`backend/app/events/handlers/`) |
 | Data store       | MySQL relational database                            |
 
-See [docs/architecture/](docs/architecture/) for the event flow diagram and event catalogue.
+See [Docs/architecture/](Docs/architecture/) for the event flow diagram and event catalogue.
 
 ## Tech stack
 
@@ -128,7 +128,7 @@ Test plans and saved results are in [docs/quality/](docs/quality/).
 | Artifact                         | Location                                       |
 | -------------------------------- | ---------------------------------------------- |
 | Functional and non-functional requirements, user stories, use case diagram | [docs/requirements/](docs/requirements/) |
-| Event flow diagram and event catalogue | [docs/architecture/](docs/architecture/) |
+| Event flow diagram and event catalogue | [Docs/architecture/](Docs/architecture/) |
 | ER diagram, normalization, data dictionary | [docs/database/](docs/database/)     |
 | Test plan and test results       | [docs/quality/](docs/quality/)                 |
 | SQL schema, seed data, queries   | [database/](database/)                         |

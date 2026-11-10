@@ -11,7 +11,8 @@ class OrderItemInput(ApiModel):
     quantity: Decimal = Field(gt=0, max_digits=10, decimal_places=3)
 
 class OrderCreate(ApiModel):
-    store_id: int = Field(gt=0)
+    # Optional: the store is worked out from the products. If given, it must match them.
+    store_id: int | None = Field(default=None, gt=0)
     items: list[OrderItemInput] = Field(min_length=1, max_length=50)
     
     @model_validator(mode="after")

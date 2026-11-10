@@ -103,6 +103,7 @@ If either check fails, the API logs the reason and exits with `Application start
 | GET | `/api/stores/mine` | Seller JWT; own stores, including inactive ones | |
 | GET | `/api/stores/{id}` | One active store | |
 | POST | `/api/stores` | Seller JWT; create a store and pickup address; returns `201` | |
+| POST | `/api/auth/register/seller` | No login; register a seller and their first store in one step; returns `201` with `user` and `store` | |
 | PATCH | `/api/stores/{id}` | Owner JWT; update a store | |
 | DELETE | `/api/stores/{id}` | Owner JWT; deactivate a store; returns `204` | |
 | GET | `/api/products` | Active products; optional `?sellerUserId=1` filter | |
@@ -119,16 +120,22 @@ If either check fails, the API logs the reason and exits with `Application start
 | GET | `/api/item-requests` | Seller JWT; browse open item requests | |
 | GET | `/api/item-requests/mine` | Buyer JWT; own requests in all statuses | |
 | GET | `/api/item-requests/{id}` | Owner buyer, or seller while the request is open | |
-| POST | `/api/item-requests` | Buyer JWT; create a request; returns `201` | |
+| POST | `/api/item-requests` | Buyer JWT; create a request; returns `201` | `ItemRequestCreated` |
 | PATCH | `/api/item-requests/{id}` | Owner buyer; edit, fulfill, or reopen a request | |
 | DELETE | `/api/item-requests/{id}` | Owner buyer; cancel a request; returns `204` | |
 | POST | `/api/orders` | Place an order; returns `202` with status `placed` | `OrderPlaced` |
 | GET | `/api/orders` | Recent orders, newest first | |
 | GET | `/api/orders/{id}` | One order; poll this to see `placed` change to `reserved` or `cancelled` | |
-| GET | `/api/notifications` | Notifications created by the notification consumer | |
-| GET | `/api/events` | Every event recorded by the audit consumer | |
+| POST | `/api/orders/{id}/complete` | Seller of the store; hand over a `reserved` order (`409` otherwise) | `OrderCompleted` |
+| POST | `/api/orders/{id}/cancel` | The order's buyer or the store's seller; cancel a `placed` or `reserved` order (`409` otherwise) | `OrderCancelled` |
+| GET | `/api/notifications` | Any JWT; the signed-in user's notifications, newest first | |
+| GET | `/api/events` | Admin JWT; every event recorded by the audit consumer | |
+
+Consumers also publish events: the inventory consumer publishes `OrderReserved` / `OrderRejected`, and the item request matching consumer publishes `ItemRequestMatched` when a new listing may satisfy an open request.
 
 JSON field names are camelCase (`buyerName`, `listingId`) to match the frontend's TypeScript types. Try them in the Swagger UI at `/docs`.
+
+New sellers can register and create their first store in one request: POST `/api/auth/register/seller` with the usual account fields, an optional `display_name` (defaults to the store name), and a `store` object, e.g. `{"username": "green_acres", "password": "...", "store": {"name": "Green Acres Farm Stand", "address": {"street": "1 Farm Road", "city": "Calgary"}}}`. If any part fails (e.g. the username is taken), nothing is created.
 
 Stores use a name, optional description, and a public pickup `address` with street and city (province/country default to AB/Canada). Deactivating a store hides its listings and blocks new listings and orders while existing orders continue processing.
 
@@ -138,6 +145,7 @@ New listings require `storeId`, `title`, and a `products` array. Listing respons
 
 Item requests require a buyer token, `itemName`, positive `quantity`, and `unit`; `description` and positive `maxUnitPrice` are optional. Owners can edit requests, PATCH `status` to `fulfilled` or `open`, and DELETE to cancel. Sellers can browse open requests. Fulfillment is manual; no matching, notifications, or orders are triggered.
 
+Reviews: public `GET /api/reviews?storeId=1` and `GET /api/reviews/{id}`; buyer-only POST, owner-only PATCH and DELETE at `/api/reviews`. Create with `storeId`, `rating` (1–5), and optional `comment`. One review per buyer per store; no purchase verification. Create the `reviews` table from `database/schema.sql` after `buyers` and `stores` exist; no existing tables need changes.
 Promotions apply to one owned Product: POST `/api/promotions` with `{"productId": 1, "discountPercent": 20}`. Each product has at most one promotion; a second POST returns `400`, so update or reactivate the existing record instead. PATCH accepts `discountPercent` (greater than 0 and less than 100, up to two decimal places) and `isActive`. DELETE deactivates it; no schedules, coupons, or additional events are used.
 
 Product responses, including products nested in listings, retain `price` as the original unit price and add `discountPercent` and `salePrice`. Without an active promotion, the discount is zero and sale price equals the original price. The backend rounds the sale unit price to cents, then calculates order line totals from that price and quantity. Orders save that sale price in `order_items.unit_price`, so later price or promotion changes do not affect existing orders. The frontend should display/use `salePrice`; checkout still sends only product IDs and quantities. Decimal values use the same JSON string format as existing prices.
@@ -163,13 +171,15 @@ You can also watch the exchange and queues in the RabbitMQ management UI, linked
 With the API and worker running, open http://localhost:8000/docs and:
 
 1. Log in as a seller and authorize in Swagger. Create a store, then `POST /api/listings` with `{"storeId": <store id>, "title": "Garden produce", "products": [{"name": "Tomatoes", "category": "Vegetables", "price": 6.5, "unit": "kg", "quantity": 10}]}`. Note the returned product `id`. Optionally create a promotion using that ID.
-2. Log in as a buyer and authorize with the buyer token. `POST /api/orders` with `{"storeId": <store id>, "items": [{"productId": <product id>, "quantity": 4}]}`. The response says `"status": "placed"` and includes saved prices and the total.
+2. Log in as a buyer and authorize with the buyer token. `POST /api/orders` with `{"items": [{"productId": <product id>, "quantity": 4}]}`. The store is worked out from the products (all items must come from one store); `storeId` may be sent but must match. The response says `"status": "placed"` and includes saved prices and the total.
 3. `GET /api/orders/{orderId}`. The worker has reserved the stock, so the status is now `reserved`. Order more than is in stock to see `cancelled` instead.
-4. `GET /api/notifications` and `GET /api/events` show what each consumer did.
+4. `GET /api/notifications` shows the buyer's notifications. Authorize as the seller to see theirs, or as an admin to see every event at `GET /api/events`.
+5. As the seller, `POST /api/orders/{orderId}/complete`. The worker removes the reserved stock, and the buyer gets a "completed" notification. Or, as either party, `POST /api/orders/{orderId}/cancel` to see the reserved stock return to available.
+6. As a buyer, `POST /api/item-requests` with `{"itemName": "Tomatoes", "quantity": 3, "unit": "kg"}`, then as a seller create a listing containing tomatoes. The buyer is notified that the new listing may match their request.
 
 If the worker is stopped, step 3 stays `placed`: the event waits in its queue. Start the worker and the order is processed.
 
-See [docs/architecture/event-flow.md](../docs/architecture/event-flow.md) for the flow diagrams and [event-catalog.md](../docs/architecture/event-catalog.md) for every event.
+See [Docs/architecture/event-flow.md](../Docs/architecture/event-flow.md) for the flow diagrams and [event-catalog.md](../Docs/architecture/event-catalog.md) for every event.
 
 ## Database schema changes
 
@@ -242,7 +252,7 @@ After a service commits a change, it publishes an event on the bus it was given.
 2. Publish it from the relevant service, after the database change is committed.
 3. Add a handler in `app/events/handlers/`. Handlers must be safe to run twice for the same event, because RabbitMQ can redeliver a message.
 4. Add a `Subscription` line in `app/events/subscriptions.py`. The worker and the tests both use this list.
-5. Document it in `docs/architecture/event-catalog.md` and update `docs/architecture/event-flow.md`.
+5. Document it in `Docs/architecture/event-catalog.md` and update `Docs/architecture/event-flow.md`.
 6. Add tests in `tests/events/` and `tests/api/`.
 
 ## Testing

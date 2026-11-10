@@ -14,6 +14,7 @@ See Details on URL: `http://localhost:8000/docs`
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
 | POST | `/api/auth/register` | Register an account | 201, 409, 422 | |
+| POST | `/api/auth/register/seller` | Register a Seller and create their first store in one transaction | 201, 409, 422 | |
 | POST | `/api/auth/login` | Log in | 200, 401, 422 | |
 | GET | `/api/users/me` | Get the current account | 200, 401 | |
 | GET | `/api/buyers/me` | Get own buyer profile | 200, 401, 403, 404 | |
@@ -72,29 +73,42 @@ Product responses include `price` (original), `discountPercent` (zero without an
 
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
-| POST | `/api/orders` | Submit a multi-item order as an authenticated Buyer | 202, 400, 401, 403, 404, 422 | `OrderPlaced` |
+| POST | `/api/orders` | Submit a multi-item order as an authenticated Buyer. `storeId` is optional: the store comes from the products, which must all belong to one store (`400` otherwise) | 202, 400, 401, 403, 404, 422 | `OrderPlaced` |
 | GET | `/api/orders` | List the current Buyer's orders or orders assigned to the current Seller's stores | 200, 401 | |
 | GET | `/api/orders/{order_id}` | Get an order and its items as the Buyer or the Seller of the assigned store | 200, 401, 403, 404, 422 | |
+| POST | `/api/orders/{order_id}/complete` | Hand over a `reserved` order as the Seller of the assigned store | 200, 401, 403, 404, 409, 422 | `OrderCompleted` |
+| POST | `/api/orders/{order_id}/cancel` | Cancel a `placed` or `reserved` order as its Buyer or the Seller of the assigned store | 200, 401, 403, 404, 409, 422 | `OrderCancelled` |
 
 ## 7. Notification and Event APIs
 
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
-| GET | `/api/notifications` | List notifications created by the notification worker | 200 | |
-| GET | `/api/events` | List events recorded by the audit worker | 200 | |
+| GET | `/api/notifications` | List the current user's notifications, created by the notification worker | 200, 401 | |
+| GET | `/api/events` | List events recorded by the audit worker as an Admin | 200, 401, 403 | |
 
-## 8. Item Request APIs
+## 8. Review APIs
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| GET | `/api/reviews?storeId=1` | List a store's reviews, newest first | 200, 404, 422 | |
+| GET | `/api/reviews/{review_id}` | Get a review | 200, 404, 422 | |
+| POST | `/api/reviews` | Buyer JWT; create one review per buyer per store | 201, 400, 401, 403, 404, 422 | |
+| PATCH | `/api/reviews/{review_id}` | Buyer JWT; update an owned review | 200, 401, 403, 404, 422 | |
+| DELETE | `/api/reviews/{review_id}` | Buyer JWT; delete an owned review | 204, 401, 403, 404, 422 | |
+
+Create with `storeId`, an integer `rating` from 1 to 5, and an optional `comment` (up to 2000 characters). PATCH accepts `rating` and/or `comment`; `comment: null` clears the comment. Only active stores accept new reviews. Existing reviews remain readable and manageable after store deactivation. Purchase verification is not included.
+## 9. Item Request APIs
 
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
 | GET | `/api/item-requests` | List open requests as a Seller | 200, 401, 403 | |
 | GET | `/api/item-requests/mine` | List the current Buyer's requests, including fulfilled and cancelled requests | 200, 401, 403 | |
 | GET | `/api/item-requests/{request_id}` | Get an owned request as a Buyer, or an open request as a Seller | 200, 401, 403, 404, 422 | |
-| POST | `/api/item-requests` | Create a request as a Buyer | 201, 401, 403, 404, 422 | |
+| POST | `/api/item-requests` | Create a request as a Buyer | 201, 401, 403, 404, 422 | `ItemRequestCreated` |
 | PATCH | `/api/item-requests/{request_id}` | Update an owned request as a Buyer | 200, 401, 403, 404, 422 | |
 | DELETE | `/api/item-requests/{request_id}` | Cancel an owned request as a Buyer | 204, 401, 403, 404, 422 | |
 
-## 9. Admin APIs
+## 10. Admin APIs
 
 Admin permission is assigned through the `admins` table.
 Public registration does not grant Admin permission.

@@ -1,5 +1,7 @@
 # Item request business logic
 from app.core.db import engine
+from app.events.bus import EventBus
+from app.events.definitions import Event, EventName
 from app.repositories import item_requests as requests_repo
 from app.schemas.item_requests import ItemRequestCreate, ItemRequestUpdate
 from app.services.errors import ForbiddenError, NotFoundError
@@ -27,12 +29,27 @@ def get_request(request_id, user):
     return item_request
 
 
-def create_request(data: ItemRequestCreate, user_id):
+def create_request(data: ItemRequestCreate, user_id, bus: EventBus):
     with engine.begin() as connection:
         if not requests_repo.buyer_exists(connection, user_id):
             raise NotFoundError("Buyer profile not found")
         request_id = requests_repo.insert_request(connection, user_id, data.model_dump())
-        return requests_repo.get_request(connection, request_id)
+        item_request = requests_repo.get_request(connection, request_id)
+
+    # Publish after the commit. The notification consumer tells sellers what buyers want,
+    # so they can list surplus food instead of letting it go to waste.
+    bus.publish(Event(
+        name=EventName.ITEM_REQUEST_CREATED,
+        payload={
+            "request_id": request_id,
+            "buyer_user_id": user_id,
+            "item_name": item_request["item_name"],
+            "quantity": str(item_request["quantity"]),
+            "unit": item_request["unit"],
+            "max_unit_price": None if item_request["max_unit_price"] is None else str(item_request["max_unit_price"]),
+        },
+    ))
+    return item_request
 
 
 def owned_request(connection, request_id, user_id):

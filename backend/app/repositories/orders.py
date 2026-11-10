@@ -3,7 +3,7 @@ from sqlalchemy import text
 
 ORDER_COLUMNS = """
     id, buyer_user_id, store_id, buyer_name, total_amount,
-    status, status_reason, created_at, updated_at
+    status, status_reason, stock_reserved, created_at, updated_at
 """
 
 
@@ -53,6 +53,14 @@ def update_status(connection, order_id, status, reason=None):
         WHERE id = :id
     """)
     connection.execute(sql, {"id": order_id, "status": status, "reason": reason})
+
+
+def set_stock_reserved(connection, order_id, stock_reserved):
+    # TRUE while the order holds reserved stock in the inventory table.
+    connection.execute(
+        text("UPDATE orders SET stock_reserved = :stock_reserved WHERE id = :id"),
+        {"id": order_id, "stock_reserved": stock_reserved},
+    )
 
 
 def buyer_exists(connection, user_id):
