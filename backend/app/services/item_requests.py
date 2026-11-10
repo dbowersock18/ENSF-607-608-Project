@@ -22,10 +22,21 @@ def get_request(request_id, user):
         item_request = requests_repo.get_request(connection, request_id)
     if item_request is None:
         raise NotFoundError("Item request not found")
-    if user["role"] == "buyer" and item_request["buyer_user_id"] != user["id"]:
-        raise ForbiddenError("You do not own this item request")
-    if user["role"] == "seller" and item_request["status"] != "open":
-        raise NotFoundError("Item request not found")
+
+    is_owner = item_request["buyer_user_id"] == user["id"]
+    is_open = item_request["status"] == "open"
+
+    if user["role"] == "buyer":
+        if not is_owner:
+            raise ForbiddenError("You do not own this item request")
+    elif user["role"] == "seller":
+        if not is_open:
+            raise NotFoundError("Item request not found")
+    elif user["role"] == "admin":
+        if not is_owner and not is_open:
+            raise NotFoundError("Item request not found")
+    else:
+        raise ForbiddenError("Item request access is not allowed")
     return item_request
 
 

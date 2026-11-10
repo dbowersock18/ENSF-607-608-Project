@@ -6,6 +6,7 @@ from app.repositories import listings as listings_repo
 from app.services.errors import BadRequestError, NotFoundError, DuplicateAccountError
 from app.core.security import hash_password
 from app.schemas.admin import AdminCreate
+from app.repositories import reviews as reviews_repo
 
 
 def list_users():
@@ -61,6 +62,7 @@ def create_admin(data: AdminCreate):
             )
 
             admin_repo.insert_admin_profile(connection, user_id)
+            admin_repo.insert_business_profiles(connection, user_id, data.username)
             created_user = admin_repo.get_user(connection, user_id)
 
     except IntegrityError as error:
@@ -71,3 +73,13 @@ def create_admin(data: AdminCreate):
         raise # Raise the original exception if it is not a duplicate error.
 
     return created_user
+
+
+def delete_review(review_id):
+    with engine.begin() as connection:
+        review = reviews_repo.get_review(connection, review_id, lock=True)
+
+        if review is None:
+            raise NotFoundError("Review not found")
+
+        reviews_repo.delete_review(connection, review_id)

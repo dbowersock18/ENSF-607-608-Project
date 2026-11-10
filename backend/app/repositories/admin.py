@@ -64,3 +64,26 @@ def insert_admin_profile(connection, user_id):
         """),
         {"user_id": user_id},
     )
+
+
+def insert_business_profiles(connection, user_id, username):
+    # Create the buyer profile.
+    connection.execute(
+        text("""
+            INSERT INTO buyers (user_id)
+            VALUES (:user_id)
+        """),
+        {"user_id": user_id},
+    )
+
+    # Create the seller profile.
+    connection.execute(
+        text("""
+            INSERT INTO sellers (user_id, display_name)
+            VALUES (:user_id, :display_name)
+        """),
+        {
+            "user_id": user_id,
+            "display_name": username,
+        },
+    )

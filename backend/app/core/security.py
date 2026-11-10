@@ -85,7 +85,7 @@ def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(
 
 # Get the current buyer from the current user, return a dictionary.
 def get_current_buyer(user: dict = Depends(get_current_user)):
-    if user["role"] != "buyer":
+    if user["role"] not in ("buyer", "admin"):
         raise HTTPException(
             status_code=403,
             detail="Buyer account required",
@@ -95,7 +95,7 @@ def get_current_buyer(user: dict = Depends(get_current_user)):
 
 def get_current_seller(user: dict = Depends(get_current_user)):
     print("made it here in get_current_seller")
-    if user["role"] != "seller":
+    if user["role"] not in ("seller", "admin"):
         raise HTTPException(
             status_code=403,
             detail="Seller account required",
@@ -114,11 +114,10 @@ def get_current_admin(user: dict = Depends(get_current_user)):
     return user
 
 def get_current_market_user(user: dict = Depends(get_current_user)):
-    # Only buyers and sellers use the regular marketplace endpoints.
-    if user["role"] not in ("buyer", "seller"):
+    if user["role"] not in ("buyer", "seller", "admin"):
         raise HTTPException(
             status_code=403,
-            detail="Buyer or seller account required",
+            detail="Buyer, seller, or admin account required",
         )
 
     return user

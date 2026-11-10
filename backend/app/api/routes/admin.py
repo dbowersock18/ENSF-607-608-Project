@@ -1,5 +1,5 @@
 # admin api endpoints
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from app.core.security import get_current_admin
 from app.schemas.admin import AdminListing, AdminUser, StatusUpdate, AdminCreate
 from app.services import admin as admin_service
@@ -57,3 +57,15 @@ def create_admin(data: AdminCreate):
         return admin_service.create_admin(data)
     except DuplicateAccountError as error:
         raise HTTPException(status_code=409, detail=str(error)) from None
+
+
+@router.delete("/reviews/{review_id}", status_code=204,
+    responses={404: {"description": "Review not found"}},
+)
+def delete_review(review_id: int):
+    try:
+        admin_service.delete_review(review_id)
+    except NotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from None
+
+    return Response(status_code=204)
