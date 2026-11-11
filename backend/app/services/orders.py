@@ -180,7 +180,7 @@ def cancel_order(order_id, user, bus: EventBus):
             raise NotFoundError("Store not found")
         if user["role"] == "admin":
             is_owner = True
-        if user["role"] == "buyer":
+        elif user["role"] == "buyer":
             is_owner = order["buyer_user_id"] == user["id"]
         elif user["role"] == "seller":
             is_owner = store["seller_user_id"] == user["id"]

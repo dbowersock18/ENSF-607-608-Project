@@ -4,6 +4,7 @@ from app.core.security import get_current_admin
 from app.schemas.admin import AdminListing, AdminUser, StatusUpdate, AdminCreate
 from app.services import admin as admin_service
 from app.services.errors import BadRequestError, NotFoundError, DuplicateAccountError
+from app.schemas.item_requests import ItemRequest
 
 
 router = APIRouter(prefix="/api/admin", tags=["Admin"], dependencies=[Depends(get_current_admin)],
@@ -69,3 +70,8 @@ def delete_review(review_id: int):
         raise HTTPException(status_code=404, detail=str(error)) from None
 
     return Response(status_code=204)
+
+
+@router.get("/item-requests", response_model=list[ItemRequest])
+def list_item_requests():
+    return admin_service.list_item_requests()

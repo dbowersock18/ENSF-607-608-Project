@@ -23,6 +23,9 @@ def get_request(request_id, user):
     if item_request is None:
         raise NotFoundError("Item request not found")
 
+    if user["role"] == "admin":
+        return item_request
+
     is_owner = item_request["buyer_user_id"] == user["id"]
     is_open = item_request["status"] == "open"
 
@@ -31,9 +34,6 @@ def get_request(request_id, user):
             raise ForbiddenError("You do not own this item request")
     elif user["role"] == "seller":
         if not is_open:
-            raise NotFoundError("Item request not found")
-    elif user["role"] == "admin":
-        if not is_owner and not is_open:
             raise NotFoundError("Item request not found")
     else:
         raise ForbiddenError("Item request access is not allowed")

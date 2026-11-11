@@ -7,6 +7,12 @@ from app.services.errors import BadRequestError, NotFoundError, DuplicateAccount
 from app.core.security import hash_password
 from app.schemas.admin import AdminCreate
 from app.repositories import reviews as reviews_repo
+from app.repositories import item_requests as requests_repo
+
+
+def list_item_requests():
+    with engine.connect() as connection:
+        return requests_repo.list_all_requests(connection)
 
 
 def list_users():
