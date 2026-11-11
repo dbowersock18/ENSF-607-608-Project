@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
 
@@ -14,6 +14,65 @@ import { formatDate, money } from '@/utils/format'
 const marketStore = useMarketStore()
 const authStore = useAuthStore()
 
+// Current time, updated every second for reservation countdowns.
+const currentTime = ref(Date.now())
+
+let countdownInterval: ReturnType<typeof setInterval> | undefined
+
+let expiryRefreshInterval: ReturnType<typeof setInterval> | undefined
+let isRefreshingExpiredOrders = false
+
+function getReservationCountdown(
+  expiry: string | null
+): string {
+  if (!expiry) {
+    return 'Unavailable'
+  }
+
+  const remainingMs = new Date(expiry).getTime() - currentTime.value
+
+  if (Number.isNaN(remainingMs)) {
+    return 'Unavailable'
+  }
+
+  if (remainingMs <= 0) {
+    return 'Expired — processing'
+  }
+
+  const totalSeconds = Math.floor(remainingMs / 1000)
+
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const seconds = totalSeconds % 60
+
+  return [hours, minutes, seconds]
+    .map((value) => String(value).padStart(2, '0'))
+    .join(':')
+}
+
+// Add the new refresh function here.
+async function refreshExpiredReservations() {
+  const hasExpiredReservation = orders.value.some((order) => {
+    return (
+      order.status === 'reserved' &&
+      order.reservationExpiresAt !== null &&
+      new Date(order.reservationExpiresAt).getTime() <= Date.now()
+    )
+  })
+
+  if (!hasExpiredReservation || isRefreshingExpiredOrders) {
+    return
+  }
+
+  isRefreshingExpiredOrders = true
+
+  try {
+    await marketStore.loadOrders()
+  } finally {
+    isRefreshingExpiredOrders = false
+  }
+}
+
 const {
   orders,
   requests,
@@ -25,10 +84,28 @@ const {
  * Load orders and item requests.
  */
 onMounted(async () => {
+  countdownInterval = setInterval(() => {
+    currentTime.value = Date.now()
+  }, 1000)
+
+  expiryRefreshInterval = setInterval(() => {
+    void refreshExpiredReservations()
+  }, 10000)
+
   await Promise.all([
     marketStore.loadOrders(),
     marketStore.loadRequests(),
   ])
+})
+
+onUnmounted(() => {
+  if (countdownInterval) {
+    clearInterval(countdownInterval)
+  }
+
+  if (expiryRefreshInterval) {
+    clearInterval(expiryRefreshInterval)
+  }
 })
 
 /*
@@ -45,7 +122,8 @@ const FILTERS = {
 
   problems: (status: OrderStatus) =>
     status === 'cancelled' ||
-    status === 'payment-failed',
+    status === 'payment-failed' ||
+    status === 'expired',
 }
 
 type Filter = keyof typeof FILTERS
@@ -215,6 +293,7 @@ async function handleCancelOrder(orderId: number) {
               <th>Items</th>
               <th>Total</th>
               <th>Status</th>
+              <th>Reservation</th>
               <th>Manage Order</th>
             </tr>
           </thead>
@@ -250,6 +329,12 @@ async function handleCancelOrder(orderId: number) {
                 </span>
               </td>
               <td>
+                <span v-if="order.status === 'reserved'">
+                  {{ getReservationCountdown(order.reservationExpiresAt) }}
+                </span>
+                <span v-else>-</span>
+              </td>
+              <td>
                 <div class="order-actions">
                   <button v-if="order.status === 'reserved'" type="button" class="btn btn-danger btn-small"
                     @click="handleCancelOrder(order.orderId)">
@@ -260,7 +345,7 @@ async function handleCancelOrder(orderId: number) {
             </tr>
 
             <tr v-if="visibleOrders.length === 0">
-              <td colspan="7" class="empty">
+              <td colspan="8" class="empty">
                 No orders in this view.
               </td>
             </tr>
@@ -351,10 +436,7 @@ async function handleCancelOrder(orderId: number) {
 
                 <td>
                   <div class="request-actions">
-                    <button type="button" class="btn btn-small" d="
-                        request.status !== 'open' ||
-                        requestLoading
-                      " @click="startEditing(request)">
+                    <button type="button" class="btn btn-small" :disabled="request.status !== 'open' || requestLoading" @click="startEditing(request)">
                       Edit
                     </button>
 
@@ -544,6 +626,7 @@ h2 {
 
 .status-cancelled,
 .status-payment-failed,
+.status-expired,
 .request-status-cancelled,
 .request-status-canceled {
   background: #fee2e2;
