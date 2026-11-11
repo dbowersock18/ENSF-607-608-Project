@@ -13,10 +13,6 @@ const {
   usersLoading,
   usersError,
   updatingUserId,
-  reviews,
-  reviewsLoading,
-  reviewsError,
-  deletingReviewId,
   events,
   eventLoading,
   eventError,
@@ -58,14 +54,9 @@ function formatPayload(payload: EventPayload) {
 onMounted(async () => {
   await Promise.all([
     marketStore.loadUsers(),
-    marketStore.loadReviews(),
     marketStore.loadEvents(),
   ])
 })
-
-async function handleDeleteReview(reviewId: number) {
-  await marketStore.deleteReview(reviewId)
-}
 
 async function handleStatusChange(
   userId: number,
