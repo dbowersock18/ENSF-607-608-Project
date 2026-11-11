@@ -141,6 +141,21 @@ CREATE TABLE IF NOT EXISTS inventory (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
   
+-- Each buyer's saved cart is the set of their rows in this table.
+CREATE TABLE IF NOT EXISTS shopping_cart_items (
+    buyer_user_id INT NOT NULL,
+    product_id INT NOT NULL,
+    quantity DECIMAL(10, 3) NOT NULL,
+
+    PRIMARY KEY (buyer_user_id, product_id),
+    CONSTRAINT fk_cart_items_buyer
+        FOREIGN KEY (buyer_user_id) REFERENCES buyers(user_id),
+    CONSTRAINT fk_cart_items_product
+        FOREIGN KEY (product_id) REFERENCES products(id),
+    CONSTRAINT chk_cart_items_quantity CHECK (quantity > 0)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
+
 -- One reusable percentage promotion per product; deactivate it instead of deleting it.
 CREATE TABLE IF NOT EXISTS promotions (
     id INT AUTO_INCREMENT PRIMARY KEY,
