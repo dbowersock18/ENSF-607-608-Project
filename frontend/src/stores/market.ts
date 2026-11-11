@@ -40,7 +40,35 @@ export type CreateStoreInput = {
   }
 }
 
-// export const DELIVERY_FEE = 4
+export type EventPayload = Record<string, unknown>
+
+export type MarketEvent = {
+  eventId: string
+  name: string
+  payload: EventPayload
+  occurredAt: string
+  recordedAt: string
+}
+
+export type SiteUser = {
+  id: number
+  username: string
+  email: string | null
+  role: 'buyer' | 'seller'
+  isActive: boolean
+  isAdmin: boolean
+  createdAt: string
+}
+
+export type Review = {
+  id: number
+  buyerUserId: number
+  storeId: number
+  rating: number
+  comment: string
+  createdAt: string
+  updatedAt: string
+}
 
 /** Price after any promotion is applied. */
 export function salePrice(listing: Product): number {
@@ -63,10 +91,255 @@ async function fetchListingsFromApi(): Promise<Product[]> {
   return await res.json()
 }
 
-// Single source of data for the views. Everything is mock data for now; once the
-// API exists, replace the refs below with fetched results and the views keep working.
 export const useMarketStore = defineStore('market', () => {
+  // LOADS REVIEWS
+  const reviews = ref<Review[]>([])
+  const reviewsLoading = ref(false)
+  const reviewsError = ref<string | null>(null)
+  const deletingReviewId = ref<number | null>(null)
+  async function loadReviews() {
+    const auth = useAuthStore()
 
+    if (!auth.token) {
+      reviewsError.value = 'User must be logged in.'
+      reviews.value = []
+      return
+    }
+    reviewsLoading.value = true
+    reviewsError.value = null
+    try {
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/reviews',
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+        },
+      )
+      if (!response.ok) {
+        const errorBody = await response.text()
+        console.error('GET /api/reviews failed:', {
+          status: response.status,
+          body: errorBody,
+        })
+        throw new Error(
+          errorBody || `HTTP ${response.status}`,
+        )
+      }
+      reviews.value = await response.json()
+    } catch (error) {
+      console.error('Failed to load reviews:', error)
+
+      reviewsError.value =
+        error instanceof Error
+          ? error.message
+          : 'Unable to load reviews.'
+
+      reviews.value = []
+    } finally {
+      reviewsLoading.value = false
+    }
+  }
+  async function deleteReview(reviewId: number) {
+    const auth = useAuthStore()
+    if (!auth.token) {
+      reviewsError.value = 'User must be logged in.'
+      return false
+    }
+    deletingReviewId.value = reviewId
+    reviewsError.value = null
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:8000/api/admin/reviews/${reviewId}`,
+        {
+          method: 'DELETE',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+        },
+      )
+      if (!response.ok) {
+        const errorBody = await response.text()
+        console.error('DELETE review failed:', {
+          reviewId,
+          status: response.status,
+          body: errorBody,
+        })
+        if (response.status === 401) {
+          auth.logout()
+        }
+        throw new Error(
+          errorBody || `HTTP ${response.status}`,
+        )
+      }
+      reviews.value = reviews.value.filter(
+        (review) => review.id !== reviewId,
+      )
+      return true
+    } catch (error) {
+      console.error('Failed to delete review:', error)
+      reviewsError.value =
+        error instanceof Error
+          ? error.message
+          : 'Unable to delete review.'
+
+      return false
+    } finally {
+      deletingReviewId.value = null
+    }
+  }
+
+  // USER LIST API CALL
+  const users = ref<SiteUser[]>([])
+  const usersLoading = ref(false)
+  const usersError = ref<string | null>(null)
+  const updatingUserId = ref<number | null>(null)
+  async function loadUsers() {
+    const auth = useAuthStore()
+    if (!auth.token) {
+      usersError.value = 'User must be logged in.'
+      users.value = []
+      return
+    }
+    usersLoading.value = true
+    usersError.value = null
+    try {
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/admin/users',
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+        },
+      )
+      if (!response.ok) {
+        const errorBody = await response.text()
+        console.error('GET /api/admin/users failed:', {
+          status: response.status,
+          body: errorBody,
+        })
+        throw new Error(errorBody || `HTTP ${response.status}`)
+      }
+      users.value = await response.json()
+    } catch (error) {
+      console.error('Failed to load users:', error)
+      usersError.value =
+        error instanceof Error
+          ? error.message
+          : 'Unable to load users.'
+      users.value = []
+    } finally {
+      usersLoading.value = false
+    }
+  }
+  async function updateUserStatus(
+    userId: number,
+    isActive: boolean,
+  ) {
+    const auth = useAuthStore()
+    if (!auth.token) {
+      usersError.value = 'User must be logged in.'
+      return false
+    }
+    updatingUserId.value = userId
+    usersError.value = null
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:8000/api/admin/users/${userId}/status`,
+        {
+          method: 'PATCH',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+          body: JSON.stringify({
+            isActive,
+          }),
+        },
+      )
+      if (!response.ok) {
+        const errorBody = await response.text()
+        console.error('Update user status failed:', {
+          userId,
+          isActive,
+          responseStatus: response.status,
+          body: errorBody,
+        })
+        throw new Error(
+          errorBody || `HTTP ${response.status}`,
+        )
+      }
+      await loadUsers()
+      return true
+    } catch (error) {
+      console.error(
+        'Failed to update user status:',
+        error,
+      )
+      usersError.value =
+        error instanceof Error
+          ? error.message
+          : 'Unable to update user status.'
+
+      return false
+    } finally {
+      updatingUserId.value = null
+    }
+  }
+
+  // EVENT API CALL
+  const events = ref<MarketEvent[]>([])
+  const eventLoading = ref(false)
+  const eventError = ref<string | null>(null)
+  async function loadEvents() {
+    const auth = useAuthStore()
+    if (!auth.token) {
+      eventError.value = 'User must be logged in.'
+      events.value = []
+      return
+    }
+    eventLoading.value = true
+    eventError.value = null
+    try {
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/events',
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+        }
+      )
+      if (!response.ok) {
+        const errorBody = await response.text()
+        console.error('GET /api/events failed:', {
+          status: response.status,
+          body: errorBody,
+        })
+        if (response.status === 401) {
+          auth.logout()
+        }
+        throw new Error(`HTTP ${response.status}`)
+      }
+      events.value = await response.json()
+    } catch (err) {
+      console.error('Failed to load events:', err)
+      eventError.value =
+        err instanceof Error
+          ? err.message
+          : 'Unable to load events.'
+      events.value = []
+    } finally {
+      eventLoading.value = false
+    }
+  }
   // Below code explains how to fetch products
   // ref makes the value reactive. ie) any changes to products, updates the UI across the board
   // <Listing[]> this is typescript of an array of Listing objects
@@ -465,6 +738,22 @@ export const useMarketStore = defineStore('market', () => {
     loadListings,
     createStore,
     cancelOrder,
-    completeOrder
+    completeOrder,
+    events,
+    eventLoading,
+    eventError,
+    loadEvents,
+    users,
+    usersLoading,
+    usersError,
+    updatingUserId,
+    loadUsers,
+    updateUserStatus,
+    reviews,
+    reviewsLoading,
+    reviewsError,
+    deletingReviewId,
+    loadReviews,
+    deleteReview,
   }
 })

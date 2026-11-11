@@ -2,11 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ApiUnavailableError, apiPost, type ApiResponse } from '@/api/client'
 
-export type Role = 'buyer' | 'seller'
-
-// RECOMMEND TO DELETE NOT PART OF TEAM SETUP
-// /** Which side of the app an admin is looking at. Everyone else is always 'user'. */
-// export type ViewMode = 'user' | 'admin'
+export type Role = 'buyer' | 'seller' | 'admin'
 
 // Matches UserOutput from POST /api/auth/register in backend/app/api/routes/users.py.
 export interface User {
@@ -14,7 +10,9 @@ export interface User {
   username: string
   email: string | null
   role: Role
+  isAdmin: boolean
 }
+
 
 export interface RegisterInput {
   username: string
