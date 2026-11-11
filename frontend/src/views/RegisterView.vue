@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { useAuthStore, type Role } from '@/stores/auth'
+import { useAuthStore} from '@/stores/auth'
 import AuthLayout from '@/components/layout/AuthLayout.vue'
 import { useMarketStore } from '@/stores/market'
 const market = useMarketStore()
@@ -9,13 +9,27 @@ const market = useMarketStore()
 const auth = useAuthStore()
 const router = useRouter()
 
-const ROLES: { value: Role; title: string; text: string }[] = [
-  { value: 'buyer', title: 'I want to buy', text: 'Browse local produce, order and pick up.' },
-  { value: 'seller', title: 'I want to sell', text: 'List your harvest and manage orders.' },
+type RegistrationRole = 'buyer' | 'seller'
+
+const ROLES: {
+  value: RegistrationRole
+  title: string
+  text: string
+}[] = [
+  {
+    value: 'buyer',
+    title: 'I want to buy',
+    text: 'Browse local produce, order and pick up.',
+  },
+  {
+    value: 'seller',
+    title: 'I want to sell',
+    text: 'List your harvest and manage orders.',
+  },
 ]
 
 const form = reactive({
-  role: 'buyer' as Role,
+  role: 'buyer' as RegistrationRole,
   username: '',
   email: '',
   password: '',
@@ -63,16 +77,19 @@ const errors = computed(() => {
   if (form.confirm !== form.password) {
     e.confirm = 'Passwords do not match.'
   }
-  if (form.role === 'seller') {
-    if (!form.storeName.trim()) {
-      e.storeName = 'Enter a store name.'
-    }
-    if (!form.street.trim()) {
-      e.street = 'Enter a street address.'
-    }
-    if (!form.city.trim()) {
-      e.city = 'Enter a city.'
-    }
+  // Store name only applies to sellers
+  if (form.role === 'seller' && !form.storeName.trim()) {
+    e.storeName = 'Enter a store name.'
+  }
+  // Address applies to both buyers and sellers
+  if (!form.street.trim()) {
+    e.street = 'Enter a street address.'
+  }
+  if (!form.city.trim()) {
+    e.city = 'Enter a city.'
+  }
+  if (!form.postalCode.trim()) {
+    e.postalCode = 'Enter a postal code.'
   }
   return e
 })
@@ -125,6 +142,26 @@ async function submit() {
         },
       })
     }
+    if (form.role === 'buyer') {
+      const loginResult = await auth.login(
+        form.username,
+        form.password,
+      )
+      if (!loginResult.ok) {
+        serverError.value =
+          `Account created, but automatic login failed: ${loginResult.error}`
+        return
+      }
+      await market.updateBuyer({
+        address: {
+          street: form.street.trim(),
+          city: form.city.trim(),
+          province: 'AB',
+          postal_code: form.postalCode.trim(),
+          country: 'Canada',
+        },
+      })
+    }
 
     // 3. Registration complete
     router.push({
@@ -151,9 +188,6 @@ watch(
   (role) => {
     if (role === 'buyer') {
       form.storeName = ''
-      form.street = ''
-      form.city = ''
-      form.postalCode = ''
     }
   },
 )
@@ -171,34 +205,48 @@ watch(
         </label>
       </fieldset>
 
-      <template v-if="form.role === 'seller'">
-        <label>
-          Store name
-          <input v-model="form.storeName" type="text" placeholder="Enter your store name" />
-          <span v-if="submitted && errors.storeName" class="field-error">
-            {{ errors.storeName }}
-          </span>
-        </label>
-        <label>
-          Street address
-          <input v-model="form.street" type="text" autocomplete="street-address" placeholder="123 Main Street" />
-          <span v-if="submitted && errors.street" class="field-error">
-            {{ errors.street }}
-          </span>
-        </label>
-        <label>
-          City
-          <input v-model="form.city" type="text" autocomplete="address-level2" placeholder="Calgary" />
-          <span v-if="submitted && errors.city" class="field-error">
-            {{ errors.city }}
-          </span>
-        </label>
-        <label>
-          Postal code
-          <input v-model="form.postalCode" type="text" autocomplete="postal-code" placeholder="T2P 1J9" />
-        </label>
-      </template>
+      <label v-if="form.role === 'seller'">
+        Store name
 
+        <input v-model="form.storeName" type="text" placeholder="Enter your store name" />
+
+        <span v-if="submitted && errors.storeName" class="field-error">
+          {{ errors.storeName }}
+        </span>
+      </label>
+
+      <label>
+        Street address
+
+        <input v-model="form.street" type="text" autocomplete="street-address" placeholder="123 Main Street" />
+
+        <span v-if="submitted && errors.street" class="field-error">
+          {{ errors.street }}
+        </span>
+      </label>
+
+      <label>
+        City
+        <input v-model="form.city" type="text" autocomplete="address-level2" placeholder="Calgary" />
+        <span v-if="submitted && errors.city" class="field-error">
+          {{ errors.city }}
+        </span>
+      </label>
+      <label>
+        Province
+        <input type="text" value="AB" disabled />
+      </label>
+      <label>
+        Postal code
+        <input v-model="form.postalCode" type="text" autocomplete="postal-code" placeholder="T2P 1J9" />
+        <span v-if="submitted && errors.postalCode" class="field-error">
+          {{ errors.postalCode }}
+        </span>
+      </label>
+      <label>
+        Country
+        <input type="text" value="Canada" disabled />
+      </label>
       <label>
         Username
         <input v-model="form.username" type="text" autocomplete="username" autocapitalize="off" />
