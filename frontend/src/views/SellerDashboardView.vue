@@ -16,11 +16,15 @@ const {
   openRequests,
   openRequestsLoading,
   openRequestsError,
+  reviews,
+  reviewsLoading,
+  reviewsError,
   promotions,
   promotionsLoading,
   promotionsError,
   savingPromotionId,
   savingPromotionProductId,
+
   sellerListings,
   sellerListingsLoading,
   sellerListingsError,
@@ -110,7 +114,11 @@ onMounted(async () => {
   const stores = await response.json()
   sellerStore.value = stores[0] ?? null
   initializePromotionDrafts()
-
+  if (sellerStore.value) {
+    await marketStore.loadReviews(
+      sellerStore.value.id,
+    )
+  }
 })
 
 
@@ -322,627 +330,630 @@ async function handleDeactivatePromotion(
       </RouterLink>
     </header>
 
-    <div>
-      <div class="grid bottom-row">
+    <div class="grid bottom-row">
 
-        <!-- Inventory -->
-        <section class="card span-2">
-          <div class="table-head">
-            <div>
-              <h2>Inventory</h2>
-
-              <p class="section-description">
-                View inventory and manage product promotions.
-              </p>
-            </div>
+      <!-- Inventory -->
+      <section class="card span-2">
+        <div class="table-head">
+          <div>
+            <h2>Inventory</h2>
+            <p class="section-description">
+              View inventory and manage product promotions.
+            </p>
           </div>
+        </div>
 
-          <p v-if="promotionsError" class="table-error" role="alert">
-            {{ promotionsError }}
-          </p>
+        <p v-if="promotionsError" class="table-error" role="alert">
+          {{ promotionsError }}
+        </p>
 
-          <p v-if="
-            promotionsLoading &&
-            promotions.length === 0
-          " class="empty">
-            Loading promotions...
-          </p>
+        <p v-if="
+          promotionsLoading &&
+          promotions.length === 0
+        " class="empty">
+          Loading promotions...
+        </p>
 
-          <div class="table-scroll">
-            <table class="data-table inventory-table">
-              <thead>
-                <tr>
-                  <th>Product</th>
-                  <th>Listing Reference</th>
-                  <th>Available</th>
-                  <th>Price</th>
-                  <th>Status</th>
-                  <th>Promotion</th>
-                </tr>
-              </thead>
+        <div class="table-scroll">
+          <table class="data-table inventory-table">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Listing Reference</th>
+                <th>Available</th>
+                <th>Price</th>
+                <th>Status</th>
+                <th>Promotion</th>
+              </tr>
+            </thead>
 
-              <tbody>
-                <tr v-for="product in inventory" :key="product.id">
-                  <td>
-                    {{ product.name }}
-                  </td>
+            <tbody>
+              <tr v-for="product in inventory" :key="product.id">
+                <td>
+                  {{ product.name }}
+                </td>
 
-                  <td>
-                    {{ product.listingId }}
-                  </td>
+                <td>
+                  {{ product.listingId }}
+                </td>
 
-                  <td class="num">
-                    {{
-                      parseFloat(
-                        product.quantityAvailable,
-                      )
-                    }}
-                    {{ product.unit }}
-                  </td>
+                <td class="num">
+                  {{ parseFloat(product.quantityAvailable) }}
+                  {{ product.unit }}
+                </td>
 
-                  <td class="num">
-                    {{
-                      money(
-                        parseFloat(product.price),
-                      )
-                    }}/{{ product.unit }}
-                  </td>
+                <td class="num">
+                  {{ money(parseFloat(product.price)) }}/{{ product.unit }}
+                </td>
 
-                  <td>
-                    <StatusBadge :status="Number(
-                      product.quantityAvailable,
-                    ) > 0
+                <td>
+                  <StatusBadge :status="Number(product.quantityAvailable) > 0
                       ? 'good'
                       : 'warning'
-                      " :label="Number(
-                        product.quantityAvailable,
-                      ) > 0
+                    " :label="Number(product.quantityAvailable) > 0
                         ? 'In Stock'
                         : 'Out of Stock'
-                        " />
+                      " />
+                </td>
+
+                <td>
+                  <div class="promotion-cell">
+                    <span v-if="
+                      promotionForProduct(product.id)?.isActive
+                    " class="promotion-badge promotion-active">
+                      {{
+                        Number(
+                          promotionForProduct(product.id)
+                            ?.discountPercent
+                        )
+                      }}% off
+                    </span>
+
+                    <span v-else class="promotion-badge promotion-inactive">
+                      No active promotion
+                    </span>
+
+                    <div class="promotion-controls">
+                      <label class="promotion-input">
+                        <span class="visually-hidden">
+                          Discount percentage
+                        </span>
+
+                        <input v-model.number="promotionDrafts[product.id]
+                          " type="number" min="1" max="100" step="1" placeholder="%" />
+
+                        <span>%</span>
+                      </label>
+
+                      <button type="button" class="btn btn-primary btn-small" :disabled="savingPromotionProductId === product.id ||
+                        savingPromotionId ===
+                        promotionForProduct(product.id)?.id
+                        " @click="savePromotion(product.id)">
+                        {{
+                          promotionForProduct(product.id)?.isActive
+                            ? 'Update'
+                            : 'Create'
+                        }}
+                      </button>
+
+                      <button v-if="
+                        promotionForProduct(product.id)?.isActive
+                      " type="button" class="btn btn-danger btn-small" :disabled="savingPromotionId ===
+                          promotionForProduct(product.id)?.id
+                          " @click="
+                          handleDeactivatePromotion(product.id)
+                          ">
+                        Deactivate
+                      </button>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+
+              <tr v-if="inventory.length === 0">
+                <td colspan="6" class="empty">
+                  No inventory found.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Listings -->
+      <section class="card span-2">
+        <div class="table-head">
+          <div>
+            <h2>Listings</h2>
+
+            <p class="section-description">
+              Manage your marketplace listings.
+            </p>
+          </div>
+        </div>
+
+        <p v-if="sellerListingsError" class="table-error" role="alert">
+          {{ sellerListingsError }}
+        </p>
+
+        <p v-if="
+          sellerListingsLoading &&
+          sellerListings.length === 0
+        " class="empty">
+          Loading listings...
+        </p>
+
+        <div v-else class="table-scroll">
+          <table class="data-table listings-table">
+            <thead>
+              <tr>
+                <th>Listing</th>
+                <th>Title</th>
+                <th>Description</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th>Manage</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              <template v-for="listing in sellerListings" :key="listing.id">
+                <tr>
+                  <td>
+                    #{{ listing.id }}
                   </td>
 
                   <td>
-                    <div class="promotion-cell">
-                      <span v-if="
-                        promotionForProduct(product.id)
-                          ?.isActive
-                      " class="promotion-badge promotion-active">
-                        {{
-                          Number(
-                            promotionForProduct(product.id)
-                              ?.discountPercent,
-                          )
-                        }}% off
-                      </span>
-
-                      <span v-else class="promotion-badge promotion-inactive">
-                        No active promotion
-                      </span>
-
-                      <div class="promotion-controls">
-                        <label class="promotion-input">
-                          <span class="visually-hidden">
-                            Discount percentage
-                          </span>
-
-                          <input v-model.number="promotionDrafts[product.id]
-                            " type="number" min="1" max="100" step="1" placeholder="%" />
-
-                          <span>%</span>
-                        </label>
-
-                        <button type="button" class="btn btn-primary btn-small" :disabled="savingPromotionProductId ===
-                          product.id ||
-                          savingPromotionId ===
-                          promotionForProduct(product.id)
-                            ?.id
-                          " @click="
-                            savePromotion(product.id)
-                            ">
-                          {{
-                            promotionForProduct(product.id)
-                              ?.isActive
-                              ? 'Update'
-                              : 'Create'
-                          }}
-                        </button>
-
-                        <button v-if="
-                          promotionForProduct(product.id)
-                            ?.isActive
-                        " type="button" class="btn btn-danger btn-small" :disabled="savingPromotionId ===
-                          promotionForProduct(product.id)
-                            ?.id
-                          " @click="
-                      handleDeactivatePromotion(
-                        product.id,
-                      )
-                      ">
-                          Deactivate
-                        </button>
-                      </div>
-                    </div>
+                    {{ listing.title }}
                   </td>
-                </tr>
 
-                <tr v-if="inventory.length === 0">
-                  <td colspan="6" class="empty">
-                    No inventory found.
+                  <td>
+                    {{ listing.description || '-' }}
                   </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
 
-        <!-- Listings -->
-        <section class="card span-2">
-          <div class="table-head">
-            <div>
-              <h2>Listings</h2>
-
-              <p class="section-description">
-                Manage your marketplace listings.
-              </p>
-            </div>
-          </div>
-
-          <p v-if="sellerListingsError" class="table-error" role="alert">
-            {{ sellerListingsError }}
-          </p>
-
-          <p v-if="
-            sellerListingsLoading &&
-            sellerListings.length === 0
-          " class="empty">
-            Loading listings...
-          </p>
-
-          <div v-else class="table-scroll">
-            <table class="data-table listings-table">
-              <thead>
-                <tr>
-                  <th>Listing</th>
-                  <th>Title</th>
-                  <th>Description</th>
-                  <th>Status</th>
-                  <th>Created</th>
-                  <th>Manage</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                <template v-for="listing in sellerListings" :key="listing.id">
-                  <!-- Listing row -->
-                  <tr>
-                    <td>
-                      #{{ listing.id }}
-                    </td>
-                    <td>
-                      {{ listing.title }}
-                    </td>
-
-                    <td>
-                      {{
-                        listing.description ||
-                        '-'
-                      }}
-                    </td>
-
-                    <td>
-                      <span class="status-badge" :class="listing.isActive
+                  <td>
+                    <span class="status-badge" :class="listing.isActive
                         ? 'listing-active'
                         : 'listing-inactive'
-                        ">
-                        {{
-                          listing.isActive
-                            ? 'Active'
-                            : 'Inactive'
-                        }}
-                      </span>
-                    </td>
-
-                    <td>
-                      {{
-                        formatDate(
-                          listing.createdAt
-                        )
-                      }}
-                    </td>
-
-                    <td>
-                      <div class="listing-actions">
-                        <button type="button" class="btn btn-small" :disabled="!listing.isActive
-                          " @click="
-                            startEditingListing(
-                              listing
-                            )
-                            ">
-                          Edit
-                        </button>
-
-                        <button v-if="listing.isActive" type="button" class="btn btn-danger btn-small" :disabled="deactivatingListingId ===
-                          listing.id
-                          " @click="
-                            handleDeactivateListing(
-                              listing.id
-                            )
-                            ">
-                          {{
-                            deactivatingListingId ===
-                              listing.id
-                              ? 'Deactivating...'
-                              : 'Deactivate'
-                          }}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-
-                  <!-- Expanded listing/product editor -->
-                  <tr v-if="
-                    editingListingId ===
-                    listing.id
-                  " class="edit-row">
-                    <td colspan="6" class="edit-cell">
-                      <form class="listing-editor" @submit.prevent="
-                        saveListing(
-                          listing.id
-                        )
-                        ">
-                        <!-- Listing fields -->
-                        <div class="listing-fields">
-                          <label>
-                            Listing title
-
-                            <input v-model="listingForm.title
-                              " type="text" required />
-                          </label>
-
-                          <label>
-                            Listing description
-
-                            <input v-model="listingForm.description
-                              " type="text" />
-                          </label>
-                        </div>
-
-                        <!-- Products -->
-                        <div class="product-editor">
-                          <h3>
-                            Products
-                          </h3>
-
-                          <div v-for="(
-product,
-  index
-                            ) in listingForm.products" :key="product.id" class="product-edit-row">
-                            <div class="product-edit-title">
-                              Product
-                              {{ index + 1 }}
-                            </div>
-
-                            <label>
-                              Name
-
-                              <input v-model="product.name
-                                " type="text" required />
-                            </label>
-
-                            <label>
-                              Description
-
-                              <input v-model="product.description
-                                " type="text" />
-                            </label>
-
-                            <label>
-                              Category
-
-                              <input v-model="product.category
-                                " type="text" required />
-                            </label>
-
-                            <label>
-                              Price
-
-                              <input v-model.number="product.price
-                                " type="number" min="0.01" step="0.01" required />
-                            </label>
-
-                            <label>
-                              Unit
-
-                              <select v-model="product.unit
-                                ">
-                                <option value="kg">
-                                  kg
-                                </option>
-
-                                <option value="lb">
-                                  lb
-                                </option>
-
-                                <option value="each">
-                                  each
-                                </option>
-                              </select>
-                            </label>
-                          </div>
-
-                          <p v-if="
-                            listingForm.products
-                              .length === 0
-                          " class="empty-products">
-                            This listing has no
-                            products.
-                          </p>
-                        </div>
-
-                        <div class="edit-actions">
-                          <button type="button" class="btn btn-small" @click="
-                            stopEditingListing
-                          ">
-                            Close
-                          </button>
-
-                          <button type="submit" class="btn btn-primary btn-small" :disabled="updatingListingId ===
-                            listing.id
-                            ">
-                            {{
-                              updatingListingId ===
-                                listing.id
-                                ? 'Saving...'
-                                : 'Save Changes'
-                            }}
-                          </button>
-                        </div>
-                      </form>
-                    </td>
-                  </tr>
-                </template>
-
-                <tr v-if="
-                  sellerListings.length === 0
-                ">
-                  <td colspan="6" class="empty">
-                    You have no listings.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <!-- Orders -->
-        <section class="card span-2">
-          <div class="table-head">
-            <h2>Orders</h2>
-          </div>
-
-          <div class="table-scroll">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Order ID</th>
-                  <th>Date</th>
-                  <th>Buyer</th>
-                  <th>Items</th>
-                  <th>Total</th>
-                  <th>Status</th>
-                  <th>Order Action</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                <tr v-for="order in visible" :key="order.orderId">
-                  <td>
-                    #{{ order.orderId }}
-                  </td>
-
-                  <td>
-                    {{
-                      formatDate(
-                        order.createdAt
-                      )
-                    }}
-                  </td>
-
-                  <td>
-                    {{ order.buyerName }}
-                  </td>
-
-                  <td>
-                    <div v-for="item in order.items" :key="item.productId" class="order-item">
-                      <strong>
-                        {{ item.productName }}
-                      </strong>&nbsp;
-
-                      <span>
-                        {{
-                          Number(
-                            item.quantity
-                          )
-                        }}
-                        {{ item.unit }}
-                      </span>
-
-                      <span>
-                        @
-                        {{
-                          money(
-                            Number(
-                              item.unitPrice
-                            )
-                          )
-                        }}/{{ item.unit }}
-                      </span>
-
-                      <span>
-                        =
-                        {{
-                          money(
-                            Number(
-                              item.lineTotal
-                            )
-                          )
-                        }}
-                      </span>
-                    </div>
-                  </td>
-
-                  <td class="num">
-                    {{
-                      money(
-                        Number(
-                          order.totalAmount
-                        )
-                      )
-                    }}
-                  </td>
-
-                  <td>
-                    <span class="status-badge" :class="`status-${order.status}`
                       ">
-                      {{ order.status }}
+                      {{
+                        listing.isActive
+                          ? 'Active'
+                          : 'Inactive'
+                      }}
                     </span>
                   </td>
 
                   <td>
-                    <button v-if="
-                      order.status ===
-                      'reserved'
-                    " type="button" class="btn btn-primary btn-small" @click="
+                    {{ formatDate(listing.createdAt) }}
+                  </td>
+
+                  <td>
+                    <div class="listing-actions">
+                      <button type="button" class="btn btn-small" :disabled="!listing.isActive" @click="
+                        startEditingListing(listing)
+                        ">
+                        Edit
+                      </button>
+
+                      <button v-if="listing.isActive" type="button" class="btn btn-danger btn-small" :disabled="deactivatingListingId === listing.id
+                        " @click="
+                          handleDeactivateListing(listing.id)
+                          ">
+                        {{
+                          deactivatingListingId === listing.id
+                            ? 'Deactivating...'
+                            : 'Deactivate'
+                        }}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+
+                <!-- Listing Editor -->
+                <tr v-if="editingListingId === listing.id" class="edit-row">
+                  <td colspan="6" class="edit-cell">
+                    <form class="listing-editor" @submit.prevent="
+                      saveListing(listing.id)
+                      ">
+                      <div class="listing-fields">
+                        <label>
+                          Listing title
+
+                          <input v-model="listingForm.title" type="text" required />
+                        </label>
+
+                        <label>
+                          Listing description
+
+                          <input v-model="listingForm.description" type="text" />
+                        </label>
+                      </div>
+
+                      <div class="product-editor">
+                        <h3>Products</h3>
+
+                        <div v-for="(
+product,
+                              index
+                          ) in listingForm.products" :key="product.id" class="product-edit-row">
+                          <div class="product-edit-title">
+                            Product {{ index + 1 }}
+                          </div>
+
+                          <label>
+                            Name
+
+                            <input v-model="product.name" type="text" required />
+                          </label>
+
+                          <label>
+                            Description
+
+                            <input v-model="product.description" type="text" />
+                          </label>
+
+                          <label>
+                            Category
+
+                            <input v-model="product.category" type="text" required />
+                          </label>
+
+                          <label>
+                            Price
+
+                            <input v-model.number="product.price" type="number" min="0.01" step="0.01" required />
+                          </label>
+
+                          <label>
+                            Unit
+
+                            <select v-model="product.unit">
+                              <option value="kg">
+                                kg
+                              </option>
+
+                              <option value="lb">
+                                lb
+                              </option>
+
+                              <option value="each">
+                                each
+                              </option>
+                            </select>
+                          </label>
+                        </div>
+
+                        <p v-if="
+                          listingForm.products.length === 0
+                        " class="empty-products">
+                          This listing has no products.
+                        </p>
+                      </div>
+
+                      <div class="edit-actions">
+                        <button type="button" class="btn btn-small" @click="stopEditingListing">
+                          Close
+                        </button>
+
+                        <button type="submit" class="btn btn-primary btn-small" :disabled="updatingListingId === listing.id
+                          ">
+                          {{
+                            updatingListingId === listing.id
+                              ? 'Saving...'
+                              : 'Save Changes'
+                          }}
+                        </button>
+                      </div>
+                    </form>
+                  </td>
+                </tr>
+              </template>
+
+              <tr v-if="sellerListings.length === 0">
+                <td colspan="6" class="empty">
+                  You have no listings.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Open Item Requests -->
+      <section class="card span-2">
+        <div class="table-head">
+          <div>
+            <h2>Open Item Requests</h2>
+
+            <p class="section-description">
+              Items buyers are currently looking for.
+            </p>
+          </div>
+
+          <button type="button" class="btn btn-small" :disabled="openRequestsLoading"
+            @click="marketStore.loadOpenRequests">
+            {{
+              openRequestsLoading
+                ? 'Refreshing...'
+                : 'Refresh'
+            }}
+          </button>
+        </div>
+
+        <p v-if="openRequestsError" class="table-error" role="alert">
+          {{ openRequestsError }}
+        </p>
+
+        <p v-if="
+          openRequestsLoading &&
+          openRequests.length === 0
+        " class="empty">
+          Loading item requests...
+        </p>
+
+        <div v-else class="table-scroll">
+          <table class="data-table requests-table">
+            <thead>
+              <tr>
+                <th>Request</th>
+                <th>Buyer</th>
+                <th>Item</th>
+                <th>Description</th>
+                <th>Quantity</th>
+                <th>Max Unit Price</th>
+                <th>Status</th>
+                <th>Created</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              <tr v-for="request in openRequests" :key="request.id">
+                <td>
+                  #{{ request.id }}
+                </td>
+
+                <td>
+                  #{{ request.buyerUserId }}
+                </td>
+
+                <td>
+                  {{ request.itemName }}
+                </td>
+
+                <td>
+                  {{ request.description || '-' }}
+                </td>
+
+                <td>
+                  {{ Number(request.quantity) }}
+                  {{ request.unit }}
+                </td>
+
+                <td class="num">
+                  {{
+                    money(
+                      Number(request.maxUnitPrice)
+                    )
+                  }}/{{ request.unit }}
+                </td>
+
+                <td>
+                  <span class="status-badge request-open">
+                    {{ request.status }}
+                  </span>
+                </td>
+
+                <td>
+                  {{ formatDate(request.createdAt) }}
+                </td>
+              </tr>
+
+              <tr v-if="openRequests.length === 0">
+                <td colspan="8" class="empty">
+                  There are currently no open item requests.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Reviews -->
+      <section class="card span-2">
+        <div class="table-head">
+          <div>
+            <h2>Reviews</h2>
+
+            <p class="section-description">
+              Reviews submitted for your store.
+            </p>
+          </div>
+
+          <button v-if="sellerStore" type="button" class="btn btn-small" :disabled="reviewsLoading" @click="
+            marketStore.loadReviews(
+              sellerStore.id
+            )
+            ">
+            {{
+              reviewsLoading
+                ? 'Refreshing...'
+                : 'Refresh'
+            }}
+          </button>
+        </div>
+
+        <p v-if="reviewsError" class="table-error" role="alert">
+          {{ reviewsError }}
+        </p>
+
+        <p v-if="
+          reviewsLoading &&
+          reviews.length === 0
+        " class="empty">
+          Loading reviews...
+        </p>
+
+        <div v-else class="table-scroll">
+          <table class="data-table reviews-table">
+            <thead>
+              <tr>
+                <th>Review</th>
+                <th>Buyer</th>
+                <th>Rating</th>
+                <th>Comment</th>
+                <th>Created</th>
+                <th>Updated</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              <tr v-for="review in reviews" :key="review.id">
+                <td>
+                  #{{ review.id }}
+                </td>
+
+                <td>
+                  #{{ review.buyerUserId }}
+                </td>
+
+                <td>
+                  <span class="rating-badge">
+                    {{ review.rating }} / 5
+                  </span>
+                </td>
+
+                <td class="review-comment">
+                  {{ review.comment || '-' }}
+                </td>
+
+                <td>
+                  {{ formatDate(review.createdAt) }}
+                </td>
+
+                <td>
+                  {{ formatDate(review.updatedAt) }}
+                </td>
+              </tr>
+
+              <tr v-if="reviews.length === 0">
+                <td colspan="6" class="empty">
+                  No reviews have been submitted for this store.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Orders -->
+      <section class="card span-2">
+        <div class="table-head">
+          <h2>Orders</h2>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Order ID</th>
+                <th>Date</th>
+                <th>Buyer</th>
+                <th>Items</th>
+                <th>Total</th>
+                <th>Status</th>
+                <th>Order Action</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              <tr v-for="order in visible" :key="order.orderId">
+                <td>
+                  #{{ order.orderId }}
+                </td>
+
+                <td>
+                  {{ formatDate(order.createdAt) }}
+                </td>
+
+                <td>
+                  {{ order.buyerName }}
+                </td>
+
+                <td>
+                  <div v-for="item in order.items" :key="item.productId" class="order-item">
+                    <strong>
+                      {{ item.productName }}
+                    </strong>&nbsp;
+
+                    <span>
+                      {{ Number(item.quantity) }}
+                      {{ item.unit }}
+                    </span>
+
+                    <span>
+                      @
+                      {{
+                        money(
+                          Number(item.unitPrice)
+                        )
+                      }}/{{ item.unit }}
+                    </span>
+
+                    <span>
+                      =
+                      {{
+                        money(
+                          Number(item.lineTotal)
+                        )
+                      }}
+                    </span>
+                  </div>
+                </td>
+
+                <td class="num">
+                  {{
+                    money(
+                      Number(order.totalAmount)
+                    )
+                  }}
+                </td>
+
+                <td>
+                  <span class="status-badge" :class="`status-${order.status}`">
+                    {{ order.status }}
+                  </span>
+                </td>
+
+                <td>
+                  <button v-if="
+                    order.status === 'reserved'
+                  " type="button" class="btn btn-primary btn-small" @click="
                       handleCompleteOrder(
                         order.orderId
                       )
                       ">
-                      Complete Order
-                    </button>
+                    Complete Order
+                  </button>
 
-                    <span v-else>
-                      -
-                    </span>
-                  </td>
-                </tr>
+                  <span v-else>
+                    -
+                  </span>
+                </td>
+              </tr>
 
-                <tr v-if="
-                  visible.length === 0
-                ">
-                  <td colspan="7" class="empty">
-                    No orders for this store.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
+              <tr v-if="visible.length === 0">
+                <td colspan="7" class="empty">
+                  No orders for this store.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
 
-      </div>
     </div>
   </div>
-
-  <!-- Open Item Requests -->
-  <section class="card span-2">
-    <div class="table-head">
-      <div>
-        <h2>Open Item Requests</h2>
-
-        <p class="section-description">
-          Items buyers are currently looking for.
-        </p>
-      </div>
-
-      <button type="button" class="btn btn-small" :disabled="openRequestsLoading" @click="marketStore.loadOpenRequests">
-        {{
-          openRequestsLoading
-            ? 'Refreshing...'
-            : 'Refresh'
-        }}
-      </button>
-    </div>
-
-    <p v-if="openRequestsError" class="table-error" role="alert">
-      {{ openRequestsError }}
-    </p>
-
-    <p v-if="
-      openRequestsLoading &&
-      openRequests.length === 0
-    " class="empty">
-      Loading item requests...
-    </p>
-
-    <div v-else class="table-scroll">
-      <table class="data-table requests-table">
-        <thead>
-          <tr>
-            <th>Request</th>
-            <th>Buyer</th>
-            <th>Item</th>
-            <th>Description</th>
-            <th>Quantity</th>
-            <th>Max Unit Price</th>
-            <th>Status</th>
-            <th>Created</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          <tr v-for="request in openRequests" :key="request.id">
-            <td>
-              #{{ request.id }}
-            </td>
-
-            <td>
-              #{{ request.buyerUserId }}
-            </td>
-
-            <td>
-              <strong>
-                {{ request.itemName }}
-              </strong>
-            </td>
-
-            <td>
-              {{ request.description || '-' }}
-            </td>
-
-            <td>
-              {{ Number(request.quantity) }}
-              {{ request.unit }}
-            </td>
-
-            <td class="num">
-              {{
-                money(
-                  Number(request.maxUnitPrice)
-                )
-              }}/{{ request.unit }}
-            </td>
-
-            <td>
-              <span class="status-badge request-open">
-                {{ request.status }}
-              </span>
-            </td>
-
-            <td>
-              {{ formatDate(request.createdAt) }}
-            </td>
-          </tr>
-
-          <tr v-if="openRequests.length === 0">
-            <td colspan="8" class="empty">
-              There are currently no open item requests.
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
 </template>
 
 
@@ -1223,5 +1234,29 @@ h2 {
 .request-open {
   background: #dbeafe;
   color: #1e40af;
+}
+
+.reviews-table th,
+.reviews-table td {
+  text-align: center;
+}
+
+.review-comment {
+  min-width: 220px;
+  max-width: 450px;
+  text-align: left !important;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.rating-badge {
+  display: inline-flex;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.72rem;
+  font-weight: 650;
+  white-space: nowrap;
 }
 </style>

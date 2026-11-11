@@ -952,51 +952,59 @@ export const useMarketStore = defineStore('market', () => {
   const reviewsLoading = ref(false)
   const reviewsError = ref<string | null>(null)
   const deletingReviewId = ref<number | null>(null)
-  async function loadReviews() {
-    const auth = useAuthStore()
+ async function loadReviews(storeId: number) {
+  const auth = useAuthStore()
 
-    if (!auth.token) {
-      reviewsError.value = 'User must be logged in.'
-      reviews.value = []
-      return
-    }
-    reviewsLoading.value = true
-    reviewsError.value = null
-    try {
-      const response = await fetch(
-        'http://127.0.0.1:8000/api/reviews',
-        {
-          method: 'GET',
-          headers: {
-            Accept: 'application/json',
-            Authorization: `Bearer ${auth.token}`,
-          },
-        },
-      )
-      if (!response.ok) {
-        const errorBody = await response.text()
-        console.error('GET /api/reviews failed:', {
-          status: response.status,
-          body: errorBody,
-        })
-        throw new Error(
-          errorBody || `HTTP ${response.status}`,
-        )
-      }
-      reviews.value = await response.json()
-    } catch (error) {
-      console.error('Failed to load reviews:', error)
-
-      reviewsError.value =
-        error instanceof Error
-          ? error.message
-          : 'Unable to load reviews.'
-
-      reviews.value = []
-    } finally {
-      reviewsLoading.value = false
-    }
+  if (!auth.token) {
+    reviewsError.value = 'User must be logged in.'
+    reviews.value = []
+    return
   }
+
+  reviewsLoading.value = true
+  reviewsError.value = null
+
+  try {
+    const response = await fetch(
+      `http://127.0.0.1:8000/api/reviews?storeId=${storeId}`,
+      {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${auth.token}`,
+        },
+      },
+    )
+
+    if (!response.ok) {
+      const errorBody = await response.text()
+
+      console.error('GET /api/reviews failed:', {
+        storeId,
+        status: response.status,
+        body: errorBody,
+      })
+
+      throw new Error(
+        errorBody || `HTTP ${response.status}`,
+      )
+    }
+
+    reviews.value = await response.json()
+  } catch (error) {
+    console.error('Failed to load reviews:', error)
+
+    reviewsError.value =
+      error instanceof Error
+        ? error.message
+        : 'Unable to load reviews.'
+
+    reviews.value = []
+  } finally {
+    reviewsLoading.value = false
+  }
+}
+
   async function deleteReview(reviewId: number) {
     const auth = useAuthStore()
     if (!auth.token) {
