@@ -5,12 +5,14 @@ from decimal import Decimal
 
 from sqlalchemy import text
 
+from app.events.handlers.inventory import expire_reservation
 from app.events.definitions import Event, EventName
 from app.repositories import listings as listings_repo
 from app.repositories import products as products_repo
 from app.repositories import inventory as inventory_repo
 from app.repositories import orders as orders_repo
 from app.services import orders as orders_service
+from worker.main import process_expired_reservations
 
 
 def create_listing_and_order(db, stock, ordered):
@@ -293,3 +295,130 @@ def test_order_completed_delivered_twice_removes_stock_once(db, bus):
 
     assert read(db, "SELECT quantity_available FROM inventory WHERE product_id = :id", id=product_id) == 6
     assert read(db, "SELECT quantity_reserved FROM inventory WHERE product_id = :id", id=product_id) == 0
+
+def test_expired_reservation_releases_stock(db, bus):
+    # Create an order and reserve four units.
+    _, product_id, order_id, placed = create_listing_and_order(
+        db, stock=10, ordered=4
+    )
+
+    bus.publish(placed)
+
+    # Confirm the order initially holds reserved stock.
+    assert read(
+        db, "SELECT status FROM orders WHERE id = :id", id=order_id
+    ) == "reserved"
+
+    assert read(
+        db,
+        "SELECT quantity_available FROM inventory WHERE product_id = :id",
+        id=product_id,
+    ) == 6
+
+    assert read(
+        db,
+        "SELECT quantity_reserved FROM inventory WHERE product_id = :id",
+        id=product_id,
+    ) == 4
+
+    # Simulate the one-hour reservation deadline having passed.
+    with db.begin() as connection:
+        connection.execute(
+            text("""
+                UPDATE orders
+                SET reservation_expires_at =
+                    DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 MINUTE)
+                WHERE id = :id
+            """),
+            {"id": order_id},
+        )
+
+    # Process the expired reservation.
+    expire_reservation(order_id)
+
+    # The order should now be expired.
+    assert read(
+        db, "SELECT status FROM orders WHERE id = :id", id=order_id
+    ) == "expired"
+
+    # The reservation flag should be cleared.
+    assert read(
+        db,
+        "SELECT stock_reserved FROM orders WHERE id = :id",
+        id=order_id,
+    ) == 0
+
+    # All four units should return to available inventory.
+    assert read(
+        db,
+        "SELECT quantity_available FROM inventory WHERE product_id = :id",
+        id=product_id,
+    ) == 10
+
+    assert read(
+        db,
+        "SELECT quantity_reserved FROM inventory WHERE product_id = :id",
+        id=product_id,
+    ) == 0
+
+    # Processing the same expiry again must not release stock twice.
+    expire_reservation(order_id)
+
+    assert read(
+        db,
+        "SELECT quantity_available FROM inventory WHERE product_id = :id",
+        id=product_id,
+    ) == 10
+
+    assert read(
+        db,
+        "SELECT quantity_reserved FROM inventory WHERE product_id = :id",
+        id=product_id,
+    ) == 0
+
+
+def test_worker_processes_expired_reservations(db, bus):
+    # Create an order and reserve four units.
+    _, product_id, order_id, placed = create_listing_and_order(
+        db, stock=10, ordered=4
+    )
+
+    bus.publish(placed)
+
+    # Move the reservation deadline into the past.
+    with db.begin() as connection:
+        connection.execute(
+            text("""
+                UPDATE orders
+                SET reservation_expires_at =
+                    DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 MINUTE)
+                WHERE id = :id
+            """),
+            {"id": order_id},
+        )
+
+    # Confirm the worker's query can find this expired reservation.
+    with db.connect() as connection:
+        expired_orders = orders_repo.get_expired_reservations(connection)
+
+    assert order_id in [order["id"] for order in expired_orders]
+
+    # Run the worker's expiry-processing function.
+    process_expired_reservations()
+
+    # Confirm that the worker processed the order.
+    assert read(
+        db, "SELECT status FROM orders WHERE id = :id", id=order_id
+    ) == "expired"
+
+    assert read(
+        db,
+        "SELECT quantity_available FROM inventory WHERE product_id = :id",
+        id=product_id,
+    ) == 10
+
+    assert read(
+        db,
+        "SELECT quantity_reserved FROM inventory WHERE product_id = :id",
+        id=product_id,
+    ) == 0

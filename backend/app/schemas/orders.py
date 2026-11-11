@@ -32,6 +32,7 @@ class OrderItem(ApiModel):
     # The total price for this item (unit_price * quantity)
     line_total: Decimal
 
+
 class Order(ApiModel):
     order_id: int = Field(validation_alias="id")
     buyer_name: str
@@ -44,3 +45,7 @@ class Order(ApiModel):
     status_reason: str | None
     created_at: datetime
     updated_at: datetime
+
+    # Stock reservation timestamps.
+    reserved_at: datetime | None = None
+    reservation_expires_at: datetime | None = None

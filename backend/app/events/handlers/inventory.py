@@ -9,6 +9,7 @@
 # orders.stock_reserved records whether an order is holding reserved stock. Each handler
 # checks and updates it in the same transaction as the stock, so stock is reserved and
 # released exactly once per order, even if RabbitMQ delivers an event twice.
+from sqlalchemy import text
 from app.core.db import engine
 from app.events.bus import EventBus
 from app.events.definitions import Event, EventName
@@ -49,6 +50,8 @@ def reserve_stock(event: Event, bus: EventBus) -> None:
 
             orders_repo.update_status(connection, order_id, "reserved")
             orders_repo.set_stock_reserved(connection, order_id, True)
+            orders_repo.set_reservation_expiry(connection, order_id)
+
             outcome = Event(name=EventName.ORDER_RESERVED, payload=event.payload)
         else:
             orders_repo.update_status(connection, order_id, "cancelled", reason)
@@ -80,4 +83,52 @@ def settle_reserved_stock(order_id, update_inventory) -> None:
         for item in orders_repo.get_items(connection, order_id):
             update_inventory(connection, item["product_id"], item["quantity"])
 
+        orders_repo.set_stock_reserved(connection, order_id, False)
+
+
+def expire_reservation(order_id) -> None:
+    """Release stock and expire an order whose reservation deadline has passed."""
+    with engine.begin() as connection:
+        # Lock the order so expiry cannot race with checkout or cancellation.
+        order = orders_repo.get_order(connection, order_id, lock=True)
+
+        # Recheck after acquiring the lock.
+        if order is None or order["status"] != "reserved":
+            return
+
+        if not order["stock_reserved"]:
+            return
+
+        # Use the database clock to check the deadline.
+        is_expired = connection.execute(
+            text("""
+                SELECT reservation_expires_at IS NOT NULL
+                    AND reservation_expires_at <= CURRENT_TIMESTAMP
+                FROM orders
+                WHERE id = :id
+            """),
+            {"id": order_id},
+        ).scalar()
+
+        if not is_expired:
+            return
+
+        # Return every reserved item to available inventory.
+        for item in orders_repo.get_items(connection, order_id):
+            released = inventory_repo.release_reserved_stock(
+                connection, item["product_id"], item["quantity"]
+            )
+
+            if released is False:
+                raise RuntimeError(
+                    f"Could not release stock for product {item['product_id']}"
+                )
+
+        # Mark the order expired and clear its reservation flag.
+        orders_repo.update_status(
+            connection,
+            order_id,
+            "expired",
+            "Reservation expired after one hour",
+        )
         orders_repo.set_stock_reserved(connection, order_id, False)

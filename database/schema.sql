@@ -190,11 +190,13 @@ CREATE TABLE IF NOT EXISTS orders (
     store_id INT NOT NULL,
     total_amount DECIMAL(20, 2) NOT NULL,
     buyer_name VARCHAR(100) NOT NULL,
-    status ENUM('placed', 'reserved', 'completed', 'cancelled', 'payment-failed') NOT NULL DEFAULT 'placed',
+    status ENUM('placed', 'reserved', 'completed', 'cancelled', 'expired', 'payment-failed') NOT NULL DEFAULT 'placed',
     status_reason VARCHAR(255) NULL,
     stock_reserved BOOLEAN NOT NULL DEFAULT FALSE,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    reserved_at DATETIME NULL,
+    reservation_expires_at DATETIME NULL,
 
     PRIMARY KEY (id),
     CONSTRAINT fk_orders_buyer
