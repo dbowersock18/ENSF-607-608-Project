@@ -63,7 +63,7 @@ class UserOutput(BaseModel):
     id: int
     username: str
     email: EmailStr | None
-    role: Literal["buyer", "seller"]
+    role: Literal["buyer", "seller", "admin"]
     is_admin: bool = False
 
 # Input model for registering a seller together with their first store.
@@ -367,7 +367,7 @@ def login(data: LoginInput):
         user = connection.execute(
             text("""
                 SELECT u.id, u.username, u.email, u.role, u.password_hash, u.is_active,
-                EXISTS (SELECT 1 FROM admins a WHERE a.user_id = u.id) AS is_admin
+                     (u.role = 'admin') AS is_admin
                 FROM users u
                 WHERE u.username = :username
             """),

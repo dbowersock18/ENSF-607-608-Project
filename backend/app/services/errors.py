@@ -13,6 +13,9 @@ class BadRequestError(Exception):
     pass
 
 
+class DuplicateAccountError(Exception):
+    pass
+
 
 class ConflictError(Exception):
     # The request is valid, but not allowed in the record's current state
