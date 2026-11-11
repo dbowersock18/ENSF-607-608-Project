@@ -70,6 +70,118 @@ export type Review = {
   updatedAt: string
 }
 
+export type SellerStoreAddress = {
+  street: string
+  city: string
+  province: string
+  postalCode: string
+  country: string
+}
+
+export type SellerStore = {
+  id: number
+  name: string
+  sellerUserId: number
+  address: SellerStoreAddress
+}
+
+export type UpdateSellerStoreInput = {
+  display_name: string
+  address: {
+    street: string
+    city: string
+    province: string
+    postal_code: string
+    country: string
+  }
+}
+
+export type BuyerAddress = {
+  street: string
+  city: string
+  province: string
+  postalCode: string
+  country: string
+}
+
+export type BuyerProfile = {
+  id: number
+  buyerUserId: number
+  address: BuyerAddress
+}
+
+export type UpdateBuyerInput = {
+  address: {
+    street: string
+    city: string
+    province: string
+    postal_code: string
+    country: string
+  }
+}
+
+export type UpdateListingInput = {
+  title: string
+  description: string
+  isActive?: boolean
+}
+
+export type SellerListingProduct = {
+  id: number
+  sellerUserId: number
+  name: string
+  description: string
+  category: string
+  isActive: boolean
+  createdAt: string
+  listingId: number
+  price: string
+  discountPercent: string
+  salePrice: string
+  unit: string
+  quantityAvailable: string
+  quantityReserved: string
+}
+
+export type SellerListing = {
+  id: number
+  storeId: number
+  storeName: string
+  title: string
+  description: string
+  isActive: boolean
+  createdAt: string
+  products: SellerListingProduct[]
+}
+
+export type UpdateProductInput = {
+  name: string
+  description: string
+  category: string
+  isActive: boolean
+  price: number
+  unit: string
+}
+
+export type Promotion = {
+  id: number
+  productId: number
+  sellerUserId: number
+  discountPercent: string
+  isActive: boolean
+  createdAt: string
+}
+
+export type CreatePromotionInput = {
+  productId: number
+  discountPercent: number
+}
+
+export type UpdatePromotionInput = {
+  discountPercent: number
+  isActive: boolean
+}
+
 /** Price after any promotion is applied. */
 export function salePrice(listing: Product): number {
   // return listing.price * (1 - (listing.discountPercent ?? 0) / 100)
@@ -92,24 +204,303 @@ async function fetchListingsFromApi(): Promise<Product[]> {
 }
 
 export const useMarketStore = defineStore('market', () => {
-  // LOADS REVIEWS
-  const reviews = ref<Review[]>([])
-  const reviewsLoading = ref(false)
-  const reviewsError = ref<string | null>(null)
-  const deletingReviewId = ref<number | null>(null)
-  async function loadReviews() {
+  // 
+  
+  // PROMOTIONS
+  const promotions = ref<Promotion[]>([])
+  const promotionsLoading = ref(false)
+  const promotionsError = ref<string | null>(null)
+  const savingPromotionId = ref<number | null>(null)
+  const savingPromotionProductId = ref<number | null>(null)
+  async function loadPromotions() {
     const auth = useAuthStore()
 
     if (!auth.token) {
-      reviewsError.value = 'User must be logged in.'
-      reviews.value = []
+      promotionsError.value =
+        'User must be logged in.'
+
+      promotions.value = []
       return
     }
-    reviewsLoading.value = true
-    reviewsError.value = null
+
+    promotionsLoading.value = true
+    promotionsError.value = null
+
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/reviews',
+        'http://127.0.0.1:8000/api/promotions',
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+        },
+      )
+
+      if (!response.ok) {
+        const errorBody = await response.text()
+
+        console.error('GET /api/promotions failed:', {
+          status: response.status,
+          body: errorBody,
+        })
+
+        if (response.status === 401) {
+          auth.logout()
+        }
+
+        throw new Error(
+          errorBody || `HTTP ${response.status}`,
+        )
+      }
+
+      promotions.value = await response.json()
+    } catch (error) {
+      console.error(
+        'Failed to load promotions:',
+        error,
+      )
+
+      promotionsError.value =
+        error instanceof Error
+          ? error.message
+          : 'Unable to load promotions.'
+
+      promotions.value = []
+    } finally {
+      promotionsLoading.value = false
+    }
+  }
+  async function createPromotion(
+    input: CreatePromotionInput,
+  ) {
+    const auth = useAuthStore()
+
+    if (!auth.token) {
+      promotionsError.value =
+        'User must be logged in.'
+
+      return false
+    }
+
+    savingPromotionProductId.value =
+      input.productId
+
+    promotionsError.value = null
+
+    try {
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/promotions',
+        {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+          body: JSON.stringify(input),
+        },
+      )
+
+      if (!response.ok) {
+        const errorBody = await response.text()
+
+        console.error('POST /api/promotions failed:', {
+          input,
+          status: response.status,
+          body: errorBody,
+        })
+
+        if (response.status === 401) {
+          auth.logout()
+        }
+
+        throw new Error(
+          errorBody || `HTTP ${response.status}`,
+        )
+      }
+
+      await Promise.all([
+        loadPromotions(),
+        loadListings(),
+      ])
+
+      return true
+    } catch (error) {
+      console.error(
+        'Failed to create promotion:',
+        error,
+      )
+
+      promotionsError.value =
+        error instanceof Error
+          ? error.message
+          : 'Unable to create promotion.'
+
+      return false
+    } finally {
+      savingPromotionProductId.value = null
+    }
+  }
+  async function updatePromotion(
+    promotionId: number,
+    input: UpdatePromotionInput,
+  ) {
+    const auth = useAuthStore()
+
+    if (!auth.token) {
+      promotionsError.value =
+        'User must be logged in.'
+
+      return false
+    }
+
+    savingPromotionId.value = promotionId
+    promotionsError.value = null
+
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:8000/api/promotions/${promotionId}`,
+        {
+          method: 'PATCH',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+          body: JSON.stringify(input),
+        },
+      )
+
+      if (!response.ok) {
+        const errorBody = await response.text()
+
+        console.error('PATCH promotion failed:', {
+          promotionId,
+          input,
+          status: response.status,
+          body: errorBody,
+        })
+
+        if (response.status === 401) {
+          auth.logout()
+        }
+
+        throw new Error(
+          errorBody || `HTTP ${response.status}`,
+        )
+      }
+
+      await Promise.all([
+        loadPromotions(),
+        loadListings(),
+      ])
+
+      return true
+    } catch (error) {
+      console.error(
+        'Failed to update promotion:',
+        error,
+      )
+
+      promotionsError.value =
+        error instanceof Error
+          ? error.message
+          : 'Unable to update promotion.'
+
+      return false
+    } finally {
+      savingPromotionId.value = null
+    }
+  }
+  async function deactivatePromotion(
+    promotionId: number,
+  ) {
+    const auth = useAuthStore()
+
+    if (!auth.token) {
+      promotionsError.value =
+        'User must be logged in.'
+
+      return false
+    }
+
+    savingPromotionId.value = promotionId
+    promotionsError.value = null
+
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:8000/api/promotions/${promotionId}`,
+        {
+          method: 'DELETE',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+        },
+      )
+
+      if (!response.ok) {
+        const errorBody = await response.text()
+
+        console.error('DELETE promotion failed:', {
+          promotionId,
+          status: response.status,
+          body: errorBody,
+        })
+
+        if (response.status === 401) {
+          auth.logout()
+        }
+
+        throw new Error(
+          errorBody || `HTTP ${response.status}`,
+        )
+      }
+
+      await Promise.all([
+        loadPromotions(),
+        loadListings(),
+      ])
+
+      return true
+    } catch (error) {
+      console.error(
+        'Failed to deactivate promotion:',
+        error,
+      )
+
+      promotionsError.value =
+        error instanceof Error
+          ? error.message
+          : 'Unable to deactivate promotion.'
+
+      return false
+    } finally {
+      savingPromotionId.value = null
+    }
+  }
+  // SELLER LISTINGS
+  const sellerListings = ref<SellerListing[]>([])
+  const sellerListingsLoading = ref(false)
+  const sellerListingsError = ref<string | null>(null)
+  const updatingListingId = ref<number | null>(null)
+  const deactivatingListingId = ref<number | null>(null)
+  async function loadSellerListings() {
+    const auth = useAuthStore()
+    if (!auth.token) {
+      sellerListingsError.value =
+        'User must be logged in.'
+
+      sellerListings.value = []
+      return
+    }
+    sellerListingsLoading.value = true
+    sellerListingsError.value = null
+    try {
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/listings/mine',
         {
           method: 'GET',
           headers: {
@@ -120,28 +511,500 @@ export const useMarketStore = defineStore('market', () => {
       )
       if (!response.ok) {
         const errorBody = await response.text()
-        console.error('GET /api/reviews failed:', {
-          status: response.status,
-          body: errorBody,
-        })
+        console.error(
+          'GET /api/listings/mine failed:',
+          {
+            status: response.status,
+            body: errorBody,
+          },
+        )
+        if (response.status === 401) {
+          auth.logout()
+        }
         throw new Error(
           errorBody || `HTTP ${response.status}`,
         )
       }
-      reviews.value = await response.json()
+      sellerListings.value = await response.json()
     } catch (error) {
-      console.error('Failed to load reviews:', error)
-
-      reviewsError.value =
+      console.error(
+        'Failed to load seller listings:',
+        error,
+      )
+      sellerListingsError.value =
         error instanceof Error
           ? error.message
-          : 'Unable to load reviews.'
+          : 'Unable to load listings.'
 
-      reviews.value = []
+      sellerListings.value = []
     } finally {
-      reviewsLoading.value = false
+      sellerListingsLoading.value = false
     }
   }
+  async function updateListing(
+    listingId: number,
+    update: UpdateListingInput,
+  ) {
+    const auth = useAuthStore()
+
+    if (!auth.token) {
+      sellerListingsError.value =
+        'User must be logged in.'
+      return false
+    }
+
+    updatingListingId.value = listingId
+    sellerListingsError.value = null
+
+    try {
+      console.log('PATCH listing ID:', listingId)
+      console.log('PATCH listing payload:', update)
+
+      const response = await fetch(
+        `http://127.0.0.1:8000/api/listings/${listingId}`,
+        {
+          method: 'PATCH',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+          body: JSON.stringify(update),
+        },
+      )
+
+      const responseBody = await response.text()
+
+      console.log('PATCH response:', {
+        status: response.status,
+        body: responseBody,
+      })
+
+      if (!response.ok) {
+        throw new Error(
+          responseBody || `HTTP ${response.status}`,
+        )
+      }
+
+      // Reload the listings from the database
+      await loadSellerListings()
+
+      // Reload inventory too because product values may have changed
+      await loadListings()
+
+      return true
+    } catch (error) {
+      console.error(
+        'Failed to update listing:',
+        error,
+      )
+
+      sellerListingsError.value =
+        error instanceof Error
+          ? error.message
+          : 'Unable to update listing.'
+
+      return false
+    } finally {
+      updatingListingId.value = null
+    }
+  }
+  async function deactivateListing(
+    listingId: number,
+  ) {
+    const auth = useAuthStore()
+    if (!auth.token) {
+      sellerListingsError.value =
+        'User must be logged in.'
+
+      return false
+    }
+    deactivatingListingId.value = listingId
+    sellerListingsError.value = null
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:8000/api/listings/${listingId}`,
+        {
+          method: 'DELETE',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+        },
+      )
+      if (!response.ok) {
+        const errorBody = await response.text()
+        console.error('DELETE listing failed:', {
+          listingId,
+          status: response.status,
+          body: errorBody,
+        })
+
+        if (response.status === 401) {
+          auth.logout()
+        }
+        throw new Error(
+          errorBody || `HTTP ${response.status}`,
+        )
+      }
+      await loadSellerListings()
+      await loadListings()
+      return true
+    } catch (error) {
+      console.error(
+        'Failed to deactivate listing:',
+        error,
+      )
+      sellerListingsError.value =
+        error instanceof Error
+          ? error.message
+          : 'Unable to deactivate listing.'
+      return false
+    } finally {
+      deactivatingListingId.value = null
+    }
+  }
+  async function updateProduct(
+    productId: number,
+    update: UpdateProductInput,
+  ) {
+    const auth = useAuthStore()
+
+    if (!auth.token) {
+      throw new Error(
+        'User must be logged in to update a product.'
+      )
+    }
+
+    const response = await fetch(
+      `http://127.0.0.1:8000/api/products/${productId}`,
+      {
+        method: 'PATCH',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${auth.token}`,
+        },
+        body: JSON.stringify(update),
+      },
+    )
+
+    if (!response.ok) {
+      const errorBody = await response.text()
+
+      console.error('PATCH product failed:', {
+        productId,
+        status: response.status,
+        body: errorBody,
+      })
+
+      throw new Error(
+        errorBody || `HTTP ${response.status}`,
+      )
+    }
+
+    return true
+  }
+  // UPDATES BUYER
+  // BUYER PROFILE / ADDRESS
+  const buyerProfile = ref<BuyerProfile | null>(null)
+  const buyerProfileLoading = ref(false)
+  const buyerProfileError = ref<string | null>(null)
+  const buyerProfileSaving = ref(false)
+
+  async function loadBuyerProfile() {
+    const auth = useAuthStore()
+
+    if (!auth.token) {
+      buyerProfileError.value = 'User must be logged in.'
+      buyerProfile.value = null
+      return
+    }
+
+    buyerProfileLoading.value = true
+    buyerProfileError.value = null
+
+    try {
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/buyers/me',
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+        },
+      )
+
+      if (!response.ok) {
+        const errorBody = await response.text()
+
+        console.error('GET /api/buyers/me failed:', {
+          status: response.status,
+          body: errorBody,
+        })
+
+        if (response.status === 401) {
+          auth.logout()
+        }
+
+        throw new Error(
+          errorBody || `HTTP ${response.status}`,
+        )
+      }
+
+      buyerProfile.value = await response.json()
+
+    } catch (error) {
+      console.error(
+        'Failed to load buyer profile:',
+        error,
+      )
+
+      buyerProfileError.value =
+        error instanceof Error
+          ? error.message
+          : 'Unable to load buyer information.'
+
+      buyerProfile.value = null
+
+    } finally {
+      buyerProfileLoading.value = false
+    }
+  }
+
+  async function updateBuyer(
+    update: UpdateBuyerInput,
+  ) {
+    const auth = useAuthStore()
+
+    if (!auth.token) {
+      buyerProfileError.value =
+        'User must be logged in.'
+
+      return false
+    }
+
+    buyerProfileSaving.value = true
+    buyerProfileError.value = null
+
+    try {
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/buyers/me',
+        {
+          method: 'PUT',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+          body: JSON.stringify(update),
+        },
+      )
+      if (!response.ok) {
+        const errorBody = await response.text()
+        console.error('PUT /api/buyers/me failed:', {
+          status: response.status,
+          body: errorBody,
+        })
+        if (response.status === 401) {
+          auth.logout()
+        }
+        throw new Error(
+          errorBody || `HTTP ${response.status}`,
+        )
+      }
+      // Reload the buyer profile so Settings immediately
+      // contains the updated address.
+      await loadBuyerProfile()
+      return true
+    } catch (error) {
+      console.error(
+        'Failed to update buyer:',
+        error,
+      )
+      buyerProfileError.value =
+        error instanceof Error
+          ? error.message
+          : 'Unable to update buyer address.'
+
+      return false
+    } finally {
+      buyerProfileSaving.value = false
+    }
+  }
+  // EDITS SELLER'S STORE
+  const sellerStore = ref<SellerStore | null>(null)
+  const sellerStoreLoading = ref(false)
+  const sellerStoreError = ref<string | null>(null)
+  const sellerStoreSaving = ref(false)
+  async function loadSellerStore() {
+    const auth = useAuthStore()
+    if (!auth.token) {
+      sellerStoreError.value = 'User must be logged in.'
+      sellerStore.value = null
+      return
+    }
+    sellerStoreLoading.value = true
+    sellerStoreError.value = null
+    try {
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/stores/mine',
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+        },
+      )
+      if (!response.ok) {
+        const errorBody = await response.text()
+
+        console.error('GET /api/stores/mine failed:', {
+          status: response.status,
+          body: errorBody,
+        })
+        if (response.status === 401) {
+          auth.logout()
+        }
+
+        throw new Error(
+          errorBody || `HTTP ${response.status}`,
+        )
+      }
+      const stores: SellerStore[] = await response.json()
+      sellerStore.value = stores[0] ?? null
+    } catch (error) {
+      console.error('Failed to load seller store:', error)
+      sellerStoreError.value =
+        error instanceof Error
+          ? error.message
+          : 'Unable to load store information.'
+
+      sellerStore.value = null
+    } finally {
+      sellerStoreLoading.value = false
+    }
+  }
+  async function updateSellerStore(
+    update: UpdateSellerStoreInput,
+  ) {
+    const auth = useAuthStore()
+
+    if (!auth.token) {
+      sellerStoreError.value = 'User must be logged in.'
+      return false
+    }
+
+    sellerStoreSaving.value = true
+    sellerStoreError.value = null
+
+    try {
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/sellers/me',
+        {
+          method: 'PUT',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+          body: JSON.stringify(update),
+        },
+      )
+
+      if (!response.ok) {
+        const errorBody = await response.text()
+
+        console.error('PUT /api/sellers/me failed:', {
+          status: response.status,
+          body: errorBody,
+        })
+
+        if (response.status === 401) {
+          auth.logout()
+        }
+
+        throw new Error(
+          errorBody || `HTTP ${response.status}`,
+        )
+      }
+
+      await loadSellerStore()
+
+      return true
+    } catch (error) {
+      console.error('Failed to update seller store:', error)
+
+      sellerStoreError.value =
+        error instanceof Error
+          ? error.message
+          : 'Unable to update store.'
+
+      return false
+    } finally {
+      sellerStoreSaving.value = false
+    }
+  }
+  // LOADS REVIEWS
+  const reviews = ref<Review[]>([])
+  const reviewsLoading = ref(false)
+  const reviewsError = ref<string | null>(null)
+  const deletingReviewId = ref<number | null>(null)
+ async function loadReviews(storeId: number) {
+  const auth = useAuthStore()
+
+  if (!auth.token) {
+    reviewsError.value = 'User must be logged in.'
+    reviews.value = []
+    return
+  }
+
+  reviewsLoading.value = true
+  reviewsError.value = null
+
+  try {
+    const response = await fetch(
+      `http://127.0.0.1:8000/api/reviews?storeId=${storeId}`,
+      {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${auth.token}`,
+        },
+      },
+    )
+
+    if (!response.ok) {
+      const errorBody = await response.text()
+
+      console.error('GET /api/reviews failed:', {
+        storeId,
+        status: response.status,
+        body: errorBody,
+      })
+
+      throw new Error(
+        errorBody || `HTTP ${response.status}`,
+      )
+    }
+
+    reviews.value = await response.json()
+  } catch (error) {
+    console.error('Failed to load reviews:', error)
+
+    reviewsError.value =
+      error instanceof Error
+        ? error.message
+        : 'Unable to load reviews.'
+
+    reviews.value = []
+  } finally {
+    reviewsLoading.value = false
+  }
+}
+
   async function deleteReview(reviewId: number) {
     const auth = useAuthStore()
     if (!auth.token) {
@@ -475,6 +1338,78 @@ export const useMarketStore = defineStore('market', () => {
       orderLoading.value = false
     }
   }
+  // expands functionality of item request
+  const openRequests = ref<ItemRequest[]>([])
+const openRequestsLoading = ref(false)
+const openRequestsError = ref<string | null>(null)
+async function loadOpenRequests() {
+  const auth = useAuthStore()
+
+  if (!auth.token) {
+    openRequestsError.value =
+      'User must be logged in.'
+
+    openRequests.value = []
+    return
+  }
+
+  openRequestsLoading.value = true
+  openRequestsError.value = null
+
+  try {
+    const response = await fetch(
+      'http://127.0.0.1:8000/api/item-requests',
+      {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${auth.token}`,
+        },
+      },
+    )
+
+    if (!response.ok) {
+      const errorBody = await response.text()
+
+      console.error(
+        'GET /api/item-requests failed:',
+        {
+          status: response.status,
+          body: errorBody,
+        },
+      )
+
+      if (response.status === 401) {
+        auth.logout()
+      }
+
+      throw new Error(
+        errorBody || `HTTP ${response.status}`,
+      )
+    }
+
+    const data: ItemRequest[] =
+      await response.json()
+
+    openRequests.value = data.filter(
+      (request) => request.status === 'open',
+    )
+  } catch (error) {
+    console.error(
+      'Failed to load open requests:',
+      error,
+    )
+
+    openRequestsError.value =
+      error instanceof Error
+        ? error.message
+        : 'Unable to load item requests.'
+
+    openRequests.value = []
+  } finally {
+    openRequestsLoading.value = false
+  }
+}
 
   // Below code fetches item requests for the logged-in buyer
   const requests = ref<ItemRequest[]>([])
@@ -729,6 +1664,10 @@ export const useMarketStore = defineStore('market', () => {
     requestError,
     updateRequest,
     cancelRequest,
+    openRequests,
+openRequestsLoading,
+openRequestsError,
+loadOpenRequests,
     cart,
     cartCount,
     cartTotal,
@@ -755,5 +1694,35 @@ export const useMarketStore = defineStore('market', () => {
     deletingReviewId,
     loadReviews,
     deleteReview,
+    sellerStore,
+    sellerStoreLoading,
+    sellerStoreError,
+    sellerStoreSaving,
+    loadSellerStore,
+    updateSellerStore,
+    buyerProfile,
+    buyerProfileLoading,
+    buyerProfileError,
+    buyerProfileSaving,
+    loadBuyerProfile,
+    updateBuyer,
+    sellerListings,
+    sellerListingsLoading,
+    sellerListingsError,
+    updatingListingId,
+    deactivatingListingId,
+    loadSellerListings,
+    updateListing,
+    deactivateListing,
+    updateProduct,
+    promotions,
+    promotionsLoading,
+    promotionsError,
+    savingPromotionId,
+    savingPromotionProductId,
+    loadPromotions,
+    createPromotion,
+    updatePromotion,
+    deactivatePromotion,
   }
 })
