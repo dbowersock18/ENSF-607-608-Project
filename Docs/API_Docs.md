@@ -119,3 +119,12 @@ Public registration does not grant Admin permission.
 | PATCH | `/api/admin/users/{user_id}/status` | Activate or deactivate an ordinary user account | 200, 400, 401, 403, 404, 422 | |
 | GET | `/api/admin/listings` | List listings, including inactive records | 200, 401, 403 | |
 | PATCH | `/api/admin/listings/{listing_id}/status` | Activate or deactivate a listing | 200, 401, 403, 404, 422 | |
+
+## 11. Shopping Cart APIs
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| GET | `/api/cart` | Load the authenticated buyer's saved cart | 200, 401, 403 | |
+| PUT | `/api/cart` | Replace the authenticated buyer's saved cart | 200, 401, 403, 404, 422 | |
+
+Send `{"items":[{"productId":1,"quantity":2}]}` to save the cart, or `{"items":[]}` to clear it. A cart accepts up to 50 distinct products with positive quantities. Products from multiple stores can be saved together. Submit one order per store through the existing Order API and save the remaining cart items after checkout. The cart stores product IDs and quantities. Availability, pricing, and stock reservation are handled during order placement and processing.
