@@ -2,11 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { ApiUnavailableError, apiPost, type ApiResponse } from '@/api/client'
 
-export type Role = 'buyer' | 'seller'
-
-// RECOMMEND TO DELETE NOT PART OF TEAM SETUP
-// /** Which side of the app an admin is looking at. Everyone else is always 'user'. */
-// export type ViewMode = 'user' | 'admin'
+export type Role = 'buyer' | 'seller' | 'admin'
 
 // Matches UserOutput from POST /api/auth/register in backend/app/api/routes/users.py.
 export interface User {
@@ -14,7 +10,9 @@ export interface User {
   username: string
   email: string | null
   role: Role
+  isAdmin: boolean
 }
+
 
 export interface RegisterInput {
   username: string
@@ -101,45 +99,45 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function register(input: RegisterInput) {
-  try {
-    const response = await fetch(
-      'http://127.0.0.1:8000/api/auth/register',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
+    try {
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/auth/register',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            username: input.username.trim().toLowerCase(),
+            email: input.email.trim() || null,
+            password: input.password,
+            role: input.role,
+          }),
         },
-        body: JSON.stringify({
-          username: input.username.trim().toLowerCase(),
-          email: input.email.trim() || null,
-          password: input.password,
-          role: input.role,
-        }),
-      },
-    )
+      )
 
-    const data = await response.json()
+      const data = await response.json()
 
-    if (!response.ok) {
+      if (!response.ok) {
+        return {
+          ok: false,
+          error: data.detail || data.message || 'Registration failed',
+        }
+      }
+
+      return {
+        ok: true,
+        user: data,
+      }
+    } catch (err) {
+      console.error(err)
+
       return {
         ok: false,
-        error: data.detail || data.message || 'Registration failed',
+        error: 'Could not connect to server',
       }
     }
-
-    return {
-      ok: true,
-      user: data,
-    }
-  } catch (err) {
-    console.error(err)
-
-    return {
-      ok: false,
-      error: 'Could not connect to server',
-    }
   }
-}
 
   // POST /api/auth/login. Expected to return { access_token, token_type, user? } once the
   // route exists; until then a demo login is used so the screens can be shown.
@@ -160,26 +158,84 @@ export const useAuthStore = defineStore('auth', () => {
     } catch (error) {
       if (!(error instanceof ApiUnavailableError)) throw error
     }
-    return {ok:false, error: "Could not connect to server"}
+    return { ok: false, error: "Could not connect to server" }
   }
-  
 
- function logout() {
-  user.value = null
-  token.value = null
-  demo.value = false
-  writeSession(null)
-}
 
-return {
-  user,
-  token,
-  demo,
-  isLoggedIn,
-  isSeller,
-  register,
-  login,
-  logout,
-  updateProfile,
-}
+  function logout() {
+    user.value = null
+    token.value = null
+    demo.value = false
+    writeSession(null)
+  }
+
+  const profileSaving = ref(false)
+  const profileError = ref<string | null>(null)
+
+  async function updateEmail(email: string) {
+    if (!token.value || !user.value) {
+      profileError.value = 'User must be logged in.'
+      return false
+    }
+
+    profileSaving.value = true
+    profileError.value = null
+
+    try {
+      const response = await fetch(
+        'http://127.0.0.1:8000/api/users/me',
+        {
+          method: 'PATCH',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token.value}`,
+          },
+          body: JSON.stringify({
+            email: email.trim() || null,
+          }),
+        },
+      )
+      if (!response.ok) {
+        const errorBody = await response.text()
+        console.error('PATCH /api/users/me failed:', {
+          status: response.status,
+          body: errorBody,
+        })
+        throw new Error(
+          errorBody || `HTTP ${response.status}`,
+        )
+      }
+      const updatedUser: User = await response.json()
+      user.value = updatedUser
+      save()
+      return true
+    } catch (error) {
+      console.error('Failed to update email:', error)
+
+      profileError.value =
+        error instanceof Error
+          ? error.message
+          : 'Unable to update email.'
+
+      return false
+    } finally {
+      profileSaving.value = false
+    }
+  }
+
+  return {
+    user,
+    token,
+    demo,
+    isLoggedIn,
+    isSeller,
+    register,
+    login,
+    logout,
+    updateProfile,
+    updateEmail,
+    profileSaving,
+    profileError
+  }
 })

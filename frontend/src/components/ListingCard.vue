@@ -3,7 +3,11 @@ import type { Product } from '@/data/Data'
 import { money } from '@/utils/format'
 
 // Props: listing from backend
-defineProps<{ product: Product; preview?: boolean; seller?:boolean }>()
+defineProps<{
+  product: Product
+  preview?: boolean
+  buyingDisabled?: boolean
+}>()
 defineEmits<{ add: [id: number] }>()
 </script>
 
@@ -12,11 +16,11 @@ defineEmits<{ add: [id: number] }>()
   <article class="card product">
     <h2>{{ product.name }}</h2>
 
-    <div class= "category">
-      <strong> {{ product.category}} </strong>
+    <div class="category">
+      <strong> {{ product.category }} </strong>
     </div>
 
-    <div class = "store">
+    <div class="store">
       <strong> {{ product.description }}</strong>
     </div>
 
@@ -26,23 +30,16 @@ defineEmits<{ add: [id: number] }>()
     </div>
 
     <div class="meta">
-      <span>{{ parseFloat(product.quantityAvailable) }} {{product.unit}} available</span>
+      <span>{{ parseFloat(product.quantityAvailable) }} {{ product.unit }} available</span>
     </div>
-
-    <button
-      type="button"
-      class="btn btn-primary"
-      :disabled="preview || seller || (parseFloat(product.quantityAvailable)) <= 0"
-      @click="$emit('add', product.id)"
-    >
+    <button type="button" class="btn btn-primary" :disabled="preview ||
+      buyingDisabled ||
+      parseFloat(product.quantityAvailable) <= 0
+      " @click="$emit('add', product.id)">
       {{
-        seller
-          ? 'Seller disabled'
-          : !preview && (parseFloat(product.quantityAvailable)) <= 0
-            ? 'Sold out'
-            : 'Add to cart'
-      }}
-    </button>
+        buyingDisabled
+          ? 'Buying disabled'
+          : !preview && parseFloat(product.quantityAvailable) <= 0 ? 'Sold out' : 'Add to cart' }} </button>
   </article>
 </template>
 

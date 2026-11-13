@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
 import { useMarketStore } from '@/stores/market'
 import { CATEGORIES, type Category } from '@/data/Data'
 import { money } from '@/utils/format'
 import ListingCard from '@/components/ListingCard.vue'
-import { onMounted } from 'vue'
-import {useAuthStore} from '@/stores/auth'
+import { useAuthStore } from '@/stores/auth'
 
 const store = useMarketStore()
 const { products, cartCount, cartTotal } = storeToRefs(store)
@@ -20,29 +19,32 @@ const LOCATIONS = ['<5km', '<20km>', '<100km>']
 // Filtering based on seller below
 const authStore = useAuthStore()
 const { user } = storeToRefs(authStore)
-const isSeller = computed(() => user.value?.role === 'seller')
+const buyingDisabled = computed(() =>
+  user.value?.role === 'seller' ||
+  user.value?.role === 'admin'
+)
 
 // "Expiring soon" first by default, so near-expiry produce sells before it is wasted.
 const visible = computed(() => {
   const term = search.value.trim().toLowerCase()
 
-return products.value
-  // filter based on description
-  .filter((l) => !term || l.name.toLowerCase().includes(term))
-  // filter based on price
-  .sort((a, b) =>
-    sort.value === 'price'
-      ? parseFloat(a.price) - parseFloat(b.price)
-      : a.id - b.id
-  )
-  // filter based on cateogry
-  .filter(
+  return products.value
+    // filter based on description
+    .filter((l) => !term || l.name.toLowerCase().includes(term))
+    // filter based on price
+    .sort((a, b) =>
+      sort.value === 'price'
+        ? parseFloat(a.price) - parseFloat(b.price)
+        : a.id - b.id
+    )
+    // filter based on cateogry
+    .filter(
       (p) =>
         category.value === 'All' ||
         p.category === category.value
     )
     // filter sold / no inventory items
-  .filter((p) => Number(p.quantityAvailable) > 0)
+    .filter((p) => Number(p.quantityAvailable) > 0)
 })
 
 const market = useMarketStore()
@@ -59,28 +61,19 @@ onMounted(() => {
         <h1>Marketplace</h1>
         <p>Fresh produce from local farms. Discounted items are close to their best-before date.</p>
       </div>
-        <RouterLink
-          v-if="!isSeller"
-          to="/cart"
-          class="cart"
-          aria-live="polite"
-        >
-          <span class="cart-count">{{ cartCount }}</span>
-          <span>{{ cartCount === 1 ? 'item' : 'items' }} in cart</span>
-          <strong>{{ money(cartTotal) }}</strong>
-          <span class="go">View cart →</span>
-        </RouterLink>
+      <RouterLink v-if="!buyingDisabled" to="/cart" class="cart" aria-live="polite">
+        <span class="cart-count">{{ cartCount }}</span>
+        <span>{{ cartCount === 1 ? 'item' : 'items' }} in cart</span>
+        <strong>{{ money(cartTotal) }}</strong>
+        <span class="go">View cart →</span>
+      </RouterLink>
 
-        <div
-          v-else
-          class="cart cart-disabled"
-          aria-disabled="true"
-        >
-          <span class="cart-count">{{ cartCount }}</span>
-          <span>{{ cartCount === 1 ? 'item' : 'items' }} in cart</span>
-          <strong>{{ money(cartTotal) }}</strong>
-          <span class="go">View cart →</span>
-        </div>
+      <div v-else class="cart cart-disabled" aria-disabled="true">
+        <span class="cart-count">{{ cartCount }}</span>
+        <span>{{ cartCount === 1 ? 'item' : 'items' }} in cart</span>
+        <strong>{{ money(cartTotal) }}</strong>
+        <span class="go">View cart →</span>
+      </div>
     </header>
 
     <div class="filters">
@@ -107,7 +100,8 @@ onMounted(() => {
     </div>
 
     <section class="listings">
-      <ListingCard v-for="l in visible" :key="l.id" :product="l" :seller="isSeller" @add="store.addToCart" />
+      <ListingCard v-for="l in visible" :key="l.id" :product="l" :buying-disabled="buyingDisabled"
+        @add="store.addToCart" />
       <p v-if="visible.length === 0" class="empty">No listings match your search.</p>
     </section>
   </div>

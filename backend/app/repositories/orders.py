@@ -27,12 +27,12 @@ def get_order(connection, order_id, lock=False):
     return dict(row) if row else None
 
 
-def list_orders(connection, user_id, role, limit=50):
+def list_orders(connection, user_id, role, limit=200):
     sql = f"SELECT {ORDER_COLUMNS} FROM orders"
 
     if role == "buyer":
         sql += " WHERE buyer_user_id = :user_id"
-    else:
+    elif role == "seller":
         sql += """
             WHERE store_id IN (
                 SELECT id
@@ -40,6 +40,8 @@ def list_orders(connection, user_id, role, limit=50):
                 WHERE seller_user_id = :user_id
             )
         """
+    elif role != "admin":
+        raise ValueError("Unsupported order role")
 
     sql += " ORDER BY id DESC LIMIT :limit"
     rows = connection.execute(text(sql), {"user_id": user_id, "limit": limit}).mappings().all()

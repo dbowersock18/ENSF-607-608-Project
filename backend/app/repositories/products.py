@@ -7,7 +7,7 @@ PRODUCT_COLUMNS = """
     p.name, p.description, p.category,
     p.price, p.unit, p.is_active, p.created_at,
     0 as discount_percent,
-    ROUND(p.price) AS sale_price,
+    ROUND(p.price, 2) AS sale_price,
     i.quantity_available, i.quantity_reserved,
     l.store_id,
     l.is_active AS listing_active,

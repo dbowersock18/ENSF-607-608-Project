@@ -90,3 +90,15 @@ def find_matches_for_listing(connection, listing_id):
         {"listing_id": listing_id},
     ).mappings().all()
     return [dict(row) for row in rows]
+
+
+def list_all_requests(connection):
+    rows = connection.execute(
+        text(f"""
+            SELECT {REQUEST_COLUMNS}
+            FROM item_requests
+            ORDER BY id DESC
+        """)).mappings().all()
+
+    return [dict(row) for row in rows]
+

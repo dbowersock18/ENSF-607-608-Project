@@ -124,11 +124,12 @@ def get_order(order_id: int, user):
         if user["role"] == "buyer":
             if order["buyer_user_id"] != user["id"]:
                 raise ForbiddenError("You do not own this order")
-        else:
+        elif user["role"] == "seller":
             store = stores_repo.get_store(connection, order["store_id"])
             if store is None or store["seller_user_id"] != user["id"]:
                 raise ForbiddenError("You do not own this order")
-
+        elif user["role"] != "admin":
+            raise ForbiddenError("Order access is not allowed")
         return add_items(connection, order)
     
     
@@ -175,10 +176,16 @@ def cancel_order(order_id, user, bus: EventBus):
             raise NotFoundError(f"Order {order_id} not found")
 
         store = stores_repo.get_store(connection, order["store_id"])
-        if user["role"] == "buyer":
+        if store is None:
+            raise NotFoundError("Store not found")
+        if user["role"] == "admin":
+            is_owner = True
+        elif user["role"] == "buyer":
             is_owner = order["buyer_user_id"] == user["id"]
+        elif user["role"] == "seller":
+            is_owner = store["seller_user_id"] == user["id"]
         else:
-            is_owner = store is not None and store["seller_user_id"] == user["id"]
+            is_owner = False   
         if not is_owner:
             raise ForbiddenError("You do not own this order")
 

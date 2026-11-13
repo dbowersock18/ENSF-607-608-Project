@@ -84,8 +84,6 @@ function logout() {
         />
       </svg>
       <span class="label">{{ user ? user.username : 'Account' }}</span>
-      <!-- BELOW CONTROLS THE NOTIFICATIONS --> 
-      <!-- <span v-if="user && unreadCount > 0" class="dot" aria-hidden="true">{{ unreadCount }}</span> -->
       <svg class="caret" viewBox="0 0 24 24" aria-hidden="true">
         <path fill="currentColor" d="M7 10l5 5 5-5z" />
       </svg>
@@ -98,26 +96,12 @@ function logout() {
           <div>
             <strong>{{ user.username }}</strong>
             <span class="tags">
-              <span class="tag">{{ user.role === 'seller' ? 'Seller' : 'Buyer' }}</span>
+              <span class="tag">{{ user.role }}</span>
               <!-- <span v-if="isAdmin" class="tag admin">Admin</span> -->
               <span v-if="demo" class="tag muted">Demo</span>
             </span>
           </div>
         </div>
-
-        <RouterLink
-          :to="user.role === 'seller' ? '/seller' : '/buyer'"
-          role="menuitem"
-          class="item"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M13 3a9 9 0 0 0-9 9H1l4 4 4-4H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3zm-1 5v5l4.25 2.52.77-1.28-3.52-2.09V8z"
-            />
-          </svg>
-          Order history
-        </RouterLink>
         <RouterLink to="/messages" role="menuitem" class="item">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -126,7 +110,6 @@ function logout() {
             />
           </svg>
           Notifications
-          <!-- <span v-if="unreadCount > 0" class="count">{{ unreadCount }} new</span> -->
         </RouterLink>
         <RouterLink to="/settings" role="menuitem" class="item">
           <svg viewBox="0 0 24 24" aria-hidden="true">

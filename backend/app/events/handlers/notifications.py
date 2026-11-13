@@ -51,6 +51,10 @@ def build_notifications(event: Event, connection) -> list[tuple[int, str, str]]:
 
     if event.name == EventName.ORDER_CANCELLED:
         # Tell the other party; the person who cancelled already knows.
+        if p["cancelled_by"] == "admin":
+            message = (f"Order #{p['order_id']} was cancelled by an administrator.")
+            return [(p["buyer_user_id"], message, "warning"), (p["seller_user_id"], message, "warning")]
+        
         if p["cancelled_by"] == "buyer":
             return [(p["seller_user_id"], f"Order #{p['order_id']} was cancelled by the buyer.", "warning")]
         return [(p["buyer_user_id"], f"Order #{p['order_id']} was cancelled by the store.", "warning")]

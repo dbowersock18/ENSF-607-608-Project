@@ -46,12 +46,17 @@ const links = computed(() => {
   }
 
 // Temporary: allow all current roles to access the admin dashboard
-  if (['seller', 'buyer'].includes(user.value.role)) {
+  if (['admin'].includes(user.value.role)) {
     navLinks.push({
       to: '/admin',
       label: 'Admin Dashboard',
       icon: dashboardIcon,
-    })
+      }, 
+        {
+      to: '/reports',
+      label: 'Reports',
+      icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z',
+    },)
   }
 
   navLinks.push(
@@ -59,11 +64,6 @@ const links = computed(() => {
       to: '/about',
       label: 'About',
       icon: 'M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 10 10A10 10 0 0 0 12 2z',
-    },
-    {
-      to: '/reports',
-      label: 'Reports',
-      icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z',
     },
   )
 

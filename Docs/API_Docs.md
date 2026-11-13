@@ -74,7 +74,7 @@ Product responses include `price` (original), `discountPercent` (zero without an
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
 | POST | `/api/orders` | Submit a multi-item order as an authenticated Buyer. `storeId` is optional: the store comes from the products, which must all belong to one store (`400` otherwise) | 202, 400, 401, 403, 404, 422 | `OrderPlaced` |
-| GET | `/api/orders` | List the current Buyer's orders or orders assigned to the current Seller's stores | 200, 401 | |
+| GET | `/api/orders` | List the current Buyer's orders or orders assigned to the current Seller's stores | 200, 401, 403 | |
 | GET | `/api/orders/{order_id}` | Get an order and its items as the Buyer or the Seller of the assigned store | 200, 401, 403, 404, 422 | |
 | POST | `/api/orders/{order_id}/complete` | Hand over a `reserved` order as the Seller of the assigned store | 200, 401, 403, 404, 409, 422 | `OrderCompleted` |
 | POST | `/api/orders/{order_id}/cancel` | Cancel a `placed` or `reserved` order as its Buyer or the Seller of the assigned store | 200, 401, 403, 404, 409, 422 | `OrderCancelled` |
@@ -110,15 +110,25 @@ Create with `storeId`, an integer `rating` from 1 to 5, and an optional `comment
 
 ## 10. Admin APIs
 
-Admin permission is assigned through the `admins` table.
-Public registration does not grant Admin permission.
+All endpoints require an active account with `role: admin`.
+Public registration permits only Buyer and Seller accounts.
+Only an existing Admin may create another Admin through the API. Admin creation accepts `username`, `password`, and optional `email`.
+- Admins may inspect all orders.
+- Admins may cancel any placed or reserved order.
+- Admins may activate or deactivate any listing.
+- Admins may delete any review.
+
 
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
 | GET | `/api/admin/users` | List users | 200, 401, 403 | |
+| POST | `/api/admin/users` | Create an Admin account with Buyer, Seller, and Admin profiles | 201, 401, 403, 409, 422 | |
 | PATCH | `/api/admin/users/{user_id}/status` | Activate or deactivate an ordinary user account | 200, 400, 401, 403, 404, 422 | |
 | GET | `/api/admin/listings` | List listings, including inactive records | 200, 401, 403 | |
 | PATCH | `/api/admin/listings/{listing_id}/status` | Activate or deactivate a listing | 200, 401, 403, 404, 422 | |
+| GET | `/api/admin/item-requests` | List all item requests across all users and statuses | 200, 401, 403 | |
+| PATCH | `/api/admin/listings/{listing_id}/status` | Activate or deactivate any listing | 200, 401, 403, 404, 422 | |
+| DELETE | `/api/admin/reviews/{review_id}` | Delete any review | 204, 401, 403, 404, 422 | |
 
 ## 11. Shopping Cart APIs
 
@@ -126,5 +136,3 @@ Public registration does not grant Admin permission.
 |---|---|---|---|---|
 | GET | `/api/cart` | Load the authenticated buyer's saved cart | 200, 401, 403 | |
 | PUT | `/api/cart` | Replace the authenticated buyer's saved cart | 200, 401, 403, 404, 422 | |
-
-Send `{"items":[{"productId":1,"quantity":2}]}` to save the cart, or `{"items":[]}` to clear it. A cart accepts up to 50 distinct products with positive quantities. Products from multiple stores can be saved together. Submit one order per store through the existing Order API and save the remaining cart items after checkout. The cart stores product IDs and quantities. Availability, pricing, and stock reservation are handled during order placement and processing.
