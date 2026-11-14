@@ -3,6 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from app.core.db import engine
 from app.events.bus import EventBus
 from app.events.definitions import Event, EventName
+from app.repositories import billing as billing_repo
 from app.repositories import products as products_repo
 from app.repositories import stores as stores_repo
 from app.repositories import orders as orders_repo
@@ -140,6 +141,27 @@ def list_orders(user):
         return [add_items(connection, order) for order in orders]
 
 
+def get_receipt(order_id, user):
+    if user["role"] not in ("buyer", "seller"):
+        raise ForbiddenError("Buyer or seller account required")
+
+    order = get_order(order_id, user)
+    if order["status"] != "completed":
+        raise ConflictError("Receipts are available for completed orders only")
+
+    with engine.connect() as connection:
+        receipt = billing_repo.get_receipt(connection, order_id)
+    if receipt is None:
+        raise NotFoundError("Receipt not found")
+
+    return {
+        **receipt,
+        "buyer_name": order["buyer_name"],
+        "store_id": order["store_id"],
+        "items": order["items"],
+    }
+
+
 def complete_order(order_id, user, bus: EventBus):
     # The seller hands over a reserved order. The inventory consumer then removes the
     # reserved stock when it handles OrderCompleted.
@@ -157,6 +179,7 @@ def complete_order(order_id, user, bus: EventBus):
             raise ConflictError(f"Only reserved orders can be completed; this order is {order['status']}")
 
         orders_repo.update_status(connection, order_id, "completed")
+        billing_repo.insert_receipt(connection, order_id, order["total_amount"])
         order = add_items(connection, orders_repo.get_order(connection, order_id))
 
     bus.publish(Event(
