@@ -12,7 +12,9 @@ def create_db_engine(database_url):
     ssl_mode = url.query.get("ssl-mode", "").upper()
     url = url.difference_update_query(["ssl-mode"])
 
-    connect_args = {}
+    # Every session uses UTC, so CURRENT_TIMESTAMP and DATETIME columns are always UTC,
+    # whatever time zone the MySQL server or the developer's machine is in.
+    connect_args = {"init_command": "SET time_zone = '+00:00'"}
     if ssl_mode and ssl_mode != "DISABLED":
         # Encrypt the connection. Like MySQL's REQUIRED mode, the server certificate is not verified.
         connect_args["ssl"] = {"check_hostname": False, "verify_mode": False}

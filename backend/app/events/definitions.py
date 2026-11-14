@@ -17,6 +17,7 @@ class EventName(StrEnum):
     ORDER_REJECTED = "OrderRejected"
     ORDER_COMPLETED = "OrderCompleted"
     ORDER_CANCELLED = "OrderCancelled"
+    ORDER_EXPIRED = "OrderExpired"
     ITEM_REQUEST_CREATED = "ItemRequestCreated"
     ITEM_REQUEST_MATCHED = "ItemRequestMatched"
 

@@ -59,6 +59,15 @@ def build_notifications(event: Event, connection) -> list[tuple[int, str, str]]:
             return [(p["seller_user_id"], f"Order #{p['order_id']} was cancelled by the buyer.", "warning")]
         return [(p["buyer_user_id"], f"Order #{p['order_id']} was cancelled by the store.", "warning")]
 
+    if event.name == EventName.ORDER_EXPIRED:
+        return [
+            (p["buyer_user_id"],
+             f"Your reservation for order #{p['order_id']} expired before pickup. "
+             f"The items are back on sale.", "warning"),
+            (p["seller_user_id"],
+             f"Order #{p['order_id']} was not picked up in time. Its stock is back on sale.", "warning"),
+        ]
+
     if event.name == EventName.ITEM_REQUEST_CREATED:
         # Every active seller hears about it, so whoever has surplus can list it.
         message = f"A buyer is looking for {amount(p['quantity'])} {p['unit']} of {p['item_name']}."

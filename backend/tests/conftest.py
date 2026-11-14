@@ -272,7 +272,7 @@ def buyer_client(db, bus):
         "is_active": True,
     }
 
-    # Simulate buyer authentication for protected order endpoints.
+    # Simulate buyer authentication for protected order endpoints
     app.dependency_overrides[get_current_buyer] = lambda: buyer_user
     app.dependency_overrides[get_current_user] = lambda: buyer_user
 

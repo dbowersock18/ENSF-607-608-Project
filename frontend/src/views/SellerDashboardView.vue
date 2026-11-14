@@ -1048,7 +1048,8 @@ h2 {
 }
 
 .status-cancelled,
-.status-payment-failed {
+.status-payment-failed,
+.status-expired {
   background: #fee2e2;
   color: #991b1b;
 }

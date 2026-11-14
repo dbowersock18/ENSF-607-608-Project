@@ -4,7 +4,7 @@
 
 export type Category = 'Vegetables' | 'Fruit' | 'Bakery' | 'Preserves'
 
-export type OrderStatus = 'placed' | 'reserved' | 'completed' | 'cancelled' | 'payment-failed'
+export type OrderStatus = 'placed' | 'reserved' | 'completed' | 'cancelled' | 'expired' | 'payment-failed'
 
 export type Severity = 'neutral' | 'good' | 'warning' | 'critical'
 
@@ -37,6 +37,8 @@ export interface Order {
   statusReason: string
   createdAt: string
   updatedAt: string
+  reservedAt: string | null
+  reservationExpiresAt: string | null
 }
 
 export type ItemRequest = {
