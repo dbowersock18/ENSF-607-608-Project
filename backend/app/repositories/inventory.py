@@ -73,11 +73,15 @@ def release_reserved_stock(connection, product_id, quantity):
 
 def remove_reserved_stock(connection, product_id, quantity):
     # Order completed: the reserved quantity has been picked up, so it leaves the inventory.
-    connection.execute(
+    result = connection.execute(
         text("""
             UPDATE inventory
             SET quantity_reserved = quantity_reserved - :quantity
             WHERE product_id = :product_id
+              AND quantity_reserved >= :quantity
         """),
         {"product_id": product_id, "quantity": quantity},
     )
+
+    return result.rowcount == 1
+    # Returns True if the reserved stock was removed, False if not enough was reserved

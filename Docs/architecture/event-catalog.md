@@ -21,12 +21,13 @@ Defined in `backend/app/events/definitions.py`. Subscriptions are in `backend/ap
 | OrderRejected | inventory consumer | notifications |
 | OrderCompleted | `POST /api/orders/{id}/complete` | inventory (remove reserved stock), notifications |
 | OrderCancelled | `POST /api/orders/{id}/cancel` | inventory (return reserved stock), notifications |
+| OrderExpired | worker's reservation expiry check (every 30 s) | inventory (return reserved stock), notifications |
 | ItemRequestCreated | `POST /api/item-requests` | notifications |
 | ItemRequestMatched | item request matching consumer | notifications |
 
 ## Order payload
 
-All six order events carry the same fields, built by `order_payload()` in `services/orders.py`:
+All seven order events carry the same fields, built by `order_payload()` in `services/orders.py`:
 
 `order_id`, `buyer_user_id`, `buyer_name`, `store_id`, `seller_user_id`, `total_amount`
 
@@ -94,6 +95,18 @@ The buyer or the seller cancelled an order that was `placed` or `reserved`. The 
 
 If an order is cancelled while still `placed`, the late `OrderPlaced` is ignored by the inventory consumer, so no stock is ever reserved for it.
 
+## OrderExpired
+
+A reserved order was not picked up within one hour. The order status is `expired`, and its stock goes back on sale for other buyers.
+
+| | |
+| - | - |
+| Producer | the worker's expiry check (`process_expired_reservations()` in `backend/worker/main.py`), which runs every 30 seconds and calls `services/orders.py` → `expire_order()` for each reserved order whose `reservation_expires_at` has passed |
+| Payload | order payload, plus `reason` |
+| Consumers | **inventory** (`release_expired_stock()`): moves the reserved stock back to available · **notifications**: buyer and seller |
+
+The deadline is set by the inventory consumer when it reserves stock (`reservation_expires_at` = reservation time + 1 hour, UTC). `expire_order()` re-checks the status and deadline under a row lock, so an order that was completed or cancelled at the last moment is not expired. Each order is expired separately, so one failure does not stop the others.
+
 ## ItemRequestCreated
 
 A buyer asked for an item that may not be listed yet.
@@ -123,7 +136,8 @@ RabbitMQ may deliver an event more than once, so every consumer is safe to run t
 | Consumer | How duplicates are ignored |
 | -------- | -------------------------- |
 | inventory: reserve | only acts on orders whose status is still `placed` |
-| inventory: remove / return stock | only acts while `orders.stock_reserved` is `TRUE`, and sets it to `FALSE` in the same transaction |
+| inventory: remove / return stock | only acts while `orders.stock_reserved` is `TRUE`, and sets it to `FALSE` in the same transaction. If the inventory holds less reserved stock than the order, it raises and rolls back instead of losing stock silently |
+| expiry check | `expire_order()` only expires orders still `reserved` and past their deadline |
 | notifications | `(event_id, user_id)` is unique in `notifications` |
 | audit | `event_id` is the primary key of `event_log` |
 | item request matching | publishes match events with a fixed id per listing and request |

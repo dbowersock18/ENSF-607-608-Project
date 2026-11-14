@@ -50,14 +50,21 @@ function getReservationCountdown(
     .join(':')
 }
 
-// Add the new refresh function here.
+// Reload orders once a reservation passes its deadline, so the status changes to
+// "expired" after the worker processes it. The worker checks every 30 seconds, so there
+// is no point refreshing more often. Stop after 5 minutes: if the order is still
+// "reserved" by then, the worker is probably not running.
+const EXPIRY_REFRESH_MS = 30_000
+const EXPIRY_REFRESH_GIVE_UP_MS = 5 * 60_000
+
 async function refreshExpiredReservations() {
+  const now = Date.now()
   const hasExpiredReservation = orders.value.some((order) => {
-    return (
-      order.status === 'reserved' &&
-      order.reservationExpiresAt !== null &&
-      new Date(order.reservationExpiresAt).getTime() <= Date.now()
-    )
+    if (order.status !== 'reserved' || order.reservationExpiresAt === null) {
+      return false
+    }
+    const overdueMs = now - new Date(order.reservationExpiresAt).getTime()
+    return overdueMs >= 0 && overdueMs < EXPIRY_REFRESH_GIVE_UP_MS
   })
 
   if (!hasExpiredReservation || isRefreshingExpiredOrders) {
@@ -90,7 +97,7 @@ onMounted(async () => {
 
   expiryRefreshInterval = setInterval(() => {
     void refreshExpiredReservations()
-  }, 10000)
+  }, EXPIRY_REFRESH_MS)
 
   await Promise.all([
     marketStore.loadOrders(),
