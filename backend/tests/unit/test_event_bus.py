@@ -100,3 +100,22 @@ def test_order_cancelled_notifies_only_the_other_party():
 
     assert [user_id for user_id, _, _ in by_buyer] == [1]   # the seller
     assert [user_id for user_id, _, _ in by_seller] == [2]  # the buyer
+
+
+def test_reservation_times_are_sent_as_utc():
+    # MySQL returns DATETIME without a time zone; the API must label it as UTC so the
+    # browser's countdown is right in any time zone.
+    from datetime import datetime
+
+    from app.schemas.orders import Order
+
+    order = Order.model_validate({
+        "id": 1, "buyer_name": "Priya S.", "buyer_user_id": 2, "store_id": 1,
+        "total_amount": "13.00", "items": [], "status": "reserved", "status_reason": None,
+        "created_at": datetime(2026, 11, 14, 12, 0), "updated_at": datetime(2026, 11, 14, 12, 0),
+        "reserved_at": datetime(2026, 11, 14, 12, 0),
+        "reservation_expires_at": datetime(2026, 11, 14, 13, 0),
+    })
+
+    body = order.model_dump(mode="json", by_alias=True)
+    assert body["reservationExpiresAt"] == "2026-11-14T13:00:00Z"

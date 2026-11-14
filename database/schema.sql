@@ -198,20 +198,26 @@ CREATE TABLE IF NOT EXISTS item_requests (
 --   placed -> reserved (inventory consumer: stock was available)
 --   placed -> cancelled (inventory consumer: not enough stock, or buyer/seller cancelled)
 --   reserved -> completed (seller marks it picked up) or cancelled (buyer/seller cancelled)
+--   reserved -> expired (not picked up within one hour; the worker publishes OrderExpired)
 -- stock_reserved is TRUE while the order holds reserved stock in the inventory table.
+-- reservation_expires_at is set when stock is reserved: one hour later, in UTC.
 CREATE TABLE IF NOT EXISTS orders (
     id INT NOT NULL AUTO_INCREMENT,
     buyer_user_id INT NOT NULL,
     store_id INT NOT NULL,
     total_amount DECIMAL(20, 2) NOT NULL,
     buyer_name VARCHAR(100) NOT NULL,
-    status ENUM('placed', 'reserved', 'completed', 'cancelled', 'payment-failed') NOT NULL DEFAULT 'placed',
+    status ENUM('placed', 'reserved', 'completed', 'cancelled', 'expired', 'payment-failed') NOT NULL DEFAULT 'placed',
     status_reason VARCHAR(255) NULL,
     stock_reserved BOOLEAN NOT NULL DEFAULT FALSE,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    reserved_at DATETIME NULL,
+    reservation_expires_at DATETIME NULL,
 
     PRIMARY KEY (id),
+    -- The worker looks up overdue reservations every 30 seconds.
+    INDEX idx_orders_reservation_expiry (status, reservation_expires_at),
     CONSTRAINT fk_orders_buyer
         FOREIGN KEY (buyer_user_id) REFERENCES buyers(user_id),
     CONSTRAINT fk_orders_store

@@ -87,6 +87,9 @@ function isSoldOrder(order: Order): boolean {
     'rejected',
     'refunded',
     'failed',
+    'payment-failed',
+    // Reserved but never picked up; the stock went back on sale.
+    'expired',
   ].includes(status)
 }
 

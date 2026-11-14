@@ -1,8 +1,8 @@
 # Order request and response models
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from app.schemas.base import ApiModel
 
@@ -32,6 +32,7 @@ class OrderItem(ApiModel):
     # The total price for this item (unit_price * quantity)
     line_total: Decimal
 
+
 class Order(ApiModel):
     order_id: int = Field(validation_alias="id")
     buyer_name: str
@@ -44,3 +45,17 @@ class Order(ApiModel):
     status_reason: str | None
     created_at: datetime
     updated_at: datetime
+
+    # Stock reservation timestamps.
+    reserved_at: datetime | None = None
+    reservation_expires_at: datetime | None = None
+
+    @field_validator("reserved_at", "reservation_expires_at")
+    @classmethod
+    def mark_as_utc(cls, value):
+        # MySQL DATETIME has no time zone; the database session runs in UTC (see
+        # app/core/db.py). Mark the value as UTC so the JSON ends in "Z" and browsers
+        # in any time zone count down to the right moment.
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value

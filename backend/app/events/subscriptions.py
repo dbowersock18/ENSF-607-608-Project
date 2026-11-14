@@ -17,12 +17,14 @@ SUBSCRIPTIONS = [
     Subscription(EventName.ORDER_REJECTED, notifications.create_notification),
     Subscription(EventName.ORDER_COMPLETED, notifications.create_notification),
     Subscription(EventName.ORDER_CANCELLED, notifications.create_notification),
+    Subscription(EventName.ORDER_EXPIRED, notifications.create_notification),
     Subscription(EventName.ITEM_REQUEST_CREATED, notifications.create_notification),
     Subscription(EventName.ITEM_REQUEST_MATCHED, notifications.create_notification),
 
     Subscription(EventName.ORDER_PLACED, inventory.reserve_stock),
     Subscription(EventName.ORDER_COMPLETED, inventory.remove_completed_stock),
     Subscription(EventName.ORDER_CANCELLED, inventory.release_cancelled_stock),
+    Subscription(EventName.ORDER_EXPIRED, inventory.release_expired_stock),
 
     Subscription(EventName.LISTING_CREATED, item_requests.match_new_listing),
 ]
