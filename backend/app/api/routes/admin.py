@@ -1,10 +1,17 @@
 # admin api endpoints
-from fastapi import APIRouter, Depends, HTTPException, Response
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from app.api.deps import get_bus
 from app.core.security import get_current_admin
+from app.events.bus import EventBus
 from app.schemas.admin import AdminListing, AdminUser, StatusUpdate, AdminCreate
+from app.schemas.orders import AdminOrder
 from app.services import admin as admin_service
-from app.services.errors import BadRequestError, NotFoundError, DuplicateAccountError
+from app.services.errors import BadRequestError, ConflictError, NotFoundError, DuplicateAccountError
 from app.schemas.item_requests import ItemRequest
+
+OrderStatus = Literal["placed", "reserved", "completed", "cancelled", "expired", "payment-failed"]
 
 
 router = APIRouter(prefix="/api/admin", tags=["Admin"], dependencies=[Depends(get_current_admin)],
@@ -75,3 +82,43 @@ def delete_review(review_id: int):
 @router.get("/item-requests", response_model=list[ItemRequest])
 def list_item_requests():
     return admin_service.list_item_requests()
+
+
+# Every order in the marketplace, newest first. All filters are optional, e.g.
+# /api/admin/orders?status=reserved&storeId=3&limit=50&offset=50
+@router.get("/orders", response_model=list[AdminOrder])
+def list_orders(
+    status: OrderStatus | None = None,
+    store_id: int | None = Query(default=None, alias="storeId", gt=0),
+    buyer_user_id: int | None = Query(default=None, alias="buyerUserId", gt=0),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+):
+    return admin_service.list_orders(status, store_id, buyer_user_id, limit, offset)
+
+
+@router.get("/orders/{order_id}", response_model=AdminOrder,
+    responses={404: {"description": "Order not found"}},
+)
+def get_order(order_id: int):
+    try:
+        return admin_service.get_order(order_id)
+    except NotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from None
+
+
+# Cancels a placed or reserved order and publishes OrderCancelled, so any reserved
+# stock goes back on sale and the buyer and seller are notified.
+@router.post("/orders/{order_id}/cancel", response_model=AdminOrder,
+    responses={
+        404: {"description": "Order not found"},
+        409: {"description": "Only placed or reserved orders can be cancelled"},
+    },
+)
+def cancel_order(order_id: int, admin: dict = Depends(get_current_admin), bus: EventBus = Depends(get_bus)):
+    try:
+        return admin_service.cancel_order(order_id, admin, bus)
+    except NotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from None
+    except ConflictError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
