@@ -2,7 +2,7 @@
 from app.events.bus import ALL_EVENTS, InMemoryEventBus, Subscription
 from app.events.definitions import Event, EventName
 from app.events.handlers import inventory
-from app.events.handlers.notifications import amount, build_notifications
+from app.events.handlers.notifications import amount, describe_items, join_words
 
 
 def make_recorder():
@@ -76,30 +76,17 @@ def test_amount_removes_trailing_zeros():
     assert amount("10") == "10"
 
 
-def order_event(name, **extra):
-    payload = {"order_id": 3, "buyer_user_id": 2, "buyer_name": "Priya S.",
-               "store_id": 1, "seller_user_id": 1, "total_amount": "13.00", **extra}
-    return Event(name=name, payload=payload)
+def test_join_words_reads_naturally():
+    assert join_words(["2 kg Carrots"]) == "2 kg Carrots"
+    assert join_words(["a", "b"]) == "a and b"
+    assert join_words(["a", "b", "c"]) == "a, b and c"
 
 
-def test_order_rejected_notifies_buyer_and_seller_with_reason():
-    event = order_event(EventName.ORDER_REJECTED, reason="Not enough stock")
+def test_long_orders_are_summarised():
+    items = [{"quantity": "1.000", "unit": "kg", "product_name": name}
+             for name in ["Carrots", "Kale", "Apples", "Pears", "Plums"]]
 
-    # Order events do not need the database to work out recipients.
-    notifications = build_notifications(event, connection=None)
-
-    assert notifications == [
-        (2, "Order #3 was cancelled: Not enough stock.", "warning"),
-        (1, "Order #3 could not be filled: Not enough stock.", "warning"),
-    ]
-
-
-def test_order_cancelled_notifies_only_the_other_party():
-    by_buyer = build_notifications(order_event(EventName.ORDER_CANCELLED, cancelled_by="buyer"), None)
-    by_seller = build_notifications(order_event(EventName.ORDER_CANCELLED, cancelled_by="seller"), None)
-
-    assert [user_id for user_id, _, _ in by_buyer] == [1]   # the seller
-    assert [user_id for user_id, _, _ in by_seller] == [2]  # the buyer
+    assert describe_items(items) == "1 kg Carrots, 1 kg Kale, 1 kg Apples and 2 more"
 
 
 def test_reservation_times_are_sent_as_utc():

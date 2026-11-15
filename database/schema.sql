@@ -277,8 +277,12 @@ CREATE TABLE IF NOT EXISTS notifications (
     user_id INT NOT NULL,
     event_id CHAR(36) NOT NULL,
     type VARCHAR(50) NOT NULL,
+    title VARCHAR(120) NOT NULL DEFAULT '',
     message VARCHAR(500) NOT NULL,
+    -- Frontend page the notification opens, e.g. /buyer for a buyer's orders.
+    link VARCHAR(255) NULL,
     severity ENUM('neutral', 'good', 'warning', 'critical') NOT NULL DEFAULT 'neutral',
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     PRIMARY KEY (id),
@@ -286,7 +290,8 @@ CREATE TABLE IF NOT EXISTS notifications (
         FOREIGN KEY (user_id) REFERENCES users(id),
     CONSTRAINT uq_notifications_event_user
         UNIQUE (event_id, user_id),
-    INDEX idx_notifications_user (user_id, id)
+    INDEX idx_notifications_user (user_id, id),
+    INDEX idx_notifications_unread (user_id, is_read)
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 

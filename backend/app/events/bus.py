@@ -52,6 +52,11 @@ class InMemoryEventBus(EventBus):
             if subscription.matches(event):
                 subscription.handler(event, self)
 
-    def names(self) -> list[str]:
+    def names(self, include_notifications=False) -> list[str]:
         # Names of the published events, e.g. ["OrderPlaced", "OrderReserved"].
-        return [event.name for event in self.published]
+        # NotificationCreated (one per notification saved) is left out unless asked for,
+        # so tests can check the business event flow without counting notifications.
+        return [
+            event.name for event in self.published
+            if include_notifications or event.name != "NotificationCreated"
+        ]

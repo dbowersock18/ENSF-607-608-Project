@@ -53,3 +53,31 @@ async def publish_and_receive():
         await queue.delete(if_unused=False, if_empty=False)
         await bus.exchange.delete()
         await bus.close()
+
+
+def test_live_consumer_receives_events_on_a_temporary_queue():
+    # This is how the API receives NotificationCreated for live push.
+    asyncio.run(publish_and_receive_live())
+
+
+async def publish_and_receive_live():
+    received = []
+    done = asyncio.Event()
+
+    async def callback(event):
+        received.append(event)
+        done.set()
+
+    bus = RabbitMQEventBus(settings.rabbitmq_url, exchange_name=f"test.{uuid4().hex[:8]}")
+    await bus.connect([])
+    try:
+        await bus.consume_live(EventName.NOTIFICATION_CREATED, callback)
+        sent = Event(name=EventName.NOTIFICATION_CREATED, payload={"user_id": 2, "notification": {"id": 1}})
+        await bus.publish_async(sent)
+
+        await asyncio.wait_for(done.wait(), timeout=10)
+        assert received == [sent]
+    finally:
+        # The temporary queue is deleted automatically when the connection closes.
+        await bus.exchange.delete()
+        await bus.close()

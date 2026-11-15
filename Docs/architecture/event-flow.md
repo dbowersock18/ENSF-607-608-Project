@@ -10,7 +10,7 @@ RabbitMQ (hosted on CloudAMQP) is the **event channel / broker** between them.
 | Element | In this system |
 | ------- | -------------- |
 | Producers | Services in `backend/app/services/` (listings, orders, item requests); the worker's reservation expiry check (`OrderExpired`, every 30 s); and two consumers that publish follow-up events: inventory (`OrderReserved` / `OrderRejected`) and item request matching (`ItemRequestMatched`) |
-| Events | 9 events, defined in `backend/app/events/definitions.py`; see the [event catalogue](event-catalog.md) |
+| Events | 10 events, defined in `backend/app/events/definitions.py`; see the [event catalogue](event-catalog.md) |
 | Channel / broker | RabbitMQ topic exchange `marketplace.events`, with one durable queue per consumer |
 | Consumers | Handlers in `backend/app/events/handlers/`, run by the worker |
 | Subscriptions | `backend/app/events/subscriptions.py`: which consumer listens to which event |
@@ -184,6 +184,29 @@ sequenceDiagram
 ```
 
 The audit consumer also receives every event above and records it in `event_log`, which admins can view at `GET /api/events`. Users see their own notifications at `GET /api/notifications`.
+
+## Flow 4: live notification push
+
+Every event above produces notifications. Instead of the browser polling for them, the API pushes each one to the recipient's open tab.
+
+```mermaid
+sequenceDiagram
+    participant MQ as RabbitMQ<br/>marketplace.events
+    participant Notif as Worker<br/>notification consumer
+    participant DB as MySQL
+    participant API as API<br/>live push (NotificationHub)
+    actor Browser as Recipient's browser
+
+    Browser->>API: GET /api/notifications/stream (stays open)
+    MQ->>Notif: e.g. OrderReserved
+    Notif->>DB: INSERT personalised notifications for buyer and seller
+    Notif->>MQ: publish NotificationCreated (one per notification)
+    MQ->>API: NotificationCreated (temporary queue for this API process)
+    API-->>Browser: event: notification (Server-Sent Events)
+    Note over Browser: unread badge +1, pop-up message
+```
+
+If the recipient has no tab open, nothing is lost: the notification is in the database and appears the next time they load `GET /api/notifications`.
 
 ## Design decisions
 

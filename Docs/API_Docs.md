@@ -83,7 +83,11 @@ Product responses include `price` (original), `discountPercent` (zero without an
 
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
-| GET | `/api/notifications` | List the current user's notifications, created by the notification worker | 200, 401 | |
+| GET | `/api/notifications` | List the current user's latest 50 notifications, newest first (with `title`, `link`, `isRead`) | 200, 401 | |
+| GET | `/api/notifications/unread-count` | `{"unreadCount": n}` for the unread badge | 200, 401 | |
+| GET | `/api/notifications/stream` | Live stream (Server-Sent Events): each new notification is sent as an event named `notification`, in the same JSON shape as the list. Send the token in the `Authorization` header | 200, 401 | |
+| POST | `/api/notifications/{notification_id}/read` | Mark one of your notifications as read | 200, 401, 404 | |
+| POST | `/api/notifications/read-all` | Mark all your notifications as read | 200, 401 | |
 | GET | `/api/events` | List events recorded by the audit worker as an Admin | 200, 401, 403 | |
 
 ## 8. Review APIs
