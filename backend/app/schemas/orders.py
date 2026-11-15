@@ -5,6 +5,7 @@ from decimal import Decimal
 from pydantic import Field, field_validator, model_validator
 
 from app.schemas.base import ApiModel
+from app.schemas.deliveries import Delivery
 
 class OrderItemInput(ApiModel):
     product_id: int = Field(gt=0)
@@ -45,6 +46,7 @@ class Order(ApiModel):
     status_reason: str | None
     created_at: datetime
     updated_at: datetime
+    delivery: Delivery | None = None
 
     # Stock reservation timestamps.
     reserved_at: datetime | None = None

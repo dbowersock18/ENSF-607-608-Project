@@ -6,13 +6,27 @@ from app.events.definitions import Event, EventName
 from app.repositories import products as products_repo
 from app.repositories import stores as stores_repo
 from app.repositories import orders as orders_repo
+from app.repositories import deliveries as deliveries_repo
 from app.schemas.orders import OrderCreate
 from app.services.errors import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 
 
+PICKUP_STATUS_BY_ORDER_STATUS = {
+    "placed": "pending",
+    "reserved": "ready_for_pickup",
+    "completed": "picked_up",
+    "cancelled": "cancelled",
+    "payment-failed": "cancelled",
+}
+
 # This function is used to add items to an order.
 def add_items(connection, order):
     order["items"] = orders_repo.get_items(connection, order["id"])
+    pickup = deliveries_repo.get_pickup(connection, order["id"])
+    if pickup is not None:
+        pickup["status"] = PICKUP_STATUS_BY_ORDER_STATUS[order["status"]]
+
+    order["delivery"] = pickup
     return order
 
 
@@ -97,6 +111,9 @@ def place_order(data: OrderCreate, bus: EventBus, user):
             user["username"], total_amount,
         )
 
+        if not deliveries_repo.insert_pickup(connection, order_id, store_id):
+            raise NotFoundError("Pickup location not found")
+
         for item in order_items:
             orders_repo.insert_item(
                 connection, order_id, item["product_id"], item["product_name"],
@@ -156,7 +173,12 @@ def complete_order(order_id, user, bus: EventBus):
         if order["status"] != "reserved":
             raise ConflictError(f"Only reserved orders can be completed; this order is {order['status']}")
 
+        if deliveries_repo.get_pickup(connection, order_id) is None:
+            if not deliveries_repo.insert_pickup(connection, order_id, order["store_id"]):
+                raise NotFoundError("Pickup location not found")
+
         orders_repo.update_status(connection, order_id, "completed")
+        deliveries_repo.mark_picked_up(connection, order_id)
         order = add_items(connection, orders_repo.get_order(connection, order_id))
 
     bus.publish(Event(

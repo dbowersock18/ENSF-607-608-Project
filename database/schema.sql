@@ -249,6 +249,19 @@ CREATE TABLE IF NOT EXISTS order_items (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 
+-- Deliveries Table
+CREATE TABLE IF NOT EXISTS deliveries (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    order_id INT NOT NULL UNIQUE,
+    method VARCHAR(10) NOT NULL DEFAULT 'pickup',
+    pickup_store_name VARCHAR(100) NOT NULL,
+    pickup_address VARCHAR(512) NOT NULL,
+    picked_up_at DATETIME(6) NULL,
+    CONSTRAINT fk_deliveries_order
+        FOREIGN KEY (order_id) REFERENCES orders(id)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
+
 -- Review Table
 CREATE TABLE IF NOT EXISTS reviews (
     id INT NOT NULL AUTO_INCREMENT,
