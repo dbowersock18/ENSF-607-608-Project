@@ -49,11 +49,29 @@ See Details on URL: `http://localhost:8000/docs`
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
 | GET | `/api/products` | List active products from active listings and stores, with an optional `sellerUserId` filter | 200, 422 | |
+| GET | `/api/products/catalog` | Marketplace catalog: products buyers can order now (active and in stock), one page at a time. See below | 200, 422 | |
 | GET | `/api/products/mine` | List the current Seller's products, including inactive products | 200, 401, 403 | |
 | GET | `/api/products/{product_id}` | Get an active product from an active listing and store | 200, 404, 422 | |
 | POST | `/api/products` | Add a product and its initial inventory to an owned listing | 201, 401, 403, 404, 422 | |
 | PATCH | `/api/products/{product_id}` | Update a product owned by the current Seller | 200, 401, 403, 404, 422 | |
 | DELETE | `/api/products/{product_id}` | Deactivate a product owned by the current Seller | 204, 401, 403, 404, 422 | |
+
+### Catalog parameters (`GET /api/products/catalog`)
+
+All optional. Example: `/api/products/catalog?q=tomato&category=Vegetables&category=Fruit&maxPrice=5&onSale=true&sort=price_asc&page=2&pageSize=20`
+
+| Parameter | Description |
+|---|---|
+| `q` | Search product name, description, listing title and store name (case-insensitive, up to 100 characters) |
+| `category` | `Vegetables`, `Fruit`, `Bakery` or `Preserves`; repeat for several |
+| `storeId`, `sellerUserId` | Only one store's, or one seller's, products |
+| `city` | Store's city, e.g. `Calgary` |
+| `minPrice`, `maxPrice` | Range of the **sale price** (after any promotion) |
+| `onSale` | `true` for products with an active promotion only |
+| `sort` | `newest` (default), `price_asc`, `price_desc`, `name_asc`, `name_desc`, `discount_desc`, `rating_desc` |
+| `page`, `pageSize` | Page number from 1; page size 1–100 (default 20) |
+
+Response: `{"items": [...], "total", "page", "pageSize", "totalPages"}`. Each item has the product's `price`, `discountPercent`, `salePrice`, `onSale`, `quantityAvailable`, `category`, `unit`, plus `listing {id, title}`, `store {id, name, city, province}`, `seller {userId, name}` and the store's `rating {average, count}`. Orders are charged the same `salePrice`.
 
 ## 5. Promotion APIs
 
