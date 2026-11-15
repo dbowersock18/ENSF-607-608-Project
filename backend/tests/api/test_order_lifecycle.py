@@ -66,7 +66,10 @@ def test_seller_completes_order_and_reserved_stock_is_removed(client, buyer_clie
     assert bus.names()[-1] == "OrderCompleted"
     # The 4 kg was picked up: still 6 available, nothing reserved.
     assert stock(db, product_id) == (6, 0)
-    assert notifications_for(db, 2)[-1].message == f"Order #{order_id} completed. Thank you for buying local!"
+    assert notifications_for(db, 2)[-1].message == (
+        "Hi test_buyer, thanks for picking up 4 kg Tomatoes from Test Farm Store and buying local!"
+    )
+    assert notifications_for(db, 1)[-1].type == "OrderCompleted"
 
 
 def test_buyer_cancels_reserved_order_and_stock_is_returned(client, buyer_client, db, bus):
@@ -79,9 +82,14 @@ def test_buyer_cancels_reserved_order_and_stock_is_returned(client, buyer_client
     assert response.json()["statusReason"] == "Cancelled by buyer"
     assert bus.names()[-1] == "OrderCancelled"
     assert stock(db, product_id) == (10, 0)
-    # The seller is told; the buyer, who cancelled, is not.
-    assert notifications_for(db, 1)[-1].message == f"Order #{order_id} was cancelled by the buyer."
-    assert notifications_for(db, 2)[-1].type != "OrderCancelled"
+    # The seller is alerted; the buyer, who cancelled, gets a confirmation.
+    assert notifications_for(db, 1)[-1].message == (
+        "Hi Test Seller, test_buyer cancelled their order for 4 kg Tomatoes. "
+        "Any reserved stock is back on sale."
+    )
+    assert notifications_for(db, 2)[-1].message == (
+        "Hi test_buyer, you cancelled your order for 4 kg Tomatoes from Test Farm Store."
+    )
 
 
 def test_seller_cancels_order_and_buyer_is_notified(client, buyer_client, db):
@@ -93,7 +101,9 @@ def test_seller_cancels_order_and_buyer_is_notified(client, buyer_client, db):
     assert response.status_code == 200, response.text
     assert response.json()["statusReason"] == "Cancelled by seller"
     assert stock(db, product_id) == (10, 0)
-    assert notifications_for(db, 2)[-1].message == f"Order #{order_id} was cancelled by the store."
+    assert notifications_for(db, 2)[-1].message == (
+        "Hi test_buyer, Test Farm Store cancelled your order for 4 kg Tomatoes."
+    )
 
 
 def test_cancelled_order_cannot_be_completed(client, buyer_client):
