@@ -1,14 +1,68 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
-import { storeToRefs } from 'pinia'
-import { RouterLink } from 'vue-router'
-import type { Notification } from '@/data/Data'
-import { useNotificationStore } from '@/stores/notifications'
+import { computed, onMounted, ref } from 'vue'
+import { useAuthStore } from '@/stores/auth'
 
-// The signed-in user's notifications. New ones arrive live (see stores/notifications.ts),
-// so this page updates on its own; Refresh reloads the list from the server.
-const store = useNotificationStore()
-const { items: notifications, loading, error, live, unreadCount } = storeToRefs(store)
+type NotificationSeverity = 'good' | 'neutral' | 'warning' | 'bad'
+
+type Notification = {
+  notificationId: number
+  type: string
+  message: string
+  timestamp: string
+  severity: NotificationSeverity | string
+}
+
+const authStore = useAuthStore()
+
+const notifications = ref<Notification[]>([])
+const loading = ref(false)
+const error = ref<string | null>(null)
+
+const sortedNotifications = computed(() => {
+  return [...notifications.value].sort(
+    (a, b) =>
+      new Date(b.timestamp).getTime() -
+      new Date(a.timestamp).getTime()
+  )
+})
+
+// REFACTOR TO INCLUDE THE MARKET.TS
+async function loadNotifications() {
+  loading.value = true
+  error.value = null
+
+  try {
+    const response = await fetch(
+      'http://127.0.0.1:8000/api/notifications',
+      {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${authStore.token}`,
+        },
+      }
+    )
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`)
+    }
+
+    const data: Notification[] = await response.json()
+    notifications.value = data
+  } catch (err) {
+    console.error('Failed to load notifications:', err)
+
+    error.value =
+      err instanceof Error
+        ? err.message
+        : 'Unable to load notifications.'
+  } finally {
+    loading.value = false
+  }
+}
+
+function formatNotificationType(type: string) {
+  return type.replace(/([a-z])([A-Z])/g, '$1 $2')
+}
 
 function formatTimestamp(timestamp: string) {
   const date = new Date(timestamp)
@@ -23,12 +77,8 @@ function formatTimestamp(timestamp: string) {
   }).format(date)
 }
 
-function open(notification: Notification) {
-  store.markRead(notification.notificationId)
-}
-
 onMounted(() => {
-  store.load()
+  loadNotifications()
 })
 </script>
 
@@ -37,30 +87,17 @@ onMounted(() => {
     <header class="page-header">
       <div>
         <h1>Notifications</h1>
-        <p>
-          Recent marketplace, listing, and order activity.
-          <span v-if="live" class="live">Live</span>
-        </p>
+        <p>Recent marketplace, listing, and order activity.</p>
       </div>
 
-      <div class="actions">
-        <button
-          type="button"
-          class="btn"
-          :disabled="unreadCount === 0"
-          @click="store.markAllRead"
-        >
-          Mark all read
-        </button>
-        <button
-          type="button"
-          class="btn"
-          :disabled="loading"
-          @click="store.load"
-        >
-          {{ loading ? 'Refreshing...' : 'Refresh' }}
-        </button>
-      </div>
+      <button
+        type="button"
+        class="btn"
+        :disabled="loading"
+        @click="loadNotifications"
+      >
+        {{ loading ? 'Refreshing...' : 'Refresh' }}
+      </button>
     </header>
 
     <p v-if="loading && notifications.length === 0" class="status-message">
@@ -74,14 +111,14 @@ onMounted(() => {
       <button
         type="button"
         class="btn"
-        @click="store.load"
+        @click="loadNotifications"
       >
         Try again
       </button>
     </div>
 
     <p
-      v-else-if="notifications.length === 0"
+      v-else-if="sortedNotifications.length === 0"
       class="empty-message"
     >
       You do not have any notifications.
@@ -89,11 +126,10 @@ onMounted(() => {
 
     <section v-else class="notification-list" aria-label="Notifications">
       <article
-        v-for="notification in notifications"
+        v-for="notification in sortedNotifications"
         :key="notification.notificationId"
         class="notification"
-        :class="[`notification-${notification.severity}`, { unread: !notification.isRead }]"
-        @click="open(notification)"
+        :class="`notification-${notification.severity}`"
       >
         <div
           class="severity-indicator"
@@ -103,7 +139,7 @@ onMounted(() => {
 
         <div class="notification-content">
           <div class="notification-header">
-            <h2>{{ notification.title }}</h2>
+            <h2>{{ formatNotificationType(notification.type) }}</h2>
 
             <span
               class="severity"
@@ -117,21 +153,12 @@ onMounted(() => {
             {{ notification.message }}
           </p>
 
-          <div class="notification-footer">
-            <time
-              class="notification-time"
-              :datetime="notification.timestamp"
-            >
-              {{ formatTimestamp(notification.timestamp) }}
-            </time>
-            <RouterLink
-              v-if="notification.link"
-              :to="notification.link"
-              class="notification-link"
-            >
-              View
-            </RouterLink>
-          </div>
+          <time
+            class="notification-time"
+            :datetime="notification.timestamp"
+          >
+            {{ formatTimestamp(notification.timestamp) }}
+          </time>
         </div>
       </article>
     </section>
@@ -264,49 +291,5 @@ onMounted(() => {
     flex-direction: column;
     gap: 6px;
   }
-}
-
-.actions {
-  display: flex;
-  gap: 8px;
-}
-
-.live {
-  margin-left: 6px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: #dcfce7;
-  color: #166534;
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.notification {
-  cursor: pointer;
-}
-
-.notification.unread {
-  background: var(--accent-soft, #eff6ff);
-}
-
-.notification.unread h2::after {
-  content: '';
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-left: 8px;
-  border-radius: 50%;
-  background: #2563eb;
-  vertical-align: middle;
-}
-
-.notification-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.notification-link {
-  font-weight: 600;
 }
 </style>

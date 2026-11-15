@@ -1,27 +1,9 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import AppSidebar from './components/layout/AppSidebar.vue'
 
 import AccountMenu from './components/layout/AccountMenu.vue'
-import NotificationToasts from './components/NotificationToasts.vue'
-import { useAuthStore } from './stores/auth'
-import { useNotificationStore } from './stores/notifications'
-
-// Live notifications: connected while someone is logged in, closed on logout.
-const auth = useAuthStore()
-const notifications = useNotificationStore()
-watch(
-  () => auth.token,
-  (token) => {
-    notifications.reset()
-    if (token) {
-      notifications.load()
-      notifications.connect()
-    }
-  },
-  { immediate: true },
-)
 
 // Short messages passed in the URL, e.g. when a buyer tries to open a seller page.
 const route = useRoute()
@@ -51,7 +33,6 @@ function dismiss() {
         <RouterView />
       </main>
     </div>
-    <NotificationToasts />
   </div>
 </template>
 

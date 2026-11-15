@@ -24,7 +24,6 @@ Defined in `backend/app/events/definitions.py`. Subscriptions are in `backend/ap
 | OrderExpired | worker's reservation expiry check (every 30 s) | inventory (return reserved stock), notifications |
 | ItemRequestCreated | `POST /api/item-requests` | notifications |
 | ItemRequestMatched | item request matching consumer | notifications |
-| NotificationCreated | notification consumer, once per notification it saves | API live push (Server-Sent Events) |
 
 ## Order payload
 
@@ -129,32 +128,6 @@ A new listing contains a product that may satisfy an open item request: the name
 | Consumers | **notifications**: the buyer who made the request |
 
 The event id is derived from the listing and request ids, so if `ListingCreated` is delivered twice the same `ItemRequestMatched` is produced and consumers ignore the duplicate.
-
-## NotificationCreated
-
-The notification consumer saved a notification for one user. The API pushes it to that user's open browser tabs straight away.
-
-| | |
-| - | - |
-| Producer | `events/handlers/notifications.py` → `create_notification()`, after the notifications are committed. One event per notification; none if the notification already existed (a redelivered event) |
-| Payload | `user_id`, and `notification`: `id`, `user_id`, `type`, `title`, `message`, `link`, `severity`, `is_read`, `created_at` |
-| Consumers | **API live push** (`events/push.py` → `NotificationHub.handle_event()`): each API process listens on its own temporary queue (`RabbitMQEventBus.consume_live()`) and sends the notification to the recipient's open `GET /api/notifications/stream` connections |
-
-Who is notified for each event:
-
-| Event | Buyer | Seller(s) |
-| ----- | ----- | --------- |
-| ListingCreated | | the listing's seller: "listing is live" |
-| OrderPlaced | "order received" | "new order" |
-| OrderReserved | "confirmed, pick up within one hour" | "ready for pickup" |
-| OrderRejected | "could not be filled" + reason | "could not be filled" + reason |
-| OrderCompleted | "thanks for buying local" | "you handed over the order" |
-| OrderCancelled | confirmation if they cancelled, alert otherwise | confirmation if they cancelled, alert otherwise (both alerted if an admin cancelled) |
-| OrderExpired | "reservation expired" | "not picked up in time" |
-| ItemRequestCreated | "shared with N sellers" | **every active seller**: "a buyer is looking for…" |
-| ItemRequestMatched | "a new listing may match your request" | |
-
-Messages are personalised: they greet the recipient by name (seller display name, or username) and name the store, the items ordered and the total. The consumer reads these from the database, not the event payload.
 
 ## Duplicate deliveries
 

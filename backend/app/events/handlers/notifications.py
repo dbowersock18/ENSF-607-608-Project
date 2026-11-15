@@ -1,36 +1,13 @@
 # Notification consumer
-# Turns events into personal messages for the users each event concerns, e.g.
-#   "Hi Priya, your 2 kg Carrots are reserved at Prairie Garden Stand. ..."
-# Every order event notifies both the buyer and the seller. Item requests notify every
-# active seller. Each saved notification is then announced with a NotificationCreated
-# event, which the API pushes straight to the recipient's open browser tab (app/events/push.py).
-#
-# Names, the store and the items are read from the database rather than the event payload,
-# so messages stay correct even for events published by older versions of the code.
-from dataclasses import dataclass
+# Turns events into messages for the users each event concerns. The frontend shows them
+# in its notification feed (GET /api/notifications returns the signed-in user's messages).
 from decimal import Decimal
 
 from app.core.db import engine
 from app.events.bus import EventBus
 from app.events.definitions import Event, EventName
 from app.repositories import notifications as notifications_repo
-from app.repositories import orders as orders_repo
 from app.repositories import stores as stores_repo
-
-# Frontend pages each kind of user is sent to.
-BUYER_ORDERS = "/buyer"
-SELLER_DASHBOARD = "/seller"
-NEW_LISTING = "/NewListing"
-MARKETPLACE = "/"
-
-
-@dataclass
-class Message:
-    user_id: int
-    title: str
-    message: str
-    severity: str = "neutral"  # matches the frontend's Severity type
-    link: str | None = None
 
 
 def amount(value) -> str:
@@ -39,227 +16,77 @@ def amount(value) -> str:
     return text.rstrip("0").rstrip(".") if "." in text else text
 
 
-def join_words(parts: list[str]) -> str:
-    # ["a"] -> "a", ["a", "b"] -> "a and b", ["a", "b", "c"] -> "a, b and c"
-    if len(parts) <= 1:
-        return "".join(parts)
-    return ", ".join(parts[:-1]) + " and " + parts[-1]
-
-
-def describe_items(items) -> str:
-    # "2 kg Carrots and 1 jar Strawberry Jam"; long orders are shortened.
-    parts = [f"{amount(i['quantity'])} {i['unit']} {i['product_name']}" for i in items[:3]]
-    if len(items) > 3:
-        parts.append(f"{len(items) - 3} more")
-    return join_words(parts) or "your items"
-
-
-# ---------------------------------------------------------------------------
-# Order events: one message for the buyer and one for the seller.
-# ---------------------------------------------------------------------------
-
-def order_messages(event: Event, connection) -> list[Message]:
+def build_notifications(event: Event, connection) -> list[tuple[int, str, str]]:
+    # Returns one (user_id, message, severity) per recipient.
+    # Severity values match the frontend's Severity type.
     p = event.payload
-    order = orders_repo.get_order(connection, p["order_id"])
-    if order is None:
-        return []
-    store = stores_repo.get_store(connection, order["store_id"])
-    if store is None:
-        return []
 
-    buyer_id, seller_id = order["buyer_user_id"], store["seller_user_id"]
-    names = notifications_repo.display_names(connection, [buyer_id, seller_id])
-    buyer, seller = names.get(buyer_id, "there"), names.get(seller_id, "there")
-    # The buyer is named to the seller by their own display name.
-    customer = names.get(buyer_id, order["buyer_name"])
-    shop = store["name"]
-    items = describe_items(orders_repo.get_items(connection, order["id"]))
-    total = f"${order['total_amount']}"
-    number = f"#{order['id']}"
-
-    def to_buyer(title, message, severity="neutral"):
-        return Message(buyer_id, title, message, severity, BUYER_ORDERS)
-
-    def to_seller(title, message, severity="neutral"):
-        return Message(seller_id, title, message, severity, SELLER_DASHBOARD)
+    if event.name == EventName.LISTING_CREATED:
+        return [
+            (p["seller_user_id"], f"Your listing '{p['title']}' is live with {p['product_count']} products.", "good"),
+        ]
 
     if event.name == EventName.ORDER_PLACED:
         return [
-            to_buyer(f"Order {number} received",
-                     f"Hi {buyer}, {shop} has received your order for {items} ({total}). "
-                     f"We'll confirm your items shortly."),
-            to_seller(f"New order {number}",
-                      f"Hi {seller}, {customer} ordered {items} from {shop} ({total}). "
-                      f"We're checking your stock now."),
+            (p["seller_user_id"], f"New order #{p['order_id']} from {p['buyer_name']} (${p['total_amount']}).", "neutral"),
+            (p["buyer_user_id"], f"Order #{p['order_id']} placed. Waiting for the store to confirm stock.", "neutral"),
         ]
 
     if event.name == EventName.ORDER_RESERVED:
         return [
-            to_buyer(f"Order {number} confirmed",
-                     f"Hi {buyer}, your {items} are reserved at {shop}. "
-                     f"Please pick them up within one hour.", "good"),
-            to_seller(f"Order {number} ready for pickup",
-                      f"Hi {seller}, stock for {customer}'s order ({items}) is reserved. "
-                      f"Hand it over within one hour."),
+            (p["buyer_user_id"], f"Order #{p['order_id']} confirmed: your items are reserved for pickup.", "good"),
+            (p["seller_user_id"], f"Stock reserved for order #{p['order_id']}. It is ready for pickup.", "neutral"),
         ]
 
     if event.name == EventName.ORDER_REJECTED:
-        reason = p.get("reason", order["status_reason"]) or "not enough stock"
         return [
-            to_buyer(f"Order {number} could not be filled",
-                     f"Hi {buyer}, sorry, {shop} could not fill your order for {items}: "
-                     f"{reason.lower()}.", "warning"),
-            to_seller(f"Order {number} could not be filled",
-                      f"Hi {seller}, {customer}'s order for {items} was cancelled: "
-                      f"{reason.lower()}. Check your stock levels.", "warning"),
+            (p["buyer_user_id"], f"Order #{p['order_id']} was cancelled: {p['reason']}.", "warning"),
+            (p["seller_user_id"], f"Order #{p['order_id']} could not be filled: {p['reason']}.", "warning"),
         ]
 
     if event.name == EventName.ORDER_COMPLETED:
         return [
-            to_buyer(f"Order {number} complete",
-                     f"Hi {buyer}, thanks for picking up {items} from {shop} and buying local!",
-                     "good"),
-            to_seller(f"Order {number} complete",
-                      f"Hi {seller}, you handed over {customer}'s order ({items}, {total}).",
-                      "good"),
+            (p["buyer_user_id"], f"Order #{p['order_id']} completed. Thank you for buying local!", "good"),
         ]
 
     if event.name == EventName.ORDER_CANCELLED:
-        cancelled_by = p.get("cancelled_by")
-        if cancelled_by == "buyer":
-            return [
-                to_buyer(f"Order {number} cancelled",
-                         f"Hi {buyer}, you cancelled your order for {items} from {shop}."),
-                to_seller(f"Order {number} cancelled by the buyer",
-                          f"Hi {seller}, {customer} cancelled their order for {items}. "
-                          f"Any reserved stock is back on sale.", "warning"),
-            ]
-        if cancelled_by == "seller":
-            return [
-                to_buyer(f"Order {number} cancelled by the store",
-                         f"Hi {buyer}, {shop} cancelled your order for {items}.", "warning"),
-                to_seller(f"Order {number} cancelled",
-                          f"Hi {seller}, you cancelled {customer}'s order for {items}. "
-                          f"Any reserved stock is back on sale."),
-            ]
-        return [
-            to_buyer(f"Order {number} cancelled",
-                     f"Hi {buyer}, an administrator cancelled your order for {items} from {shop}.",
-                     "warning"),
-            to_seller(f"Order {number} cancelled",
-                      f"Hi {seller}, an administrator cancelled {customer}'s order for {items}. "
-                      f"Any reserved stock is back on sale.", "warning"),
-        ]
+        # Tell the other party; the person who cancelled already knows.
+        if p["cancelled_by"] == "admin":
+            message = (f"Order #{p['order_id']} was cancelled by an administrator.")
+            return [(p["buyer_user_id"], message, "warning"), (p["seller_user_id"], message, "warning")]
+        
+        if p["cancelled_by"] == "buyer":
+            return [(p["seller_user_id"], f"Order #{p['order_id']} was cancelled by the buyer.", "warning")]
+        return [(p["buyer_user_id"], f"Order #{p['order_id']} was cancelled by the store.", "warning")]
 
     if event.name == EventName.ORDER_EXPIRED:
         return [
-            to_buyer("Reservation expired",
-                     f"Hi {buyer}, your reservation for {items} at {shop} expired before pickup, "
-                     f"so the items are back on sale.", "warning"),
-            to_seller(f"Order {number} not picked up",
-                      f"Hi {seller}, {customer} did not pick up order {number} ({items}) within "
-                      f"one hour. The stock is back on sale.", "warning"),
+            (p["buyer_user_id"],
+             f"Your reservation for order #{p['order_id']} expired before pickup. "
+             f"The items are back on sale.", "warning"),
+            (p["seller_user_id"],
+             f"Order #{p['order_id']} was not picked up in time. Its stock is back on sale.", "warning"),
         ]
 
-    return []
-
-
-# ---------------------------------------------------------------------------
-# Listing and item request events.
-# ---------------------------------------------------------------------------
-
-def listing_created_messages(event: Event, connection) -> list[Message]:
-    p = event.payload
-    store = stores_repo.get_store(connection, p["store_id"])
-    if store is None:
-        return []
-    seller_id = store["seller_user_id"]
-    seller = notifications_repo.display_names(connection, [seller_id]).get(seller_id, "there")
-    products = "1 product" if p["product_count"] == 1 else f"{p['product_count']} products"
-    return [
-        Message(seller_id, "Your listing is live",
-                f"Hi {seller}, '{p['title']}' is now live at {store['name']} with {products}. "
-                f"Buyers can order it straight away.", "good", SELLER_DASHBOARD),
-    ]
-
-
-def item_request_created_messages(event: Event, connection) -> list[Message]:
-    # Every active seller hears about the request, so whoever has surplus can list it.
-    # The buyer gets a confirmation saying how many sellers were told.
-    p = event.payload
-    seller_ids = [s for s in stores_repo.list_active_seller_ids(connection) if s != p["buyer_user_id"]]
-    names = notifications_repo.display_names(connection, [p["buyer_user_id"], *seller_ids])
-
-    wanted = f"{amount(p['quantity'])} {p['unit']} of {p['item_name']}"
-    price = f" (up to ${p['max_unit_price']} per {p['unit']})" if p.get("max_unit_price") else ""
-    messages = [
-        Message(seller_id, f"A buyer is looking for {p['item_name']}",
-                f"Hi {names.get(seller_id, 'there')}, a buyer is looking for {wanted}{price}. "
-                f"If you have some to spare, list it and they'll be told.", "neutral", NEW_LISTING)
-        for seller_id in seller_ids
-    ]
-    sellers = "1 seller" if len(seller_ids) == 1 else f"{len(seller_ids)} sellers"
-    messages.append(
-        Message(p["buyer_user_id"], "Request shared",
-                f"Hi {names.get(p['buyer_user_id'], 'there')}, your request for {wanted} was shared "
-                f"with {sellers}. We'll let you know when a matching listing appears.",
-                "good", BUYER_ORDERS)
-    )
-    return messages
-
-
-def item_request_matched_messages(event: Event, connection) -> list[Message]:
-    p = event.payload
-    store = stores_repo.get_store(connection, p["store_id"])
-    shop = store["name"] if store else "A seller"
-    buyer = notifications_repo.display_names(connection, [p["buyer_user_id"]]).get(p["buyer_user_id"], "there")
-    return [
-        Message(p["buyer_user_id"], f"A match for your {p['item_name']} request",
-                f"Hi {buyer}, {shop} just listed '{p['product_name']}' at ${p['price']} in "
-                f"'{p['listing_title']}', which may match your request for {p['item_name']}.",
-                "good", MARKETPLACE),
-    ]
-
-
-ORDER_EVENTS = {
-    EventName.ORDER_PLACED, EventName.ORDER_RESERVED, EventName.ORDER_REJECTED,
-    EventName.ORDER_COMPLETED, EventName.ORDER_CANCELLED, EventName.ORDER_EXPIRED,
-}
-
-
-def build_notifications(event: Event, connection) -> list[Message]:
-    if event.name in ORDER_EVENTS:
-        return order_messages(event, connection)
-    if event.name == EventName.LISTING_CREATED:
-        return listing_created_messages(event, connection)
     if event.name == EventName.ITEM_REQUEST_CREATED:
-        return item_request_created_messages(event, connection)
+        # Every active seller hears about it, so whoever has surplus can list it.
+        message = f"A buyer is looking for {amount(p['quantity'])} {p['unit']} of {p['item_name']}."
+        return [(seller_id, message, "neutral") for seller_id in stores_repo.list_active_seller_ids(connection)]
+
     if event.name == EventName.ITEM_REQUEST_MATCHED:
-        return item_request_matched_messages(event, connection)
+        return [
+            (p["buyer_user_id"],
+             f"'{p['product_name']}' in the new listing '{p['listing_title']}' may match "
+             f"your request for {p['item_name']}.",
+             "good"),
+        ]
+
     raise ValueError(f"No notification message for {event.name}")
 
 
 def create_notification(event: Event, bus: EventBus) -> None:
-    created = []
     with engine.begin() as connection:
-        for m in build_notifications(event, connection):
-            notification_id = notifications_repo.insert_notification(
-                connection, event.event_id, m.user_id, event.name, m.title, m.message, m.severity, m.link
+        for user_id, message, severity in build_notifications(event, connection):
+            notifications_repo.insert_notification(
+                connection, event.event_id, user_id, event.name, message, severity
             )
-            # None means this user was already notified about this event (a redelivery).
-            if notification_id is not None:
-                created.append(notifications_repo.get_notification(connection, notification_id))
-
-    # After the commit, announce each new notification so it can be pushed live.
-    for notification in created:
-        bus.publish(Event(
-            name=EventName.NOTIFICATION_CREATED,
-            payload={
-                "user_id": notification["user_id"],
-                "notification": {
-                    **notification,
-                    "created_at": notification["created_at"].isoformat(),
-                    "is_read": bool(notification["is_read"]),
-                },
-            },
-        ))
