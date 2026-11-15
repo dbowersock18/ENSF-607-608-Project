@@ -226,23 +226,16 @@ def test_consumers_notify_buyer_and_seller(db, bus):
             """)
         ).all()
 
-    # Seller is user 1 ("Test Seller"), buyer is user 2 ("test_buyer"); see tests/conftest.py.
+    # Seller is user 1, buyer is user 2.
     assert [(row.user_id, row.type, row.severity) for row in rows] == [
-        (2, "OrderPlaced", "neutral"),
         (1, "OrderPlaced", "neutral"),
+        (2, "OrderPlaced", "neutral"),
         (2, "OrderReserved", "good"),
         (1, "OrderReserved", "neutral"),
     ]
 
-    # Personalised: greets the recipient and names the store, items and total.
-    assert rows[1].message == (
-        "Hi Test Seller, test_buyer ordered 2 kg Tomatoes from Test Farm Store ($13.00). "
-        "We're checking your stock now."
-    )
-    assert rows[2].message == (
-        "Hi test_buyer, your 2 kg Tomatoes are reserved at Test Farm Store. "
-        "Please pick them up within one hour."
-    )
+    assert rows[0].message == f"New order #{order_id} from Priya S. ($13.00)."
+    assert rows[2].message == f"Order #{order_id} confirmed: your items are reserved for pickup."
 
 
 def test_redelivered_event_does_not_duplicate_notifications(db, bus):
@@ -265,9 +258,10 @@ def test_audit_consumer_records_every_event_once(db, bus):
     bus.publish(event)
     bus.publish(event)
 
-    # OrderPlaced and OrderReserved, plus one NotificationCreated per notification (4).
-    assert read(db, "SELECT COUNT(*) FROM event_log WHERE name <> 'NotificationCreated'") == 2
-    assert read(db, "SELECT COUNT(*) FROM event_log WHERE name = 'NotificationCreated'") == 4
+    assert read(
+    db,
+    "SELECT COUNT(*) FROM event_log",
+) == 2
 
     assert read(
         db,

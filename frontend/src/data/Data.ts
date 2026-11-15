@@ -88,14 +88,11 @@ export interface CategoryWaste {
   kg: number
 }
 
-// Matches GET /api/notifications and the live stream (GET /api/notifications/stream).
 export interface Notification {
   notificationId: number
   type: string // event that produced it, e.g. OrderPlaced
-  title: string
   message: string
-  link: string | null // page to open, e.g. /buyer
-  timestamp: string // ISO datetime, UTC
+  timestamp: string // ISO datetime
   severity: Severity
   isRead: boolean // Notification.IsRead in the ENSF 608 design
 }
