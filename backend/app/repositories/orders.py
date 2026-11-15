@@ -1,9 +1,14 @@
 # Order queries
 from sqlalchemy import text
 
+# reservation_expired is TRUE once the reservation deadline has passed, using the
+# database clock, so the expiry check happens in the same query that locks the order.
 ORDER_COLUMNS = """
-    id, buyer_user_id, store_id, buyer_name, total_amount,
-    status, status_reason, stock_reserved, created_at, updated_at
+    id, buyer_user_id, store_id, buyer_name, total_amount, status, status_reason,
+    stock_reserved, reserved_at, reservation_expires_at,
+    (reservation_expires_at IS NOT NULL
+     AND reservation_expires_at <= CURRENT_TIMESTAMP) AS reservation_expired,
+    created_at, updated_at
 """
 
 
@@ -106,6 +111,34 @@ def get_items(connection, order_id):
             ORDER BY product_id
         """),
         {"order_id": order_id},
+    ).mappings().all()
+
+    return [dict(row) for row in rows]
+
+#function to set the reservation expiry time for an order
+def set_reservation_expiry(connection, order_id):
+    connection.execute(
+        text("""
+            UPDATE orders
+            SET reserved_at = CURRENT_TIMESTAMP,
+                reservation_expires_at = DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 1 HOUR)
+            WHERE id = :id
+        """),
+        {"id": order_id},
+    )
+
+#function to find expired reservations
+def get_expired_reservations(connection):
+    # Reserved orders whose deadline has passed, oldest deadline first.
+    rows = connection.execute(
+        text("""
+            SELECT id
+            FROM orders
+            WHERE status = 'reserved'
+              AND stock_reserved = TRUE
+              AND reservation_expires_at <= CURRENT_TIMESTAMP
+            ORDER BY reservation_expires_at
+        """)
     ).mappings().all()
 
     return [dict(row) for row in rows]
