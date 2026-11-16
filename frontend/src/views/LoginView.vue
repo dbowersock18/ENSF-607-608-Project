@@ -60,10 +60,6 @@ async function submit() {
     </form>
 
     <p class="switch">New here? <RouterLink to="/register">Create an account</RouterLink></p>
-    <p class="demo-hint">
-      Testing without the backend? Use <code>greenacres</code> (seller),
-      <code>demobuyer</code> (buyer) or <code>marketadmin</code> (admin) with any password.
-    </p>
   </AuthLayout>
 </template>
 
