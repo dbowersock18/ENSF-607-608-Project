@@ -80,3 +80,35 @@ def deactivate_product(product_id, user_id):
         product = owned_product(connection, product_id, user_id)
         product["is_active"] = False
         products_repo.update_product(connection, product_id, product)
+
+
+def list_catalog(filters: dict, sort: str, page: int, page_size: int):
+    # One page of products buyers can order now, with the details the marketplace shows.
+    with engine.connect() as connection:
+        rows, total = products_repo.search_catalog(
+            connection, **filters, sort=sort,
+            limit=page_size, offset=(page - 1) * page_size,
+        )
+
+    return {
+        "items": [catalog_product(row) for row in rows],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": -(-total // page_size),  # rounds up
+    }
+
+
+def catalog_product(row):
+    # Group the flat database row into the nested shape the API returns.
+    return {
+        **row,
+        "on_sale": row["discount_percent"] > 0,
+        "listing": {"id": row["listing_id"], "title": row["listing_title"]},
+        "store": {
+            "id": row["store_id"], "name": row["store_name"],
+            "city": row["store_city"], "province": row["store_province"],
+        },
+        "seller": {"user_id": row["seller_user_id"], "name": row["seller_name"]},
+        "rating": {"average": row["rating_average"], "count": row["rating_count"]},
+    }

@@ -1,8 +1,12 @@
 # Product database queries
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 
 
-PRODUCT_COLUMNS = """
+# Price after the product's active promotion, if it has one. Used for display and by
+# place_order(), so buyers are charged exactly the price they were shown.
+SALE_PRICE = "ROUND(p.price * (1 - COALESCE(pr.discount_percent, 0) / 100), 2)"
+
+PRODUCT_COLUMNS = f"""
     p.id, p.listing_id, s.seller_user_id,
     p.name, p.description, p.category,
     p.price, p.unit, p.is_active, p.created_at,
@@ -14,6 +18,7 @@ PRODUCT_COLUMNS = """
     s.is_active AS store_active
 """
 
+# Each product has at most one promotion (promotions.product_id is unique).
 PRODUCT_FROM = """
     FROM products p
     JOIN listings l ON l.id = p.listing_id
@@ -86,3 +91,99 @@ def list_listing_products(connection, listing_id, include_inactive=False):
     rows = connection.execute(text(sql), {"listing_id": listing_id}).mappings().all()
 
     return [dict(row) for row in rows]
+
+
+# ---------------------------------------------------------------------------
+# Marketplace catalog: products buyers can order right now.
+# ---------------------------------------------------------------------------
+
+# Sort options for search_catalog(). p.id is the final tie-breaker, so the order is
+# stable and paging never repeats or skips a product.
+CATALOG_SORTS = {
+    "newest": "p.created_at DESC, p.id DESC",
+    "price_asc": "sale_price ASC, p.id DESC",
+    "price_desc": "sale_price DESC, p.id DESC",
+    "name_asc": "p.name ASC, p.id DESC",
+    "name_desc": "p.name DESC, p.id DESC",
+    "discount_desc": "discount_percent DESC, p.id DESC",
+    # Stores without reviews go last.
+    "rating_desc": "rating_average IS NULL, rating_average DESC, p.id DESC",
+}
+
+CATALOG_FROM = PRODUCT_FROM + """
+    JOIN addresses a ON a.id = s.address_id
+    JOIN users u ON u.id = s.seller_user_id
+    LEFT JOIN sellers se ON se.user_id = s.seller_user_id
+    LEFT JOIN (
+        SELECT store_id, ROUND(AVG(rating), 1) AS rating_average, COUNT(*) AS rating_count
+        FROM reviews
+        GROUP BY store_id
+    ) r ON r.store_id = s.id
+"""
+
+CATALOG_COLUMNS = PRODUCT_COLUMNS + """,
+    l.title AS listing_title,
+    s.name AS store_name, a.city AS store_city, a.province AS store_province,
+    COALESCE(NULLIF(se.display_name, ''), u.username) AS seller_name,
+    r.rating_average, COALESCE(r.rating_count, 0) AS rating_count
+"""
+
+
+def escape_like(value: str) -> str:
+    # So a search for "50%" matches the text "50%" rather than treating % as a wildcard.
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def search_catalog(connection, q=None, categories=None, store_id=None, seller_user_id=None,
+                   city=None, min_price=None, max_price=None, on_sale=False,
+                   sort="newest", limit=20, offset=0):
+    # Returns (products on this page, total number of matching products).
+    # Only products that are active, in an active listing and store, and in stock.
+    conditions = [
+        "p.is_active = TRUE", "l.is_active = TRUE", "s.is_active = TRUE",
+        "i.quantity_available > 0",
+    ]
+    params = {"limit": limit, "offset": offset}
+
+    if q:
+        # Search the product, its listing and its store.
+        conditions.append(
+            "(p.name LIKE :q OR p.description LIKE :q OR l.title LIKE :q OR s.name LIKE :q)"
+        )
+        params["q"] = f"%{escape_like(q)}%"
+    if categories:
+        conditions.append("p.category IN :categories")
+        params["categories"] = list(categories)
+    if store_id is not None:
+        conditions.append("s.id = :store_id")
+        params["store_id"] = store_id
+    if seller_user_id is not None:
+        conditions.append("s.seller_user_id = :seller_user_id")
+        params["seller_user_id"] = seller_user_id
+    if city:
+        conditions.append("a.city = :city")
+        params["city"] = city
+    # Price filters use the price the buyer would pay, after any promotion.
+    if min_price is not None:
+        conditions.append(f"{SALE_PRICE} >= :min_price")
+        params["min_price"] = min_price
+    if max_price is not None:
+        conditions.append(f"{SALE_PRICE} <= :max_price")
+        params["max_price"] = max_price
+    if on_sale:
+        conditions.append("pr.discount_percent IS NOT NULL")
+
+    where = " WHERE " + " AND ".join(conditions)
+
+    def query(sql):
+        statement = text(sql)
+        if categories:
+            statement = statement.bindparams(bindparam("categories", expanding=True))
+        return connection.execute(statement, params)
+
+    total = query("SELECT COUNT(*)" + CATALOG_FROM + where).scalar()
+    rows = query(
+        f"SELECT {CATALOG_COLUMNS}" + CATALOG_FROM + where
+        + f" ORDER BY {CATALOG_SORTS[sort]} LIMIT :limit OFFSET :offset"
+    ).mappings().all()
+    return [dict(row) for row in rows], total
