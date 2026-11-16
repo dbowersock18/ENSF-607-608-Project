@@ -5,7 +5,7 @@ from sqlalchemy import text
 PRODUCT_COLUMNS = """
     p.id, p.listing_id, s.seller_user_id,
     p.name, p.description, p.category,
-    p.price, p.unit, p.is_active, p.created_at,
+    p.price, p.unit, p.best_before, p.is_active, p.created_at,
     0 as discount_percent,
     ROUND(p.price, 2) AS sale_price,
     i.quantity_available, i.quantity_reserved,
@@ -49,14 +49,15 @@ def get_product(connection, product_id, lock=False):
     return dict(row) if row else None
 
 
-def insert_product(connection, listing_id, name, description, category, price, unit):
+def insert_product(connection, listing_id, name, description, category, price, unit, best_before=None):
     result = connection.execute(
         text("""
-            INSERT INTO products (listing_id, name, description, category, price, unit)
-            VALUES (:listing_id, :name, :description, :category, :price, :unit)
+            INSERT INTO products (listing_id, name, description, category, price, unit, best_before)
+            VALUES (:listing_id, :name, :description, :category, :price, :unit, :best_before)
         """),
         {"listing_id": listing_id, "name": name,
-         "description": description, "category": category, "price": price, "unit": unit},
+         "description": description, "category": category, "price": price, "unit": unit,
+         "best_before": best_before},
     )
     return result.lastrowid
 
@@ -66,11 +67,13 @@ def update_product(connection, product_id, product):
         text("""
             UPDATE products
             SET name = :name, description = :description,
-                category = :category, price = :price, unit = :unit, is_active = :is_active
+                category = :category, price = :price, unit = :unit,
+                is_active = :is_active, best_before = :best_before
             WHERE id = :id
         """),
         {"id": product_id, "name": product["name"], "description": product["description"],
-         "category": product["category"], "price": product["price"], "unit": product["unit"], "is_active": product["is_active"]},
+         "category": product["category"], "price": product["price"], "unit": product["unit"],
+         "is_active": product["is_active"], "best_before": product["best_before"]},
     )
 
 # list_listing_products retrieves all products associated with a specific listing_id.
