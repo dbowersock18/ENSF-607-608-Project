@@ -204,10 +204,16 @@ def test_notifications_endpoint_shows_consumer_output(
     assert set(notifications[0]) == {
         "notificationId",
         "type",
+        "title",
         "message",
-        "timestamp",
+        "link",
         "severity",
+        "isRead",
+        "timestamp",
     }
+    assert notifications[0]["isRead"] is False
+    assert notifications[0]["link"] == "/buyer"
+    assert notifications[0]["timestamp"].endswith("Z")  # UTC
 
 
 def test_events_endpoint_is_admin_only(buyer_client):
@@ -232,7 +238,8 @@ def test_events_endpoint_lists_every_event(client, buyer_client):
 
     events = events_response.json()
 
-    assert sorted(e["name"] for e in events) == [
+    business_events = [e["name"] for e in events if e["name"] != "NotificationCreated"]
+    assert sorted(business_events) == [
         "ListingCreated",
         "OrderPlaced",
         "OrderReserved",

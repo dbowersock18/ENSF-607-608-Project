@@ -43,7 +43,15 @@ def test_new_request_publishes_event_and_notifies_sellers(client, buyer_client, 
     assert "ItemRequestCreated" in bus.names()
     created = next(e for e in bus.published if e.name == "ItemRequestCreated")
     assert created.payload["request_id"] == item_request["id"]
-    assert notifications_for(db, 1, "ItemRequestCreated") == ["A buyer is looking for 3 kg of Tomatoes."]
+    # Every active seller is told; the buyer gets a confirmation.
+    assert notifications_for(db, 1, "ItemRequestCreated") == [
+        "Hi Test Seller, a buyer is looking for 3 kg of Tomatoes. "
+        "If you have some to spare, list it and they'll be told."
+    ]
+    assert notifications_for(db, 2, "ItemRequestCreated") == [
+        "Hi test_buyer, your request for 3 kg of Tomatoes was shared with 1 seller. "
+        "We'll let you know when a matching listing appears."
+    ]
 
 
 def test_matching_listing_notifies_the_buyer(client, buyer_client, db, bus):
@@ -56,7 +64,8 @@ def test_matching_listing_notifies_the_buyer(client, buyer_client, db, bus):
     assert matched[0].payload["request_id"] == item_request["id"]
     assert matched[0].payload["listing_id"] == listing["id"]
     assert notifications_for(db, 2, "ItemRequestMatched") == [
-        "'Cherry Tomatoes' in the new listing 'Weekend Harvest' may match your request for Tomatoes."
+        "Hi test_buyer, Test Farm Store just listed 'Cherry Tomatoes' at $6.50 in "
+        "'Weekend Harvest', which may match your request for Tomatoes."
     ]
 
 
