@@ -23,6 +23,7 @@ export interface Product {
     "salePrice": string,
     "unit": string,
     "quantityAvailable": string,
+    "bestBefore"?: string | null,
     "quantityReserved": string
 }
 
