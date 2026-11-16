@@ -183,8 +183,6 @@ See [Docs/architecture/event-flow.md](../Docs/architecture/event-flow.md) for th
 
 ## Database schema changes
 
-The backfill uses the time the receipt is issued. Buyers and sellers can read their own completed order receipts at `GET /api/orders/{id}/receipt`. Receipts use saved order prices and report `paymentStatus: "unrecorded"`.
-
 The dev database is shared by the whole team, so changes to it affect everyone immediately.
 
 1. Change `database/schema.sql` (and `database/seed.sql` if needed) in a branch and open a pull request.
@@ -200,6 +198,24 @@ Databases from before the merged multi-product Listing/Order changes need a coor
 For Item Requests, create the `item_requests` table from `schema.sql` after `buyers` exists; no existing tables need changes.
 
 For Promotions, create only the new `promotions` table from `schema.sql` after `products` exists. Existing products and orders need no data or column changes. Apply this before running the updated Product queries, which join this table.
+
+### Migrations
+
+`database/migrations/` holds the changes for databases created before each feature. Each one runs once per database, in this order:
+
+| File | Adds |
+| --- | --- |
+| `001_order_lifecycle_and_notification_recipients.sql` | `orders.stock_reserved`; notification recipients |
+| `002_reservation_expiry.sql` | `expired` order status and reservation deadlines |
+| `003_notification_title_link_read.sql` | notification `title`, `link` and read state |
+| `add_product_best_before.sql` | `products.best_before` |
+| `004_billing.sql` | `billing` table (receipts), with a receipt for every order already completed |
+
+The code expects all of them: for example, every product query selects `best_before`. To check what a database already has, compare `SHOW COLUMNS FROM <table>` with `schema.sql`. Alternatively, reset a development database with `drop_all.sql`, `schema.sql` and `seed.sql` (this deletes all its data).
+
+### Receipts
+
+Completing an order (`POST /api/orders/{id}/complete`) creates its receipt in the `billing` table. Buyers and sellers can read their own completed order receipts at `GET /api/orders/{id}/receipt`. Receipts use saved order prices and report `paymentStatus: "unrecorded"`. Orders completed before `004_billing.sql` was run get their receipt from its backfill, dated when the migration ran.
 
 ## Production
 

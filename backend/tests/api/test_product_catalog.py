@@ -158,3 +158,17 @@ def test_checkout_charges_the_promotion_price(client, buyer_client, market):
     assert response.status_code == 202, response.text
     assert response.json()["totalAmount"] == "6.00"  # 2 kg x 3.00
     assert response.json()["items"][0]["unitPrice"] == "3.00"
+
+
+def test_best_before_is_returned_and_editable(client, market):
+    # Regression: the merge dropped best_before from the shared product query, which
+    # broke every product response and PATCH /api/products/{id}.
+    product_id = market["Carrots"]
+
+    response = client.patch(f"/api/products/{product_id}", json={"bestBefore": "2026-12-01"})
+
+    assert response.status_code == 200, response.text
+    assert response.json()["bestBefore"] == "2026-12-01"
+    assert client.get(f"/api/products/{product_id}").json()["bestBefore"] == "2026-12-01"
+    carrots = next(p for p in client.get(URL).json()["items"] if p["name"] == "Carrots")
+    assert carrots["bestBefore"] == "2026-12-01"
