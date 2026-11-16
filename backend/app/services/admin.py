@@ -3,6 +3,8 @@ from sqlalchemy.exc import IntegrityError
 from app.core.db import engine
 from app.repositories import admin as admin_repo
 from app.repositories import listings as listings_repo
+from app.repositories import orders as orders_repo
+from app.services import orders as orders_service
 from app.services.errors import BadRequestError, NotFoundError, DuplicateAccountError
 from app.core.security import hash_password
 from app.schemas.admin import AdminCreate
@@ -89,3 +91,35 @@ def delete_review(review_id):
             raise NotFoundError("Review not found")
 
         reviews_repo.delete_review(connection, review_id)
+
+
+def list_orders(status=None, store_id=None, buyer_user_id=None, limit=100, offset=0):
+    # Every order in the marketplace, newest first, with its items.
+    with engine.connect() as connection:
+        orders = orders_repo.list_all_orders(
+            connection, status=status, store_id=store_id, buyer_user_id=buyer_user_id,
+            limit=limit, offset=offset,
+        )
+        items = orders_repo.get_items_for_orders(connection, [order["id"] for order in orders])
+
+    for order in orders:
+        order["items"] = items[order["id"]]
+    return orders
+
+
+def get_order(order_id):
+    # Any single order, with its items and store.
+    with engine.connect() as connection:
+        orders = orders_repo.list_all_orders(connection, order_id=order_id, limit=1)
+        if not orders:
+            raise NotFoundError(f"Order {order_id} not found")
+        order = orders[0]
+        order["items"] = orders_repo.get_items(connection, order_id)
+    return order
+
+
+def cancel_order(order_id, admin, bus):
+    # Same as a buyer or seller cancelling: publishes OrderCancelled, so the inventory
+    # consumer returns any reserved stock and both parties are notified.
+    orders_service.cancel_order(order_id, admin, bus)
+    return get_order(order_id)

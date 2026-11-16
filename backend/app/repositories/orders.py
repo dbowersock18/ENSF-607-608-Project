@@ -1,5 +1,5 @@
 # Order queries
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 
 # reservation_expired is TRUE once the reservation deadline has passed, using the
 # database clock, so the expiry check happens in the same query that locks the order.
@@ -50,6 +50,34 @@ def list_orders(connection, user_id, role, limit=200):
 
     sql += " ORDER BY id DESC LIMIT :limit"
     rows = connection.execute(text(sql), {"user_id": user_id, "limit": limit}).mappings().all()
+    return [dict(row) for row in rows]
+
+
+def list_all_orders(connection, order_id=None, status=None, store_id=None, buyer_user_id=None,
+                    limit=100, offset=0):
+    # Every order, for admins, newest first, with the store's name and seller.
+    # All filters are optional.
+    conditions = []
+    params = {"limit": limit, "offset": offset}
+    for column, value in (("id", order_id), ("status", status),
+                          ("store_id", store_id), ("buyer_user_id", buyer_user_id)):
+        if value is not None:
+            conditions.append(f"{column} = :{column}")
+            params[column] = value
+    where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+
+    # The orders are selected first, so their columns do not clash with the stores
+    # table's own id and created_at.
+    rows = connection.execute(
+        text(f"""
+            SELECT o.*, s.name AS store_name, s.seller_user_id
+            FROM (SELECT {ORDER_COLUMNS} FROM orders {where}) AS o
+            JOIN stores s ON s.id = o.store_id
+            ORDER BY o.id DESC
+            LIMIT :limit OFFSET :offset
+        """),
+        params,
+    ).mappings().all()
     return [dict(row) for row in rows]
 
 
@@ -114,6 +142,27 @@ def get_items(connection, order_id):
     ).mappings().all()
 
     return [dict(row) for row in rows]
+
+def get_items_for_orders(connection, order_ids):
+    # Items for many orders in one query, instead of one query per order.
+    # Returns {order_id: [items]}; every requested order has an entry.
+    items = {order_id: [] for order_id in order_ids}
+    if not order_ids:
+        return items
+    rows = connection.execute(
+        text("""
+            SELECT order_id, product_id, product_name, quantity, unit_price, unit,
+                   ROUND(quantity * unit_price, 2) AS line_total
+            FROM order_items
+            WHERE order_id IN :order_ids
+            ORDER BY order_id, product_id
+        """).bindparams(bindparam("order_ids", expanding=True)),
+        {"order_ids": list(order_ids)},
+    ).mappings().all()
+    for row in rows:
+        item = dict(row)
+        items[item.pop("order_id")].append(item)
+    return items
 
 #function to set the reservation expiry time for an order
 def set_reservation_expiry(connection, order_id):

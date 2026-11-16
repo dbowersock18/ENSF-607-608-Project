@@ -61,3 +61,9 @@ class Order(ApiModel):
         if value is not None and value.tzinfo is None:
             return value.replace(tzinfo=timezone.utc)
         return value
+
+
+class AdminOrder(Order):
+    # What admins see: the order plus the store it was placed with.
+    store_name: str
+    seller_user_id: int

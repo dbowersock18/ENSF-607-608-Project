@@ -153,6 +153,9 @@ Only an existing Admin may create another Admin through the API. Admin creation 
 | GET | `/api/admin/item-requests` | List all item requests across all users and statuses | 200, 401, 403 | |
 | PATCH | `/api/admin/listings/{listing_id}/status` | Activate or deactivate any listing | 200, 401, 403, 404, 422 | |
 | DELETE | `/api/admin/reviews/{review_id}` | Delete any review | 204, 401, 403, 404, 422 | |
+| GET | `/api/admin/orders` | List every order, newest first, with items, `storeName` and `sellerUserId`. Optional filters: `status`, `storeId`, `buyerUserId`; pagination: `limit` (1–500, default 100), `offset` | 200, 401, 403, 422 | |
+| GET | `/api/admin/orders/{order_id}` | Get any order | 200, 401, 403, 404, 422 | |
+| POST | `/api/admin/orders/{order_id}/cancel` | Cancel any `placed` or `reserved` order; reserved stock is returned and both parties are notified | 200, 401, 403, 404, 409, 422 | `OrderCancelled` |
 
 ## 11. Shopping Cart APIs
 
