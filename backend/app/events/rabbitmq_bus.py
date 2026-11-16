@@ -99,6 +99,24 @@ class RabbitMQEventBus(EventBus):
             queue = await self.channel.get_queue(subscription.queue_name)
             await queue.consume(partial(self._on_message, subscription))
 
+    async def consume_live(self, event_name: str, callback) -> None:
+        # Deliver one event type to an async callback in this process only, e.g. the API's
+        # live notification push. Unlike consume(), the queue is temporary: RabbitMQ names
+        # it, only this connection can use it, and it is deleted when the process stops.
+        # Every running API process gets its own copy, and nothing piles up while it is down.
+        queue = await self.channel.declare_queue(exclusive=True, auto_delete=True)
+        await queue.bind(self.exchange, routing_key=event_name)
+
+        async def on_message(message: AbstractIncomingMessage) -> None:
+            try:
+                await callback(Event.from_json(message.body))
+            except Exception:
+                logger.exception("Live consumer failed for message %s", message.message_id)
+            # Live updates are best effort: acknowledge either way, never redeliver.
+            await message.ack()
+
+        await queue.consume(on_message)
+
     async def _on_message(self, subscription: Subscription, message: AbstractIncomingMessage) -> None:
         queue = subscription.queue_name
         try:

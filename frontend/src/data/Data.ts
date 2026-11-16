@@ -4,7 +4,7 @@
 
 export type Category = 'Vegetables' | 'Fruit' | 'Bakery' | 'Preserves'
 
-export type OrderStatus = 'placed' | 'reserved' | 'completed' | 'cancelled' | 'payment-failed'
+export type OrderStatus = 'placed' | 'reserved' | 'completed' | 'cancelled' | 'expired' | 'payment-failed'
 
 export type Severity = 'neutral' | 'good' | 'warning' | 'critical'
 
@@ -23,6 +23,7 @@ export interface Product {
     "salePrice": string,
     "unit": string,
     "quantityAvailable": string,
+    "bestBefore"?: string | null,
     "quantityReserved": string
 }
 
@@ -37,6 +38,8 @@ export interface Order {
   statusReason: string
   createdAt: string
   updatedAt: string
+  reservedAt: string | null
+  reservationExpiresAt: string | null
 }
 
 export type ItemRequest = {
@@ -86,11 +89,14 @@ export interface CategoryWaste {
   kg: number
 }
 
+// Matches GET /api/notifications and the live stream (GET /api/notifications/stream).
 export interface Notification {
   notificationId: number
   type: string // event that produced it, e.g. OrderPlaced
+  title: string
   message: string
-  timestamp: string // ISO datetime
+  link: string | null // page to open, e.g. /buyer
+  timestamp: string // ISO datetime, UTC
   severity: Severity
   isRead: boolean // Notification.IsRead in the ENSF 608 design
 }

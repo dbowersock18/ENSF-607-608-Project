@@ -3,12 +3,12 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useAuthStore} from '@/stores/auth'
-// import { useMarketStore } from '@/stores/market'
+import { useNotificationStore } from '@/stores/notifications'
 
 // Account button shown in the top-right of every page, with a dropdown menu.
 const auth = useAuthStore()
 const { user, demo } = storeToRefs(auth)
-// const { unreadCount } = storeToRefs(useMarketStore())
+const { unreadCount } = storeToRefs(useNotificationStore())
 const route = useRoute()
 const router = useRouter()
 
@@ -84,6 +84,9 @@ function logout() {
         />
       </svg>
       <span class="label">{{ user ? user.username : 'Account' }}</span>
+      <span v-if="unreadCount" class="badge" :aria-label="`${unreadCount} unread notifications`">
+        {{ unreadCount > 99 ? '99+' : unreadCount }}
+      </span>
       <svg class="caret" viewBox="0 0 24 24" aria-hidden="true">
         <path fill="currentColor" d="M7 10l5 5 5-5z" />
       </svg>
@@ -110,6 +113,7 @@ function logout() {
             />
           </svg>
           Notifications
+          <span v-if="unreadCount" class="badge">{{ unreadCount }}</span>
         </RouterLink>
         <RouterLink to="/settings" role="menuitem" class="item">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -345,5 +349,17 @@ hr {
   .label {
     display: none;
   }
+}
+
+.badge {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
 }
 </style>

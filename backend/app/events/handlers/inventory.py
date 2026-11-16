@@ -5,6 +5,7 @@
 #                       not enough   -> order "cancelled", publishes OrderRejected
 #   OrderCompleted -> remove the reserved stock (it has been picked up)
 #   OrderCancelled -> return the reserved stock to available
+#   OrderExpired   -> return the reserved stock to available (not picked up in time)
 #
 # orders.stock_reserved records whether an order is holding reserved stock. Each handler
 # checks and updates it in the same transaction as the stock, so stock is reserved and
@@ -49,6 +50,8 @@ def reserve_stock(event: Event, bus: EventBus) -> None:
 
             orders_repo.update_status(connection, order_id, "reserved")
             orders_repo.set_stock_reserved(connection, order_id, True)
+            orders_repo.set_reservation_expiry(connection, order_id)
+
             outcome = Event(name=EventName.ORDER_RESERVED, payload=event.payload)
         else:
             orders_repo.update_status(connection, order_id, "cancelled", reason)
@@ -68,6 +71,11 @@ def release_cancelled_stock(event: Event, bus: EventBus) -> None:
     settle_reserved_stock(event.payload["order_id"], inventory_repo.release_reserved_stock)
 
 
+def release_expired_stock(event: Event, bus: EventBus) -> None:
+    # OrderExpired: the reservation ran out, so the goods go back on sale for other buyers.
+    settle_reserved_stock(event.payload["order_id"], inventory_repo.release_reserved_stock)
+
+
 def settle_reserved_stock(order_id, update_inventory) -> None:
     with engine.begin() as connection:
         order = orders_repo.get_order(connection, order_id, lock=True)
@@ -78,6 +86,13 @@ def settle_reserved_stock(order_id, update_inventory) -> None:
             return
 
         for item in orders_repo.get_items(connection, order_id):
-            update_inventory(connection, item["product_id"], item["quantity"])
+            # Fails if the inventory holds less reserved stock than the order. Raising rolls
+            # back the whole transaction, so the order keeps its reservation and the worker
+            # logs the problem instead of silently losing stock.
+            if not update_inventory(connection, item["product_id"], item["quantity"]):
+                raise RuntimeError(
+                    f"Order {order_id}: product {item['product_id']} has less reserved stock than the order"
+                )
 
         orders_repo.set_stock_reserved(connection, order_id, False)
+

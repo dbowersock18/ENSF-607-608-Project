@@ -5,9 +5,12 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api.routes import item_requests, listings, notifications, orders, products, promotions, stores, users, admin, reviews
+from app.api.routes import item_requests, listings, notifications, orders, products, promotions, stores, users, admin, reviews, reports
+from app.api.routes import shopping_carts
 from app.core.config import settings
 from app.core.db import check_connection, ensure_connection
+from app.events.definitions import EventName
+from app.events.push import hub
 from app.events.rabbitmq_bus import RabbitMQEventBus
 from app.events.subscriptions import SUBSCRIPTIONS
 
@@ -25,6 +28,10 @@ async def lifespan(app: FastAPI):
     bus = RabbitMQEventBus(settings.rabbitmq_url)
     await bus.ensure_connection(SUBSCRIPTIONS, logger)
     app.state.bus = bus
+
+    # Push each new notification to the recipient's open browser tabs as it is created.
+    await bus.consume_live(EventName.NOTIFICATION_CREATED, hub.handle_event)
+    hub.close_on_shutdown()
 
     yield
 
@@ -63,5 +70,7 @@ app.include_router(item_requests.router)
 app.include_router(reviews.router)
 app.include_router(listings.router)
 app.include_router(orders.router)
+app.include_router(shopping_carts.router)
 app.include_router(notifications.router)
 app.include_router(admin.router)
+app.include_router(reports.router)

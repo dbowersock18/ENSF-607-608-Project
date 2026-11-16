@@ -17,8 +17,12 @@ class EventName(StrEnum):
     ORDER_REJECTED = "OrderRejected"
     ORDER_COMPLETED = "OrderCompleted"
     ORDER_CANCELLED = "OrderCancelled"
+    ORDER_EXPIRED = "OrderExpired"
     ITEM_REQUEST_CREATED = "ItemRequestCreated"
     ITEM_REQUEST_MATCHED = "ItemRequestMatched"
+    # Published by the notification consumer for each notification it saves. The API
+    # pushes it to the recipient's open browser tab (see app/events/push.py).
+    NOTIFICATION_CREATED = "NotificationCreated"
 
 
 def utc_now():

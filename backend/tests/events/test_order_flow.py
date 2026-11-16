@@ -3,6 +3,7 @@
 
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import text
 
 from app.events.definitions import Event, EventName
@@ -11,6 +12,7 @@ from app.repositories import products as products_repo
 from app.repositories import inventory as inventory_repo
 from app.repositories import orders as orders_repo
 from app.services import orders as orders_service
+from worker.main import process_expired_reservations
 
 
 def create_listing_and_order(db, stock, ordered):
@@ -224,16 +226,23 @@ def test_consumers_notify_buyer_and_seller(db, bus):
             """)
         ).all()
 
-    # Seller is user 1, buyer is user 2.
+    # Seller is user 1 ("Test Seller"), buyer is user 2 ("test_buyer"); see tests/conftest.py.
     assert [(row.user_id, row.type, row.severity) for row in rows] == [
-        (1, "OrderPlaced", "neutral"),
         (2, "OrderPlaced", "neutral"),
+        (1, "OrderPlaced", "neutral"),
         (2, "OrderReserved", "good"),
         (1, "OrderReserved", "neutral"),
     ]
 
-    assert rows[0].message == f"New order #{order_id} from Priya S. ($13.00)."
-    assert rows[2].message == f"Order #{order_id} confirmed: your items are reserved for pickup."
+    # Personalised: greets the recipient and names the store, items and total.
+    assert rows[1].message == (
+        "Hi Test Seller, test_buyer ordered 2 kg Tomatoes from Test Farm Store ($13.00). "
+        "We're checking your stock now."
+    )
+    assert rows[2].message == (
+        "Hi test_buyer, your 2 kg Tomatoes are reserved at Test Farm Store. "
+        "Please pick them up within one hour."
+    )
 
 
 def test_redelivered_event_does_not_duplicate_notifications(db, bus):
@@ -256,10 +265,9 @@ def test_audit_consumer_records_every_event_once(db, bus):
     bus.publish(event)
     bus.publish(event)
 
-    assert read(
-    db,
-    "SELECT COUNT(*) FROM event_log",
-) == 2
+    # OrderPlaced and OrderReserved, plus one NotificationCreated per notification (4).
+    assert read(db, "SELECT COUNT(*) FROM event_log WHERE name <> 'NotificationCreated'") == 2
+    assert read(db, "SELECT COUNT(*) FROM event_log WHERE name = 'NotificationCreated'") == 4
 
     assert read(
         db,
@@ -293,3 +301,159 @@ def test_order_completed_delivered_twice_removes_stock_once(db, bus):
 
     assert read(db, "SELECT quantity_available FROM inventory WHERE product_id = :id", id=product_id) == 6
     assert read(db, "SELECT quantity_reserved FROM inventory WHERE product_id = :id", id=product_id) == 0
+
+# Reservation expiry: the worker's expiry check publishes OrderExpired, and the
+# consumers return the stock and notify the buyer and seller.
+
+def make_overdue(db, order_id):
+    # Simulate the one-hour reservation deadline having passed.
+    with db.begin() as connection:
+        connection.execute(
+            text("""
+                UPDATE orders
+                SET reservation_expires_at = DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 MINUTE)
+                WHERE id = :id
+            """),
+            {"id": order_id},
+        )
+
+
+def add_order_for_same_buyer(db, product_id, ordered):
+    # A second order from the buyer created by create_listing_and_order().
+    total = Decimal(str(ordered)) * Decimal("6.50")
+    with db.begin() as connection:
+        order_id = orders_repo.insert_order(connection, 2, 1, "Priya S.", total)
+        orders_repo.insert_item(connection, order_id, product_id, "Tomatoes", ordered, Decimal("6.50"), "kg")
+    return order_id, Event(name=EventName.ORDER_PLACED, payload={
+        "order_id": order_id, "buyer_user_id": 2, "buyer_name": "Priya S.",
+        "store_id": 1, "seller_user_id": 1, "total_amount": str(total),
+    })
+
+
+def stock(db, product_id):
+    with db.connect() as connection:
+        row = connection.execute(
+            text("SELECT quantity_available, quantity_reserved FROM inventory WHERE product_id = :id"),
+            {"id": product_id},
+        ).one()
+    return row.quantity_available, row.quantity_reserved
+
+
+def test_reserving_sets_a_one_hour_deadline(db, bus):
+    _, _, order_id, placed = create_listing_and_order(db, stock=10, ordered=4)
+
+    bus.publish(placed)
+
+    assert read(
+        db,
+        "SELECT TIMESTAMPDIFF(MINUTE, reserved_at, reservation_expires_at) FROM orders WHERE id = :id",
+        id=order_id,
+    ) == 60
+
+
+def test_expired_reservation_publishes_order_expired_and_releases_stock(db, bus):
+    _, product_id, order_id, placed = create_listing_and_order(db, stock=10, ordered=4)
+    bus.publish(placed)
+    assert stock(db, product_id) == (6, 4)
+    make_overdue(db, order_id)
+
+    assert orders_service.expire_order(order_id, bus) is True
+
+    assert bus.names()[-1] == "OrderExpired"
+    assert read(db, "SELECT status FROM orders WHERE id = :id", id=order_id) == "expired"
+    assert read(db, "SELECT stock_reserved FROM orders WHERE id = :id", id=order_id) == 0
+    # All four units are back on sale.
+    assert stock(db, product_id) == (10, 0)
+    # The notification and audit consumers handled the event too.
+    assert read(db, "SELECT COUNT(*) FROM notifications WHERE type = 'OrderExpired' AND user_id = 2") == 1
+    assert read(db, "SELECT COUNT(*) FROM notifications WHERE type = 'OrderExpired' AND user_id = 1") == 1
+    assert read(db, "SELECT COUNT(*) FROM event_log WHERE name = 'OrderExpired'") == 1
+
+
+def test_expiring_twice_releases_stock_once(db, bus):
+    _, product_id, order_id, placed = create_listing_and_order(db, stock=10, ordered=4)
+    bus.publish(placed)
+    make_overdue(db, order_id)
+    orders_service.expire_order(order_id, bus)
+
+    assert orders_service.expire_order(order_id, bus) is False
+    assert bus.names().count("OrderExpired") == 1
+    assert stock(db, product_id) == (10, 0)
+
+
+def test_order_expired_delivered_twice_releases_stock_once(db, bus):
+    _, product_id, order_id, placed = create_listing_and_order(db, stock=10, ordered=4)
+    bus.publish(placed)
+    make_overdue(db, order_id)
+    orders_service.expire_order(order_id, bus)
+    expired = next(e for e in bus.published if e.name == "OrderExpired")
+
+    bus.publish(expired)  # duplicate delivery
+
+    assert stock(db, product_id) == (10, 0)
+
+
+def test_reservation_before_its_deadline_is_not_expired(db, bus):
+    _, product_id, order_id, placed = create_listing_and_order(db, stock=10, ordered=4)
+    bus.publish(placed)
+
+    assert orders_service.expire_order(order_id, bus) is False
+    assert read(db, "SELECT status FROM orders WHERE id = :id", id=order_id) == "reserved"
+    assert stock(db, product_id) == (6, 4)
+
+
+def test_worker_expires_every_overdue_reservation(db, bus):
+    _, product_id, first_id, placed = create_listing_and_order(db, stock=10, ordered=4)
+    second_id, second_placed = add_order_for_same_buyer(db, product_id, 2)
+    bus.publish(placed)
+    bus.publish(second_placed)
+    make_overdue(db, first_id)
+    make_overdue(db, second_id)
+
+    assert process_expired_reservations(bus) == 2
+
+    assert bus.names().count("OrderExpired") == 2
+    assert stock(db, product_id) == (10, 0)
+
+
+def test_one_failing_order_does_not_stop_the_expiry_of_others(db, bus, monkeypatch):
+    _, product_id, first_id, placed = create_listing_and_order(db, stock=10, ordered=4)
+    second_id, second_placed = add_order_for_same_buyer(db, product_id, 2)
+    bus.publish(placed)
+    bus.publish(second_placed)
+    make_overdue(db, first_id)
+    make_overdue(db, second_id)
+
+    real_expire_order = orders_service.expire_order
+
+    def expire_order_failing_for_first(order_id, bus):
+        if order_id == first_id:
+            raise RuntimeError("simulated failure")
+        return real_expire_order(order_id, bus)
+
+    monkeypatch.setattr(orders_service, "expire_order", expire_order_failing_for_first)
+
+    assert process_expired_reservations(bus) == 1
+
+    assert read(db, "SELECT status FROM orders WHERE id = :id", id=first_id) == "reserved"
+    assert read(db, "SELECT status FROM orders WHERE id = :id", id=second_id) == "expired"
+
+
+def test_releasing_more_stock_than_is_reserved_fails_loudly(db, bus):
+    # If the inventory holds less reserved stock than the order (e.g. after a manual edit),
+    # the consumer must fail and roll back, not silently clear the reservation.
+    _, product_id, order_id, placed = create_listing_and_order(db, stock=10, ordered=4)
+    bus.publish(placed)
+    with db.begin() as connection:
+        connection.execute(
+            text("UPDATE inventory SET quantity_reserved = 1 WHERE product_id = :id"),
+            {"id": product_id},
+        )
+    cancelled = Event(name=EventName.ORDER_CANCELLED, payload={**placed.payload, "cancelled_by": "buyer"})
+
+    with pytest.raises(RuntimeError, match="less reserved stock"):
+        bus.publish(cancelled)
+
+    # Rolled back: the order still holds its reservation and the stock is untouched.
+    assert read(db, "SELECT stock_reserved FROM orders WHERE id = :id", id=order_id) == 1
+    assert stock(db, product_id) == (6, 1)

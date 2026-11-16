@@ -46,14 +46,34 @@ See Details on URL: `http://localhost:8000/docs`
 
 ## 4. Product APIs
 
+Products accept an optional `bestBefore` date (`YYYY-MM-DD`) on creation, including products created inside listings. Omit it in a PATCH to keep the saved date or send `"bestBefore": null` to clear it. Product and listing responses include the date. It is used for tracking and display.
+
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
 | GET | `/api/products` | List active products from active listings and stores, with an optional `sellerUserId` filter | 200, 422 | |
+| GET | `/api/products/catalog` | Marketplace catalog: products buyers can order now (active and in stock), one page at a time. See below | 200, 422 | |
 | GET | `/api/products/mine` | List the current Seller's products, including inactive products | 200, 401, 403 | |
 | GET | `/api/products/{product_id}` | Get an active product from an active listing and store | 200, 404, 422 | |
 | POST | `/api/products` | Add a product and its initial inventory to an owned listing | 201, 401, 403, 404, 422 | |
 | PATCH | `/api/products/{product_id}` | Update a product owned by the current Seller | 200, 401, 403, 404, 422 | |
 | DELETE | `/api/products/{product_id}` | Deactivate a product owned by the current Seller | 204, 401, 403, 404, 422 | |
+
+### Catalog parameters (`GET /api/products/catalog`)
+
+All optional. Example: `/api/products/catalog?q=tomato&category=Vegetables&category=Fruit&maxPrice=5&onSale=true&sort=price_asc&page=2&pageSize=20`
+
+| Parameter | Description |
+|---|---|
+| `q` | Search product name, description, listing title and store name (case-insensitive, up to 100 characters) |
+| `category` | `Vegetables`, `Fruit`, `Bakery` or `Preserves`; repeat for several |
+| `storeId`, `sellerUserId` | Only one store's, or one seller's, products |
+| `city` | Store's city, e.g. `Calgary` |
+| `minPrice`, `maxPrice` | Range of the **sale price** (after any promotion) |
+| `onSale` | `true` for products with an active promotion only |
+| `sort` | `newest` (default), `price_asc`, `price_desc`, `name_asc`, `name_desc`, `discount_desc`, `rating_desc` |
+| `page`, `pageSize` | Page number from 1; page size 1–100 (default 20) |
+
+Response: `{"items": [...], "total", "page", "pageSize", "totalPages"}`. Each item has the product's `price`, `discountPercent`, `salePrice`, `onSale`, `quantityAvailable`, `category`, `unit`, plus `listing {id, title}`, `store {id, name, city, province}`, `seller {userId, name}` and the store's `rating {average, count}`. Orders are charged the same `salePrice`.
 
 ## 5. Promotion APIs
 
@@ -84,7 +104,11 @@ Product responses include `price` (original), `discountPercent` (zero without an
 
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
-| GET | `/api/notifications` | List the current user's notifications, created by the notification worker | 200, 401 | |
+| GET | `/api/notifications` | List the current user's latest 50 notifications, newest first (with `title`, `link`, `isRead`) | 200, 401 | |
+| GET | `/api/notifications/unread-count` | `{"unreadCount": n}` for the unread badge | 200, 401 | |
+| GET | `/api/notifications/stream` | Live stream (Server-Sent Events): each new notification is sent as an event named `notification`, in the same JSON shape as the list. Send the token in the `Authorization` header | 200, 401 | |
+| POST | `/api/notifications/{notification_id}/read` | Mark one of your notifications as read | 200, 401, 404 | |
+| POST | `/api/notifications/read-all` | Mark all your notifications as read | 200, 401 | |
 | GET | `/api/events` | List events recorded by the audit worker as an Admin | 200, 401, 403 | |
 
 ## 8. Review APIs
@@ -126,6 +150,17 @@ Only an existing Admin may create another Admin through the API. Admin creation 
 | POST | `/api/admin/users` | Create an Admin account with Buyer, Seller, and Admin profiles | 201, 401, 403, 409, 422 | |
 | PATCH | `/api/admin/users/{user_id}/status` | Activate or deactivate an ordinary user account | 200, 400, 401, 403, 404, 422 | |
 | GET | `/api/admin/listings` | List listings, including inactive records | 200, 401, 403 | |
+| PATCH | `/api/admin/listings/{listing_id}/status` | Activate or deactivate a listing | 200, 401, 403, 404, 422 | |
 | GET | `/api/admin/item-requests` | List all item requests across all users and statuses | 200, 401, 403 | |
 | PATCH | `/api/admin/listings/{listing_id}/status` | Activate or deactivate any listing | 200, 401, 403, 404, 422 | |
 | DELETE | `/api/admin/reviews/{review_id}` | Delete any review | 204, 401, 403, 404, 422 | |
+| GET | `/api/admin/orders` | List every order, newest first, with items, `storeName` and `sellerUserId`. Optional filters: `status`, `storeId`, `buyerUserId`; pagination: `limit` (1–500, default 100), `offset` | 200, 401, 403, 422 | |
+| GET | `/api/admin/orders/{order_id}` | Get any order | 200, 401, 403, 404, 422 | |
+| POST | `/api/admin/orders/{order_id}/cancel` | Cancel any `placed` or `reserved` order; reserved stock is returned and both parties are notified | 200, 401, 403, 404, 409, 422 | `OrderCancelled` |
+
+## 11. Shopping Cart APIs
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| GET | `/api/cart` | Load the authenticated buyer's saved cart | 200, 401, 403 | |
+| PUT | `/api/cart` | Replace the authenticated buyer's saved cart | 200, 401, 403, 404, 422 | |

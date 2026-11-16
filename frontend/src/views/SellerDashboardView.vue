@@ -149,6 +149,7 @@ const listingForm = reactive<{
     discountPercent: number
     unit: string
     quantityAvailable: number
+    bestBefore: string
   }[]
 }>({
   title: '',
@@ -176,6 +177,7 @@ function startEditingListing(
         product.discountPercent,
       ),
       unit: product.unit,
+      bestBefore: product.bestBefore ?? '',
       quantityAvailable: Number(
         product.quantityAvailable,
       ),
@@ -224,6 +226,7 @@ async function saveListing(listingId: number) {
           isActive: true,
           price: Number(product.price),
           unit: product.unit,
+          bestBefore: product.bestBefore || null,
         },
       )
     }
@@ -603,6 +606,11 @@ product,
                             Price
 
                             <input v-model.number="product.price" type="number" min="0.01" step="0.01" required />
+                          </label>
+
+                          <label>
+                            Best before (optional)
+                            <input v-model="product.bestBefore" type="date" />
                           </label>
 
                           <label>
@@ -1048,7 +1056,8 @@ h2 {
 }
 
 .status-cancelled,
-.status-payment-failed {
+.status-payment-failed,
+.status-expired {
   background: #fee2e2;
   color: #991b1b;
 }

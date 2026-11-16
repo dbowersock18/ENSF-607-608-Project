@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS products (
     category VARCHAR(50) NOT NULL,
     price DECIMAL(10, 2) NOT NULL,
     unit VARCHAR(20) NOT NULL,
+    best_before DATE NULL,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -141,6 +142,21 @@ CREATE TABLE IF NOT EXISTS inventory (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
   
+-- Each buyer's saved cart is the set of their rows in this table.
+CREATE TABLE IF NOT EXISTS shopping_cart_items (
+    buyer_user_id INT NOT NULL,
+    product_id INT NOT NULL,
+    quantity DECIMAL(10, 3) NOT NULL,
+
+    PRIMARY KEY (buyer_user_id, product_id),
+    CONSTRAINT fk_cart_items_buyer
+        FOREIGN KEY (buyer_user_id) REFERENCES buyers(user_id),
+    CONSTRAINT fk_cart_items_product
+        FOREIGN KEY (product_id) REFERENCES products(id),
+    CONSTRAINT chk_cart_items_quantity CHECK (quantity > 0)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
+
 -- One reusable percentage promotion per product; deactivate it instead of deleting it.
 CREATE TABLE IF NOT EXISTS promotions (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -183,20 +199,26 @@ CREATE TABLE IF NOT EXISTS item_requests (
 --   placed -> reserved (inventory consumer: stock was available)
 --   placed -> cancelled (inventory consumer: not enough stock, or buyer/seller cancelled)
 --   reserved -> completed (seller marks it picked up) or cancelled (buyer/seller cancelled)
+--   reserved -> expired (not picked up within one hour; the worker publishes OrderExpired)
 -- stock_reserved is TRUE while the order holds reserved stock in the inventory table.
+-- reservation_expires_at is set when stock is reserved: one hour later, in UTC.
 CREATE TABLE IF NOT EXISTS orders (
     id INT NOT NULL AUTO_INCREMENT,
     buyer_user_id INT NOT NULL,
     store_id INT NOT NULL,
     total_amount DECIMAL(20, 2) NOT NULL,
     buyer_name VARCHAR(100) NOT NULL,
-    status ENUM('placed', 'reserved', 'completed', 'cancelled', 'payment-failed') NOT NULL DEFAULT 'placed',
+    status ENUM('placed', 'reserved', 'completed', 'cancelled', 'expired', 'payment-failed') NOT NULL DEFAULT 'placed',
     status_reason VARCHAR(255) NULL,
     stock_reserved BOOLEAN NOT NULL DEFAULT FALSE,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    reserved_at DATETIME NULL,
+    reservation_expires_at DATETIME NULL,
 
     PRIMARY KEY (id),
+    -- The worker looks up overdue reservations every 30 seconds.
+    INDEX idx_orders_reservation_expiry (status, reservation_expires_at),
     CONSTRAINT fk_orders_buyer
         FOREIGN KEY (buyer_user_id) REFERENCES buyers(user_id),
     CONSTRAINT fk_orders_store
@@ -228,14 +250,16 @@ CREATE TABLE IF NOT EXISTS order_items (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 
--- One billing record per completed order.
-CREATE TABLE IF NOT EXISTS billing (
-    order_id INT PRIMARY KEY,
-    total_amount DECIMAL(20, 2) NOT NULL,
-    issued_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT fk_billing_order FOREIGN KEY (order_id) REFERENCES orders(id),
-    CONSTRAINT chk_billing_total CHECK (total_amount >= 0)
+-- Deliveries Table
+CREATE TABLE IF NOT EXISTS deliveries (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    order_id INT NOT NULL UNIQUE,
+    method VARCHAR(10) NOT NULL DEFAULT 'pickup',
+    pickup_store_name VARCHAR(100) NOT NULL,
+    pickup_address VARCHAR(512) NOT NULL,
+    picked_up_at DATETIME(6) NULL,
+    CONSTRAINT fk_deliveries_order
+        FOREIGN KEY (order_id) REFERENCES orders(id)
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 
@@ -267,8 +291,12 @@ CREATE TABLE IF NOT EXISTS notifications (
     user_id INT NOT NULL,
     event_id CHAR(36) NOT NULL,
     type VARCHAR(50) NOT NULL,
+    title VARCHAR(120) NOT NULL DEFAULT '',
     message VARCHAR(500) NOT NULL,
+    -- Frontend page the notification opens, e.g. /buyer for a buyer's orders.
+    link VARCHAR(255) NULL,
     severity ENUM('neutral', 'good', 'warning', 'critical') NOT NULL DEFAULT 'neutral',
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     PRIMARY KEY (id),
@@ -276,7 +304,8 @@ CREATE TABLE IF NOT EXISTS notifications (
         FOREIGN KEY (user_id) REFERENCES users(id),
     CONSTRAINT uq_notifications_event_user
         UNIQUE (event_id, user_id),
-    INDEX idx_notifications_user (user_id, id)
+    INDEX idx_notifications_user (user_id, id),
+    INDEX idx_notifications_unread (user_id, is_read)
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 

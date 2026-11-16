@@ -45,7 +45,7 @@ def create_listing(data: ListingCreate, bus: EventBus, user_id):
             product_id = products_repo.insert_product(
                 connection, listing_id, product.name,
                 product.description, product.category,
-                product.price, product.unit,
+                product.price, product.unit, product.best_before,
             )
 
             inventory_repo.insert_inventory(connection, product_id, product.quantity)

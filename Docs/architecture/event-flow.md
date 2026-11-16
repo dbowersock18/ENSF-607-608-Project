@@ -9,8 +9,8 @@ RabbitMQ (hosted on CloudAMQP) is the **event channel / broker** between them.
 
 | Element | In this system |
 | ------- | -------------- |
-| Producers | Services in `backend/app/services/` (listings, orders, item requests), plus two consumers that publish follow-up events: inventory (`OrderReserved` / `OrderRejected`) and item request matching (`ItemRequestMatched`) |
-| Events | 8 events, defined in `backend/app/events/definitions.py`; see the [event catalogue](event-catalog.md) |
+| Producers | Services in `backend/app/services/` (listings, orders, item requests); the worker's reservation expiry check (`OrderExpired`, every 30 s); and two consumers that publish follow-up events: inventory (`OrderReserved` / `OrderRejected`) and item request matching (`ItemRequestMatched`) |
+| Events | 10 events, defined in `backend/app/events/definitions.py`; see the [event catalogue](event-catalog.md) |
 | Channel / broker | RabbitMQ topic exchange `marketplace.events`, with one durable queue per consumer |
 | Consumers | Handlers in `backend/app/events/handlers/`, run by the worker |
 | Subscriptions | `backend/app/events/subscriptions.py`: which consumer listens to which event |
@@ -25,9 +25,11 @@ flowchart LR
         RS["item requests service<br/>create_request()"]
     end
 
+    EXP["worker: expiry check<br/>every 30 s<br/>expire_order()"]
+
     subgraph Broker["RabbitMQ (channel)"]
         EX{{"exchange<br/>marketplace.events<br/>(topic)"}}
-        QI[["queues<br/>inventory.reserve_stock<br/>inventory.remove_completed_stock<br/>inventory.release_cancelled_stock"]]
+        QI[["queues<br/>inventory.reserve_stock<br/>inventory.remove_completed_stock<br/>inventory.release_cancelled_stock<br/>inventory.release_expired_stock"]]
         QM[["queue<br/>item_requests.match_new_listing"]]
         QN[["queue<br/>notifications.create_notification"]]
         QA[["queue<br/>audit_log.record_event"]]
@@ -45,9 +47,10 @@ flowchart LR
     LS -- "ListingCreated" --> EX
     OS -- "OrderPlaced<br/>OrderCompleted<br/>OrderCancelled" --> EX
     RS -- "ItemRequestCreated" --> EX
-    EX -- "OrderPlaced, OrderCompleted,<br/>OrderCancelled" --> QI
+    EXP -- "OrderExpired" --> EX
+    EX -- "OrderPlaced, OrderCompleted,<br/>OrderCancelled, OrderExpired" --> QI
     EX -- "ListingCreated" --> QM
-    EX -- "all 8 events" --> QN
+    EX -- "all 9 events" --> QN
     EX -- "# (all events)" --> QA
     QI --> CI
     QM --> CM
@@ -127,6 +130,29 @@ sequenceDiagram
     end
 ```
 
+## Flow 2b: a reservation expires
+
+A reserved order holds stock for one hour. If nobody picks it up, the stock goes back on sale so the food can still be sold instead of going to waste (SDG 12).
+
+```mermaid
+sequenceDiagram
+    participant Timer as Worker<br/>expiry check (every 30 s)
+    participant DB as MySQL
+    participant MQ as RabbitMQ<br/>marketplace.events
+    participant Inv as Worker<br/>inventory consumer
+    participant Notif as Worker<br/>notification consumer
+
+    Timer->>DB: find reserved orders past reservation_expires_at
+    loop each overdue order
+        Timer->>DB: lock order, re-check, status = expired
+        Timer->>MQ: publish OrderExpired
+    end
+    MQ->>Inv: OrderExpired
+    Inv->>DB: inventory: reserved → available<br/>order: stock_reserved = FALSE
+    MQ->>Notif: OrderExpired
+    Notif->>DB: notify buyer and seller
+```
+
 ## Flow 3: matching buyer requests with new listings
 
 Connects what buyers want with what sellers have, so surplus food finds a buyer instead of going to waste (SDG 12).
@@ -158,6 +184,29 @@ sequenceDiagram
 ```
 
 The audit consumer also receives every event above and records it in `event_log`, which admins can view at `GET /api/events`. Users see their own notifications at `GET /api/notifications`.
+
+## Flow 4: live notification push
+
+Every event above produces notifications. Instead of the browser polling for them, the API pushes each one to the recipient's open tab.
+
+```mermaid
+sequenceDiagram
+    participant MQ as RabbitMQ<br/>marketplace.events
+    participant Notif as Worker<br/>notification consumer
+    participant DB as MySQL
+    participant API as API<br/>live push (NotificationHub)
+    actor Browser as Recipient's browser
+
+    Browser->>API: GET /api/notifications/stream (stays open)
+    MQ->>Notif: e.g. OrderReserved
+    Notif->>DB: INSERT personalised notifications for buyer and seller
+    Notif->>MQ: publish NotificationCreated (one per notification)
+    MQ->>API: NotificationCreated (temporary queue for this API process)
+    API-->>Browser: event: notification (Server-Sent Events)
+    Note over Browser: unread badge +1, pop-up message
+```
+
+If the recipient has no tab open, nothing is lost: the notification is in the database and appears the next time they load `GET /api/notifications`.
 
 ## Design decisions
 
