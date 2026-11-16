@@ -137,3 +137,42 @@ def test_other_buyer_cannot_cancel_order(client, buyer_client, bus):
 
 def test_unknown_order_returns_404(client):
     assert client.post("/api/orders/999/complete").status_code == 404
+
+
+# --- Regressions from merging the billing, delivery and expiry branches ---------------
+
+def test_completing_an_order_creates_its_receipt(client, buyer_client):
+    order_id, _ = reserved_order(client, buyer_client, quantity=4)
+
+    # No receipt until the order is completed.
+    assert buyer_client.get(f"/api/orders/{order_id}/receipt").status_code == 409
+
+    client.post(f"/api/orders/{order_id}/complete")
+    response = buyer_client.get(f"/api/orders/{order_id}/receipt")
+
+    assert response.status_code == 200, response.text
+    receipt = response.json()
+    assert receipt["orderId"] == order_id
+    assert receipt["totalAmount"] == "26.00"  # 4 kg x 6.50
+    assert receipt["paymentStatus"] == "unrecorded"
+    assert receipt["items"][0]["productName"] == "Tomatoes"
+
+
+def test_expired_orders_can_still_be_listed_and_viewed(client, buyer_client, db, bus):
+    from app.services import orders as orders_service
+
+    order_id, _ = reserved_order(client, buyer_client)
+    with db.begin() as connection:
+        connection.execute(
+            text("UPDATE orders SET reservation_expires_at = DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 MINUTE) WHERE id = :id"),
+            {"id": order_id},
+        )
+    assert orders_service.expire_order(order_id, bus)
+
+    single = buyer_client.get(f"/api/orders/{order_id}")
+    listed = buyer_client.get("/api/orders")
+
+    assert single.status_code == 200, single.text
+    assert single.json()["status"] == "expired"
+    assert single.json()["delivery"]["status"] == "cancelled"  # the pickup will not happen
+    assert listed.status_code == 200, listed.text

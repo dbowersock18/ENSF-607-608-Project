@@ -17,6 +17,8 @@ PICKUP_STATUS_BY_ORDER_STATUS = {
     "reserved": "ready_for_pickup",
     "completed": "picked_up",
     "cancelled": "cancelled",
+    # Not picked up within the reservation window; the pickup will not happen.
+    "expired": "cancelled",
     "payment-failed": "cancelled",
 }
 
@@ -201,6 +203,8 @@ def complete_order(order_id, user, bus: EventBus):
 
         orders_repo.update_status(connection, order_id, "completed")
         deliveries_repo.mark_picked_up(connection, order_id)
+        # One receipt per completed order, at the saved order total.
+        billing_repo.insert_receipt(connection, order_id, order["total_amount"])
         order = add_items(connection, orders_repo.get_order(connection, order_id))
 
     bus.publish(Event(

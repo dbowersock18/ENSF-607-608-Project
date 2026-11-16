@@ -250,6 +250,18 @@ CREATE TABLE IF NOT EXISTS order_items (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 
+-- Billing Table
+-- One billing record (receipt) per completed order, created when the seller completes it.
+CREATE TABLE IF NOT EXISTS billing (
+    order_id INT PRIMARY KEY,
+    total_amount DECIMAL(20, 2) NOT NULL,
+    issued_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_billing_order FOREIGN KEY (order_id) REFERENCES orders(id),
+    CONSTRAINT chk_billing_total CHECK (total_amount >= 0)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
+
 -- Deliveries Table
 CREATE TABLE IF NOT EXISTS deliveries (
     id INT AUTO_INCREMENT PRIMARY KEY,

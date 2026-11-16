@@ -9,9 +9,9 @@ SALE_PRICE = "ROUND(p.price * (1 - COALESCE(pr.discount_percent, 0) / 100), 2)"
 PRODUCT_COLUMNS = f"""
     p.id, p.listing_id, s.seller_user_id,
     p.name, p.description, p.category,
-    p.price, p.unit, p.is_active, p.created_at,
+    p.price, p.unit, p.best_before, p.is_active, p.created_at,
     COALESCE(pr.discount_percent, 0) AS discount_percent,
-    ROUND(p.price * (1 - COALESCE(pr.discount_percent, 0) / 100), 2) AS sale_price,
+    {SALE_PRICE} AS sale_price,
     i.quantity_available, i.quantity_reserved,
     l.store_id,
     l.is_active AS listing_active,

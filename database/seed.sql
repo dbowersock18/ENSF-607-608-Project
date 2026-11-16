@@ -28,7 +28,7 @@ INSERT INTO users (id, username, password_hash, email, role) VALUES
 (900004, 'demo_garden', @demo_password_hash, 'garden@example.com', 'seller'),
 (900005, 'demo_orchard', @demo_password_hash, 'orchard@example.com', 'seller'),
 (900006, 'demo_bakery', @demo_password_hash, 'bakery@example.com', 'seller'),
-(900007, 'demo_admin', @demo_password_hash, 'admin@example.com', 'buyer');
+(900007, 'demo_admin', @demo_password_hash, 'admin@example.com', 'admin');
 
 -- Fictional addresses for demonstration only.
 INSERT INTO addresses (id, owner_user_id, street, city, province, postal_code, country) VALUES
@@ -43,15 +43,17 @@ INSERT INTO buyers (user_id, address_id) VALUES
 (900001, 900001), (900002, 900002), (900003, 900003),
 (900007, NULL);
 
--- Admin permission comes from the admins table, not from users.role.
--- demo_admin is a buyer account with admin permission.
+-- Admin permission comes from users.role = 'admin' (see app/core/security.py).
+-- Like accounts made with POST /api/admin/users, demo_admin also has an admins row
+-- and buyer and seller profiles, so it can use buyer and seller pages too.
 INSERT INTO admins (id, user_id) VALUES
 (900001, 900007);
 
 INSERT INTO sellers (user_id, display_name, address_id) VALUES
 (900004, 'Prairie Garden', 900004),
 (900005, 'Foothills Orchard', 900005),
-(900006, 'Neighbourhood Bakery', 900006);
+(900006, 'Neighbourhood Bakery', 900006),
+(900007, 'Market Admin', NULL);
 
 INSERT INTO stores (id, seller_user_id, name, description, address_id) VALUES
 (900001, 900004, 'Prairie Garden Stand', 'Surplus vegetables from a fictional community garden.', 900004),
@@ -105,10 +107,14 @@ INSERT INTO promotions (id, product_id, discount_percent, is_active) VALUES
 -- Finalized snapshots only: no 'placed' orders waiting for events that were never published.
 -- Each order contains products from its own store, and totals equal its item line totals.
 -- stock_reserved is TRUE only for the reserved order, whose stock is held in inventory.
-INSERT INTO orders (id, buyer_user_id, store_id, total_amount, buyer_name, status, status_reason, stock_reserved) VALUES
-(900001, 900001, 900001, 8.25, 'Alex Demo', 'completed', NULL, FALSE),
-(900002, 900002, 900002, 11.00, 'Jordan Demo', 'reserved', NULL, TRUE),
-(900003, 900003, 900003, 7.00, 'Sam Demo', 'cancelled', 'Cancelled by buyer', FALSE);
+-- Like a real reservation, order 900002 expires one hour after the seed is loaded, if the
+-- worker is running and the seller has not completed it.
+INSERT INTO orders (id, buyer_user_id, store_id, total_amount, buyer_name, status, status_reason,
+                    stock_reserved, reserved_at, reservation_expires_at) VALUES
+(900001, 900001, 900001, 8.25, 'Alex Demo', 'completed', NULL, FALSE, NULL, NULL),
+(900002, 900002, 900002, 11.00, 'Jordan Demo', 'reserved', NULL, TRUE,
+ UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR)),
+(900003, 900003, 900003, 7.00, 'Sam Demo', 'cancelled', 'Cancelled by buyer', FALSE, NULL, NULL);
 
 INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_price, unit) VALUES
 (900001, 900001, 'Carrots', 1.500, 2.50, 'kg'),
@@ -117,6 +123,10 @@ INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_pric
 (900002, 900007, 'Strawberry Jam', 1.000, 5.00, 'jar'),
 (900003, 900009, 'Sourdough Loaf', 1.000, 4.00, 'loaf'),
 (900003, 900010, 'Blueberry Muffins', 1.000, 3.00, 'pack');
+
+-- Receipt for the completed order (GET /api/orders/900001/receipt).
+INSERT INTO billing (order_id, total_amount) VALUES
+(900001, 8.25);
 
 INSERT INTO item_requests (id, buyer_user_id, item_name, description, quantity, unit, max_unit_price, status) VALUES
 (900001, 900001, 'Tomatoes', 'Surplus tomatoes for making sauce.', 3.000, 'kg', 4.00, 'open'),

@@ -56,3 +56,65 @@ class Product(ApiModel):
     quantity_available: Decimal
     quantity_reserved: Decimal
     best_before: date | None
+
+
+# ---------------------------------------------------------------------------
+# Marketplace catalog (GET /api/products/catalog)
+# ---------------------------------------------------------------------------
+
+CatalogSort = Literal[
+    "newest", "price_asc", "price_desc", "name_asc", "name_desc", "discount_desc", "rating_desc",
+]
+
+
+class CatalogListing(ApiModel):
+    id: int
+    title: str
+
+
+class CatalogStore(ApiModel):
+    id: int
+    name: str
+    city: str
+    province: str
+
+
+class CatalogSeller(ApiModel):
+    user_id: int
+    name: str
+
+
+class CatalogRating(ApiModel):
+    # Average review rating of the store (1-5), or null if it has no reviews yet.
+    average: Decimal | None
+    count: int
+
+
+class CatalogProduct(ApiModel):
+    id: int
+    name: str
+    description: str | None
+    category: ProductCategory
+    unit: str
+    price: Decimal
+    # From the product's active promotion; 0 if it has none.
+    discount_percent: Decimal
+    # The price the buyer pays: price minus the discount.
+    sale_price: Decimal
+    on_sale: bool
+    quantity_available: Decimal
+    best_before: date | None
+    created_at: datetime
+    listing: CatalogListing
+    store: CatalogStore
+    seller: CatalogSeller
+    rating: CatalogRating
+
+
+class CatalogPage(ApiModel):
+    items: list[CatalogProduct]
+    # Number of products matching the search and filters, across all pages.
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
