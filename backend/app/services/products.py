@@ -51,6 +51,7 @@ def create_product(data: ProductCreate, user_id):
             data.category,
             data.price,
             data.unit,
+            data.best_before,
         )
 
         inventory_repo.insert_inventory(connection, product_id, data.quantity)

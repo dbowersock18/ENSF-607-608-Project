@@ -140,6 +140,7 @@ export type SellerListingProduct = {
   salePrice: string
   unit: string
   quantityAvailable: string
+  bestBefore?: string | null
   quantityReserved: string
 }
 
@@ -155,6 +156,7 @@ export type SellerListing = {
 }
 
 export type UpdateProductInput = {
+  bestBefore?: string | null
   name: string
   description: string
   category: string

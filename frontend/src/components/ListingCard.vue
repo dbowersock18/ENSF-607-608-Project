@@ -1,14 +1,29 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { Product } from '@/data/Data'
 import { money } from '@/utils/format'
 
 // Props: listing from backend
-defineProps<{
+const props = defineProps<{
   product: Product
   preview?: boolean
   buyingDisabled?: boolean
 }>()
 defineEmits<{ add: [id: number] }>()
+
+const bestBeforeLabel = computed(() => {
+  const date = props.product.bestBefore
+  if (!date) return ''
+
+  // Compare calendar dates without daylight-saving time changing the day count.
+  const now = new Date()
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+  const days = (Date.parse(date) - today) / 86_400_000
+  if (days < 0) return 'Past best-before date'
+  if (days === 0) return 'Best before today'
+  if (days === 1) return 'Best before in 1 day'
+  return `Best before in ${days} days`
+})
 </script>
 
 
@@ -32,6 +47,7 @@ defineEmits<{ add: [id: number] }>()
     <div class="meta">
       <span>{{ parseFloat(product.quantityAvailable) }} {{ product.unit }} available</span>
     </div>
+    <p v-if="product.bestBefore">{{ bestBeforeLabel }} ({{ product.bestBefore }})</p>
     <button type="button" class="btn btn-primary" :disabled="preview ||
       buyingDisabled ||
       parseFloat(product.quantityAvailable) <= 0

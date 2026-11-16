@@ -35,7 +35,8 @@ const visible = computed(() => {
     .sort((a, b) =>
       sort.value === 'price'
         ? parseFloat(a.price) - parseFloat(b.price)
-        : a.id - b.id
+        : (a.bestBefore ?? '9999-99-99').localeCompare(b.bestBefore ?? '9999-99-99') ||
+          a.id - b.id
     )
     // filter based on cateogry
     .filter(
@@ -59,7 +60,7 @@ onMounted(() => {
     <header class="page-header">
       <div>
         <h1>Marketplace</h1>
-        <p>Fresh produce from local farms. Discounted items are close to their best-before date.</p>
+        <p>Fresh produce from local farms.</p>
       </div>
       <RouterLink v-if="!buyingDisabled" to="/cart" class="cart" aria-live="polite">
         <span class="cart-count">{{ cartCount }}</span>
@@ -91,7 +92,7 @@ onMounted(() => {
       </select>
       <div class="segmented" role="group" aria-label="Sort by">
         <button type="button" :aria-pressed="sort === 'expiring'" @click="sort = 'expiring'">
-          Expiring soon (DNW)
+          Expiring soon
         </button>
         <button type="button" :aria-pressed="sort === 'price'" @click="sort = 'price'">
           Lowest price

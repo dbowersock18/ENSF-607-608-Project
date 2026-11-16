@@ -1,5 +1,5 @@
 # Product request and response models
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 from decimal import Decimal
 
@@ -18,6 +18,7 @@ class ProductInput(ApiModel):
     price: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
     unit: str = Field(min_length=1, max_length=20)
     quantity: Decimal = Field(ge=0, max_digits=10, decimal_places=3)
+    best_before: date | None = None
 
 class ProductCreate(ProductInput):
     listing_id: int = Field(gt=0)
@@ -29,6 +30,7 @@ class ProductUpdate(ApiModel):
     is_active: bool | None = None
     price: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     unit: str | None = Field(default=None, min_length=1, max_length=20)
+    best_before: date | None = None
 
     @model_validator(mode="after")
     def validate_changes(self):
@@ -53,3 +55,4 @@ class Product(ApiModel):
     unit: str
     quantity_available: Decimal
     quantity_reserved: Decimal
+    best_before: date | None
