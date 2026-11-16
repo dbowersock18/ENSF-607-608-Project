@@ -46,6 +46,8 @@ See Details on URL: `http://localhost:8000/docs`
 
 ## 4. Product APIs
 
+Products accept an optional `bestBefore` date (`YYYY-MM-DD`) on creation, including products created inside listings. Omit it in a PATCH to keep the saved date or send `"bestBefore": null` to clear it. Product and listing responses include the date. It is used for tracking and display.
+
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
 | GET | `/api/products` | List active products from active listings and stores, with an optional `sellerUserId` filter | 200, 422 | |

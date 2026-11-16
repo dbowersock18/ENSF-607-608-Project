@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS products (
     category VARCHAR(50) NOT NULL,
     price DECIMAL(10, 2) NOT NULL,
     unit VARCHAR(20) NOT NULL,
+    best_before DATE NULL,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -246,6 +247,19 @@ CREATE TABLE IF NOT EXISTS order_items (
         CHECK (quantity > 0),
     CONSTRAINT chk_order_items_price
         CHECK (unit_price >= 0)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
+
+-- Deliveries Table
+CREATE TABLE IF NOT EXISTS deliveries (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    order_id INT NOT NULL UNIQUE,
+    method VARCHAR(10) NOT NULL DEFAULT 'pickup',
+    pickup_store_name VARCHAR(100) NOT NULL,
+    pickup_address VARCHAR(512) NOT NULL,
+    picked_up_at DATETIME(6) NULL,
+    CONSTRAINT fk_deliveries_order
+        FOREIGN KEY (order_id) REFERENCES orders(id)
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 

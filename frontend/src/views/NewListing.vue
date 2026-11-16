@@ -14,16 +14,7 @@ function emptyForm() {
   return {
     title: '',
     description: '',
-    products: [
-      {
-        name: '',
-        description: '',
-        category: 'Vegetables',
-        price: 0,
-        unit: 'kg',
-        quantity: 0,
-      },
-    ],
+    products: [createEmptyProduct()],
   }
 }
 
@@ -35,6 +26,7 @@ function createEmptyProduct() {
     price: 0,
     unit: 'kg',
     quantity: 0,
+    bestBefore: '',
   }
 }
 
@@ -45,6 +37,7 @@ type NewProductInput = {
   price: number
   unit: string
   quantity: number
+  bestBefore: string
 }
 
 type NewListingInput = {
@@ -130,7 +123,10 @@ async function publish() {
         store_id: storeId,
         title: form.title,
         description: form.description,
-        products: form.products,
+        products: form.products.map((product) => ({
+          ...product,
+          bestBefore: product.bestBefore || null,
+        })),
   }),
     })
     console.log('response', response);
@@ -266,6 +262,10 @@ async function publish() {
               min="0"
               step="1"
             />
+          </label>
+          <label>
+            Best before (optional)
+            <input v-model="product.bestBefore" type="date" />
           </label>
         </div>
       </div>
