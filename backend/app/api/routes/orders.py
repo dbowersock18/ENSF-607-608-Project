@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.deps import get_bus
 from app.events.bus import EventBus
+from app.schemas.billing import Receipt
 from app.schemas.orders import Order, OrderCreate
 from app.services import orders as orders_service
 from app.services.errors import BadRequestError, ConflictError, ForbiddenError, NotFoundError
@@ -36,6 +37,18 @@ def get_order(order_id: int, user: dict = Depends(get_current_market_user)):
         raise HTTPException(status_code=404, detail=str(error))
     except ForbiddenError as error:
         raise HTTPException(status_code=403, detail=str(error))
+
+
+@router.get("/{order_id}/receipt", response_model=Receipt)
+def get_receipt(order_id: int, user: dict = Depends(get_current_user)):
+    try:
+        return orders_service.get_receipt(order_id, user)
+    except NotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from None
+    except ForbiddenError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from None
+    except ConflictError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
 
 
 # Seller hands over a reserved order. Publishes OrderCompleted; the inventory consumer

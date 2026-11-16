@@ -97,6 +97,7 @@ Product responses include `price` (original), `discountPercent` (zero without an
 | GET | `/api/orders` | List the current Buyer's orders or orders assigned to the current Seller's stores | 200, 401, 403 | |
 | GET | `/api/orders/{order_id}` | Get an order and its items as the Buyer or the Seller of the assigned store | 200, 401, 403, 404, 422 | |
 | POST | `/api/orders/{order_id}/complete` | Hand over a `reserved` order as the Seller of the assigned store | 200, 401, 403, 404, 409, 422 | `OrderCompleted` |
+| GET | `/api/orders/{order_id}/receipt` | Read a completed order's receipt as its Buyer or the Seller of the assigned store | 200, 401, 403, 404, 409, 422 | |
 | POST | `/api/orders/{order_id}/cancel` | Cancel a `placed` or `reserved` order as its Buyer or the Seller of the assigned store | 200, 401, 403, 404, 409, 422 | `OrderCancelled` |
 
 ## 7. Notification and Event APIs

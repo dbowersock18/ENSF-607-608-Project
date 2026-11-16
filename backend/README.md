@@ -183,6 +183,8 @@ See [Docs/architecture/event-flow.md](../Docs/architecture/event-flow.md) for th
 
 ## Database schema changes
 
+The backfill uses the time the receipt is issued. Buyers and sellers can read their own completed order receipts at `GET /api/orders/{id}/receipt`. Receipts use saved order prices and report `paymentStatus: "unrecorded"`.
+
 The dev database is shared by the whole team, so changes to it affect everyone immediately.
 
 1. Change `database/schema.sql` (and `database/seed.sql` if needed) in a branch and open a pull request.
