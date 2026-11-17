@@ -2,7 +2,7 @@
 import { computed, ref, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
-import { useMarketStore } from '@/stores/market'
+import { salePrice, useMarketStore } from '@/stores/market'
 import { CATEGORIES, type Category } from '@/data/Data'
 import { money } from '@/utils/format'
 import ListingCard from '@/components/ListingCard.vue'
@@ -34,7 +34,7 @@ const visible = computed(() => {
     // filter based on price
     .sort((a, b) =>
       sort.value === 'price'
-        ? parseFloat(a.price) - parseFloat(b.price)
+        ? salePrice(a) - salePrice(b)
         : (a.bestBefore ?? '9999-99-99').localeCompare(b.bestBefore ?? '9999-99-99') ||
           a.id - b.id
     )
