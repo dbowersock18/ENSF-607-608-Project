@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Product } from '@/data/Data'
+import { salePrice } from '@/stores/market'
 import { money } from '@/utils/format'
 
 // Props: listing from backend
@@ -40,7 +41,8 @@ const bestBeforeLabel = computed(() => {
     </div>
 
     <div class="price">
-      <strong>{{ money((parseFloat(product.price))) }}</strong>
+      <strong>{{ money(salePrice(product)) }}</strong>
+      <s v-if="salePrice(product) < parseFloat(product.price)">{{ money(parseFloat(product.price)) }}</s>
       <span class="unit">/ {{ product.unit }}</span>
     </div>
 

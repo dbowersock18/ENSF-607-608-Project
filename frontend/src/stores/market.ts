@@ -186,8 +186,7 @@ export type UpdatePromotionInput = {
 
 /** Price after any promotion is applied. */
 export function salePrice(listing: Product): number {
-  // return listing.price * (1 - (listing.discountPercent ?? 0) / 100)
-  return parseFloat(listing.price)
+  return parseFloat(listing.salePrice)
 }
 /*
 Fetches the Listing from the database, based on Fast API

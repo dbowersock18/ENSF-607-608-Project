@@ -47,7 +47,7 @@ const successMessage = ref('')
 
 const stores = computed(() => new Set(cartItems.value.map((i) => i.listing.name)))
 const subtotal = computed(() =>
-  cartItems.value.reduce((sum, i) => sum + i.lineTotal * i.quantity, 0),
+  cartItems.value.reduce((sum, i) => sum + parseFloat(i.listing.price) * i.quantity, 0),
 )
 const savings = computed(() => cartItems.value.reduce((sum, i) => sum + i.savings, 0))
 // Delivery is charged once per farm, because each farm's order is delivered separately.
@@ -351,7 +351,7 @@ function tryAgain() {
             <dd>{{ money(subtotal) }}</dd>
           </div>
           <div v-if="savings > 0">
-            <dt>Near-expiry discounts</dt>
+            <dt>Promotion discounts</dt>
             <dd class="saving">−{{ money(savings) }}</dd>
           </div>
           <!-- <div v-if="deliveryFee > 0">
