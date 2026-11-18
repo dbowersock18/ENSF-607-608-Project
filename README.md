@@ -152,4 +152,5 @@ Test plans and saved results are in [docs/quality/](docs/quality/).
 
 ## Use of generative AI
 
+
 _TODO: list the AI tools used, what they were used for, and how the team reviewed and adapted the output, as required by the course's academic integrity policy._
