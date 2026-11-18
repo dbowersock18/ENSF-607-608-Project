@@ -11,6 +11,7 @@ Every event published in the system. Event names are the RabbitMQ routing keys o
 
 Defined in `backend/app/events/definitions.py`. Subscriptions are in `backend/app/events/subscriptions.py`. The audit consumer (`handlers/audit_log.py`) receives **every** event and records it in `event_log`; it is not repeated in each table below.
 
+
 ## Summary
 
 | Event | Producer | Consumers (besides audit) |

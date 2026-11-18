@@ -15,6 +15,7 @@ RabbitMQ (hosted on CloudAMQP) is the **event channel / broker** between them.
 | Consumers | Handlers in `backend/app/events/handlers/`, run by the worker |
 | Subscriptions | `backend/app/events/subscriptions.py`: which consumer listens to which event |
 
+
 ## Overall event flow
 
 ```mermaid
