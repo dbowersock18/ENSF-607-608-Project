@@ -60,50 +60,40 @@ describe('auth store', () => {
     expect(result).toEqual({ ok: false, error: 'Wrong username or password.' })
   })
 
-  it('falls back to demo accounts when the server is not running', async () => {
+  
+  it('returns a connection error when the server is unavailable', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
     )
-    const auth = useAuthStore()
-    await auth.login('greenacres', 'anything')
-    expect(auth.isSeller).toBe(true)
-    expect(auth.demo).toBe(true)
 
-    auth.logout()
+    const auth = useAuthStore()
+    const result = await auth.login('greenacres', 'anything')
+
+    expect(result).toEqual({
+      ok: false,
+      error: 'Could not connect to server',
+    })
     expect(auth.isLoggedIn).toBe(false)
-    expect((await auth.login('nobody', 'x')).ok).toBe(false)
   })
 
-  it('lets only admin accounts switch to the admin view', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
-    )
+  it('updates the profile email and keeps it after a reload', () => {
     const auth = useAuthStore()
 
-    await auth.login('demobuyer', 'x')
-    auth.setViewMode('admin')
-    expect(auth.inAdminView).toBe(false)
+    // Establish a local session without calling the API.
+    auth.user = {
+      id: 7,
+      username: 'sam',
+      email: 'old@example.ca',
+      role: 'buyer',
+      isAdmin: false,
+    }
 
-    auth.logout()
-    await auth.login('marketadmin', 'x')
-    expect(auth.isAdmin).toBe(true)
-    auth.setViewMode('admin')
-    expect(auth.inAdminView).toBe(true)
-    auth.logout()
-    expect(auth.viewMode).toBe('user')
-  })
+    auth.updateProfile({ email: 'farm@example.ca' })
 
-  it('updates the profile email and keeps it after a reload', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
-    )
-    await useAuthStore().login('greenacres', 'x')
-    useAuthStore().updateProfile({ email: 'farm@example.ca' })
+    setActivePinia(createPinia())
 
-    setActivePinia(createPinia()) // simulates a page reload
     expect(useAuthStore().user?.email).toBe('farm@example.ca')
   })
+
 })

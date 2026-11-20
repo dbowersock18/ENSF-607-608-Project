@@ -44,7 +44,10 @@ app = FastAPI(title="Virtual Market Place", lifespan=lifespan)
 # Allow the Vite dev server to call the API
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[
+    "http://localhost:5173",
+    "http://localhost:4173",
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )

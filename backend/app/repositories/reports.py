@@ -206,3 +206,156 @@ def get_marketplace_activity(connection, user_id: int, role: str) -> dict:
 
     # Convert SQLAlchemy's mapping result into a regular Python dictionary.
     return dict(result)
+
+def get_food_recovery(connection, user_id: int, role: str) -> list[dict]:
+    """
+    Retrieve product quantities from completed orders.
+
+    Admin: All completed orders.
+    Seller: Completed orders from the seller's own stores.
+    Buyer: The buyer's own completed orders.
+    """
+
+    # Only marketplace users are allowed to access this report.
+    if role not in ("admin", "seller", "buyer"):
+        raise ValueError("Unsupported user role")
+
+    result = connection.execute(
+        text("""
+            SELECT
+                oi.product_id,
+                oi.product_name,
+                oi.unit,
+                SUM(oi.quantity) AS quantity_sold
+            FROM order_items oi
+            JOIN orders o ON o.id = oi.order_id
+            WHERE o.status = 'completed'
+              AND (
+                  :role = 'admin'
+
+                  OR (
+                      :role = 'seller'
+                      AND EXISTS (
+                          SELECT 1
+                          FROM stores s
+                          WHERE s.id = o.store_id
+                            AND s.seller_user_id = :user_id
+                      )
+                  )
+
+                  OR (
+                      :role = 'buyer'
+                      AND o.buyer_user_id = :user_id
+                  )
+              )
+            GROUP BY
+                oi.product_id,
+                oi.product_name,
+                oi.unit
+            ORDER BY oi.product_name
+        """),
+        {
+            "user_id": user_id,
+            "role": role,
+        },
+    ).mappings().all()
+
+    return [dict(row) for row in result]
+
+def get_inventory_utilization(connection, user_id: int, role: str) -> list[dict]:
+    """
+    Retrieve available and reserved inventory.
+
+    Admin: All marketplace inventory.
+    Seller: Inventory from the seller's own stores.
+    Buyer: No inventory utilization data.
+    """
+
+    if role == "buyer":
+        return []
+
+    if role not in ("admin", "seller"):
+        raise ValueError("Unsupported user role")
+
+    result = connection.execute(
+        text("""
+            SELECT
+                p.id AS product_id,
+                p.name AS product_name,
+                i.quantity_available,
+                i.quantity_reserved,
+                p.unit
+            FROM inventory i
+            JOIN products p ON p.id = i.product_id
+            JOIN listings l ON l.id = p.listing_id
+            JOIN stores s ON s.id = l.store_id
+            WHERE (
+                :role = 'admin'
+                OR (
+                    :role = 'seller'
+                    AND s.seller_user_id = :user_id
+                )
+            )
+            ORDER BY p.name
+        """),
+        {
+            "user_id": user_id,
+            "role": role,
+        },
+    ).mappings().all()
+
+    return [dict(row) for row in result]
+
+def get_regional_impact(connection, user_id: int, role: str) -> list[dict]:
+    """
+    Retrieve completed marketplace sales grouped by store region.
+
+    Admin: All completed orders.
+    Seller: Completed orders from the seller's own stores.
+    Buyer: The buyer's own completed orders.
+    """
+
+    if role not in ("admin", "seller", "buyer"):
+        raise ValueError("Unsupported user role")
+
+    result = connection.execute(
+        text("""
+            SELECT
+                a.city,
+                a.province,
+                oi.unit,
+                COUNT(DISTINCT o.id) AS completed_orders,
+                COUNT(DISTINCT s.id) AS stores_involved,
+                SUM(oi.quantity) AS quantity_sold
+            FROM orders o
+            JOIN stores s ON s.id = o.store_id
+            JOIN addresses a ON a.id = s.address_id
+            JOIN order_items oi ON oi.order_id = o.id
+            WHERE o.status = 'completed'
+              AND (
+                  :role = 'admin'
+                  OR (
+                      :role = 'seller'
+                      AND s.seller_user_id = :user_id
+                  )
+                  OR (
+                      :role = 'buyer'
+                      AND o.buyer_user_id = :user_id
+                  )
+              )
+            GROUP BY
+                a.city,
+                a.province,
+                oi.unit
+            ORDER BY
+                a.province,
+                a.city,
+                oi.unit
+        """),
+        {
+            "user_id": user_id,
+            "role": role,
+        },
+    ).mappings().all()
+
+    return [dict(row) for row in result]

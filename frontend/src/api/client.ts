@@ -45,3 +45,31 @@ export async function apiPost<T>(
     detail: res.ok ? null : (json?.detail ?? null),
   }
 }
+
+export async function apiGet<T>(
+  path: string,
+  token?: string,
+): Promise<ApiResponse<T>> {
+  let res: Response
+
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    })
+  } catch {
+    throw new ApiUnavailableError()
+  }
+
+  const json = await res.json().catch(() => null)
+
+  return {
+    ok: res.ok,
+    status: res.status,
+    data: res.ok ? (json as T) : null,
+    detail: res.ok ? null : (json?.detail ?? null),
+  }
+}
