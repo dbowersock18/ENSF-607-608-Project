@@ -6,6 +6,7 @@ import {
   type ItemRequest
 } from '@/data/Data'
 import { useAuthStore } from '@/stores/auth'
+import { API_BASE } from '@/api/client'
 
 /** Fields a seller fills in on the New listing page. */
 export type NewProductInput = Omit<Product, 'id' | 'storeID'>
@@ -1655,6 +1656,113 @@ async function loadOpenRequests() {
 
 
 
+  // BUYER REVIEWS
+  // A review belongs to a store (one per buyer per store, enforced by the API), and
+  // buyers write it from a completed order. myReviews holds the logged-in buyer's own
+  // review for each store, keyed by store id.
+  const myReviews = ref<Record<number, Review>>({})
+  const storeNames = ref<Record<number, string>>({})
+  const reviewSaving = ref(false)
+
+  async function loadStoreNames() {
+    try {
+      const response = await fetch(`${API_BASE}/api/stores`, {
+        headers: { Accept: 'application/json' },
+      })
+      if (!response.ok) return
+      const stores: { id: number; name: string }[] = await response.json()
+      storeNames.value = Object.fromEntries(stores.map((s) => [s.id, s.name]))
+    } catch (error) {
+      console.error('Failed to load store names:', error)
+    }
+  }
+
+  // The API lists reviews per store, so look up the buyer's review in each store's list.
+  async function loadMyReviews(storeIds: number[]) {
+    const buyerId = useAuthStore().user?.id
+    if (!buyerId) return
+
+    const found = await Promise.all(
+      [...new Set(storeIds)].map(async (storeId) => {
+        try {
+          const response = await fetch(`${API_BASE}/api/reviews?storeId=${storeId}`, {
+            headers: { Accept: 'application/json' },
+          })
+          if (!response.ok) return null
+          const list: Review[] = await response.json()
+          return { storeId, review: list.find((r) => r.buyerUserId === buyerId) ?? null }
+        } catch {
+          return null
+        }
+      }),
+    )
+
+    const next = { ...myReviews.value }
+    for (const result of found) {
+      if (!result) continue
+      if (result.review) next[result.storeId] = result.review
+      else delete next[result.storeId]
+    }
+    myReviews.value = next
+  }
+
+  /** Posts a new review for the store, or updates the buyer's existing one. */
+  async function saveReview(
+    storeId: number,
+    rating: number,
+    comment: string,
+  ): Promise<{ ok: true } | { ok: false; error: string }> {
+    const auth = useAuthStore()
+    if (!auth.token) return { ok: false, error: 'Please log in to leave a review.' }
+
+    const existing = myReviews.value[storeId]
+    const text = comment.trim() || null
+    reviewSaving.value = true
+
+    try {
+      const response = await fetch(
+        existing ? `${API_BASE}/api/reviews/${existing.id}` : `${API_BASE}/api/reviews`,
+        {
+          method: existing ? 'PATCH' : 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: `Bearer ${auth.token}`,
+          },
+          body: JSON.stringify(
+            existing ? { rating, comment: text } : { storeId, rating, comment: text },
+          ),
+        },
+      )
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          auth.logout()
+          return { ok: false, error: 'Your session expired. Please log in again.' }
+        }
+        // 400 on create means a review for this store already exists (for example from
+        // another tab): load it so the next save updates it instead.
+        if (response.status === 400 && !existing) await loadMyReviews([storeId])
+        const body = await response.json().catch(() => null)
+        const detail = body?.detail
+        const message = Array.isArray(detail) ? detail[0]?.msg : detail
+        return {
+          ok: false,
+          error: message || `Could not save your review (HTTP ${response.status}).`,
+        }
+      }
+
+      const review: Review = await response.json()
+      myReviews.value = { ...myReviews.value, [storeId]: review }
+      return { ok: true }
+    } catch (error) {
+      console.error('Failed to save review:', error)
+      return { ok: false, error: 'Could not connect to the server.' }
+    } finally {
+      reviewSaving.value = false
+    }
+  }
+
   return {
     products,
     orders,
@@ -1695,6 +1803,12 @@ loadOpenRequests,
     deletingReviewId,
     loadReviews,
     deleteReview,
+    myReviews,
+    storeNames,
+    reviewSaving,
+    loadStoreNames,
+    loadMyReviews,
+    saveReview,
     sellerStore,
     sellerStoreLoading,
     sellerStoreError,

@@ -7,6 +7,7 @@ import { useMarketStore } from '@/stores/market'
 import { useAuthStore } from '@/stores/auth'
 import type {
   ItemRequest,
+  Order,
   OrderStatus,
 } from '@/data/Data'
 import { formatDate, money } from '@/utils/format'
@@ -85,6 +86,9 @@ const {
   requests,
   requestLoading,
   requestError,
+  myReviews,
+  storeNames,
+  reviewSaving,
 } = storeToRefs(marketStore)
 
 /*
@@ -102,7 +106,15 @@ onMounted(async () => {
   await Promise.all([
     marketStore.loadOrders(),
     marketStore.loadRequests(),
+    marketStore.loadStoreNames(),
   ])
+
+  // Find the buyer's existing reviews for stores they completed orders with.
+  await marketStore.loadMyReviews(
+    buyerOrders.value
+      .filter((order) => order.status === 'completed')
+      .map((order) => order.storeId),
+  )
 })
 
 onUnmounted(() => {
@@ -113,6 +125,8 @@ onUnmounted(() => {
   if (expiryRefreshInterval) {
     clearInterval(expiryRefreshInterval)
   }
+
+  clearTimeout(reviewSuccessTimer)
 })
 
 /*
@@ -256,6 +270,74 @@ async function handleCancelRequest(
 async function handleCancelOrder(orderId: number) {
   await marketStore.cancelOrder(orderId)
 }
+
+/*
+ * Reviews
+ *
+ * Buyers review the store from a completed order. The API keeps one review per buyer
+ * per store, so a second completed order from the same store edits that review.
+ */
+const REVIEW_MAX_LENGTH = 2000
+
+const reviewingOrderId = ref<number | null>(null)
+const reviewStoreId = ref<number | null>(null)
+const reviewError = ref('')
+const reviewSuccess = ref('')
+let reviewSuccessTimer: ReturnType<typeof setTimeout> | undefined
+
+const reviewForm = reactive({
+  rating: 0,
+  comment: '',
+})
+
+function storeName(storeId: number) {
+  return storeNames.value[storeId] ?? `Store #${storeId}`
+}
+
+function stars(rating: number) {
+  return '★'.repeat(rating) + '☆'.repeat(5 - rating)
+}
+
+function openReview(order: Order) {
+  const existing = myReviews.value[order.storeId]
+  reviewingOrderId.value = order.orderId
+  reviewStoreId.value = order.storeId
+  reviewForm.rating = existing?.rating ?? 0
+  reviewForm.comment = existing?.comment ?? ''
+  reviewError.value = ''
+}
+
+function closeReview() {
+  reviewingOrderId.value = null
+  reviewStoreId.value = null
+  reviewError.value = ''
+}
+
+async function submitReview() {
+  if (reviewStoreId.value === null) return
+  if (reviewForm.rating < 1) {
+    reviewError.value = 'Choose a rating from 1 to 5 stars.'
+    return
+  }
+
+  const storeId = reviewStoreId.value
+  const wasEdit = Boolean(myReviews.value[storeId])
+  const result = await marketStore.saveReview(storeId, reviewForm.rating, reviewForm.comment)
+
+  if (!result.ok) {
+    reviewError.value = result.error
+    return
+  }
+
+  closeReview()
+  reviewSuccess.value = wasEdit
+    ? `Your review of ${storeName(storeId)} was updated.`
+    : `Thanks! Your review of ${storeName(storeId)} was posted.`
+  clearTimeout(reviewSuccessTimer)
+  reviewSuccessTimer = setTimeout(() => {
+    reviewSuccess.value = ''
+  }, 5000)
+}
 </script>
 
 <template>
@@ -290,6 +372,10 @@ async function handleCancelOrder(orderId: number) {
         </div>
       </div>
 
+      <p v-if="reviewSuccess" class="review-success" role="status">
+        {{ reviewSuccess }}
+      </p>
+
       <div class="table-scroll">
         <table class="data-table">
           <thead>
@@ -306,7 +392,8 @@ async function handleCancelOrder(orderId: number) {
           </thead>
 
           <tbody>
-            <tr v-for="order in visibleOrders" :key="order.orderId">
+            <template v-for="order in visibleOrders" :key="order.orderId">
+            <tr>
               <td>
                 #{{ order.orderId }}
               </td>
@@ -316,7 +403,7 @@ async function handleCancelOrder(orderId: number) {
               </td>
 
               <td>
-                {{ order.storeId }}
+                {{ storeName(order.storeId) }}
               </td>
 
               <td>
@@ -347,9 +434,95 @@ async function handleCancelOrder(orderId: number) {
                     @click="handleCancelOrder(order.orderId)">
                     Cancel Order
                   </button>
+                  <template v-if="order.status === 'completed'">
+                    <span
+                      v-if="myReviews[order.storeId]"
+                      class="review-stars"
+                      :aria-label="`You rated this store ${myReviews[order.storeId]?.rating} out of 5`"
+                    >
+                      {{ stars(myReviews[order.storeId]?.rating ?? 0) }}
+                    </span>
+                    <button
+                      type="button"
+                      class="btn btn-small"
+                      :aria-expanded="reviewingOrderId === order.orderId"
+                      @click="openReview(order)"
+                    >
+                      {{ myReviews[order.storeId] ? 'Edit review' : 'Leave a review' }}
+                    </button>
+                  </template>
                 </div>
               </td>
             </tr>
+
+            <!-- Review form, opened from a completed order -->
+            <tr v-if="reviewingOrderId === order.orderId" class="edit-row">
+              <td colspan="8" class="edit-cell">
+                <form class="review-form" novalidate @submit.prevent="submitReview">
+                  <div class="review-head">
+                    <strong>
+                      {{ myReviews[order.storeId] ? 'Edit your review of' : 'Review' }}
+                      {{ storeName(order.storeId) }}
+                    </strong>
+                    <span class="review-note">
+                      One review per store. It's shown to the seller and other buyers.
+                    </span>
+                  </div>
+
+                  <fieldset class="star-picker">
+                    <legend>Rating</legend>
+                    <label
+                      v-for="n in 5"
+                      :key="n"
+                      class="star"
+                      :class="{ filled: n <= reviewForm.rating }"
+                    >
+                      <input
+                        v-model.number="reviewForm.rating"
+                        type="radio"
+                        name="review-rating"
+                        :value="n"
+                        @change="reviewError = ''"
+                      />
+                      <span aria-hidden="true">★</span>
+                      <span class="visually-hidden">{{ n }} star{{ n === 1 ? '' : 's' }}</span>
+                    </label>
+                    <span class="star-label">
+                      {{ reviewForm.rating ? `${reviewForm.rating} of 5` : 'Choose a rating' }}
+                    </span>
+                  </fieldset>
+
+                  <label class="review-comment">
+                    <span>Comment <span class="review-note">optional</span></span>
+                    <textarea
+                      v-model="reviewForm.comment"
+                      rows="3"
+                      :maxlength="REVIEW_MAX_LENGTH"
+                      placeholder="How was the produce and the pickup?"
+                    />
+                    <span class="review-count">
+                      {{ reviewForm.comment.length }} / {{ REVIEW_MAX_LENGTH }}
+                    </span>
+                  </label>
+
+                  <p v-if="reviewError" class="request-error" role="alert">{{ reviewError }}</p>
+
+                  <div class="edit-actions">
+                    <button type="submit" class="btn btn-primary btn-small" :disabled="reviewSaving">
+                      {{
+                        reviewSaving
+                          ? 'Saving…'
+                          : myReviews[order.storeId]
+                            ? 'Update review'
+                            : 'Post review'
+                      }}
+                    </button>
+                    <button type="button" class="btn btn-small" @click="closeReview">Cancel</button>
+                  </div>
+                </form>
+              </td>
+            </tr>
+            </template>
 
             <tr v-if="visibleOrders.length === 0">
               <td colspan="8" class="empty">
@@ -713,6 +886,112 @@ h2 {
 .edit-actions {
   display: flex;
   gap: 6px;
+}
+
+.review-stars {
+  color: #c98500;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.review-success {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--brand-soft);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+}
+
+.review-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 640px;
+}
+
+.review-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.review-note {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+
+.star-picker {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.star-picker legend {
+  margin-bottom: 4px;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 550;
+}
+
+.star {
+  position: relative;
+  cursor: pointer;
+  color: var(--axis);
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+.star.filled {
+  color: #e0a100;
+}
+
+.star input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.star:has(input:focus-visible) {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.star-label {
+  margin-left: 8px;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.review-comment {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 550;
+}
+
+.review-comment textarea {
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  resize: vertical;
+}
+
+.review-count {
+  align-self: flex-end;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
 }
 
 .request-error {
