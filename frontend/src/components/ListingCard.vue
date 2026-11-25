@@ -12,6 +12,11 @@ const props = defineProps<{
 }>()
 defineEmits<{ add: [id: number] }>()
 
+// Promotion details. A product is on sale when its seller has an active promotion.
+const discount = computed(() => parseFloat(props.product.discountPercent) || 0)
+const onSale = computed(() => discount.value > 0)
+const savings = computed(() => parseFloat(props.product.price) - salePrice(props.product))
+
 const bestBeforeLabel = computed(() => {
   const date = props.product.bestBefore
   if (!date) return ''
@@ -29,7 +34,8 @@ const bestBeforeLabel = computed(() => {
 
 
 <template>
-  <article class="card product">
+  <article class="card product" :class="{ 'on-sale': onSale }">
+    <span v-if="onSale" class="sale-badge">{{ Math.round(discount) }}% off</span>
     <h2>{{ product.name }}</h2>
 
     <div class="category">
@@ -42,9 +48,13 @@ const bestBeforeLabel = computed(() => {
 
     <div class="price">
       <strong>{{ money(salePrice(product)) }}</strong>
-      <s v-if="salePrice(product) < parseFloat(product.price)">{{ money(parseFloat(product.price)) }}</s>
+      <s v-if="onSale">
+        <span class="visually-hidden">was</span>
+        {{ money(parseFloat(product.price)) }}
+      </s>
       <span class="unit">/ {{ product.unit }}</span>
     </div>
+    <p v-if="onSale" class="savings">Save {{ money(savings) }} per {{ product.unit }}</p>
 
     <div class="meta">
       <span>{{ parseFloat(product.quantityAvailable) }} {{ product.unit }} available</span>
@@ -64,9 +74,52 @@ const bestBeforeLabel = computed(() => {
 
 <style scoped>
 .product {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+/* Discounted products: terracotta outline, warm tint and a corner badge, so they
+   stand out in the grid without changing the card's layout. */
+.product.on-sale {
+  border: 2px solid var(--accent);
+  background: linear-gradient(180deg, var(--accent-soft) 0%, var(--surface) 55%);
+  box-shadow: 0 6px 18px rgba(181, 83, 47, 0.18);
+}
+
+.on-sale h2 {
+  padding-right: 84px; /* keep long names clear of the badge */
+}
+
+.sale-badge {
+  position: absolute;
+  top: -10px;
+  right: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--brand-ink);
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  box-shadow: 0 2px 6px rgba(143, 60, 31, 0.35);
+}
+
+.on-sale .price strong {
+  color: var(--accent-ink);
+}
+
+.savings {
+  align-self: flex-start;
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
 .top {
@@ -81,15 +134,6 @@ const bestBeforeLabel = computed(() => {
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-}
-
-.discount {
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 10px;
-  background: var(--accent-soft);
-  color: var(--accent-ink);
 }
 
 h2 {

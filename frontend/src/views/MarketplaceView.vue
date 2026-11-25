@@ -13,7 +13,8 @@ const { products, cartCount, cartTotal } = storeToRefs(store)
 
 const search = ref('')
 const category = ref<Category | 'All'>('All')
-const sort = ref<'expiring' | 'price'>('expiring')
+const sort = ref<'expiring' | 'price' | 'discount'>('expiring')
+const onSaleOnly = ref(false)
 const location = ref('All')
 const LOCATIONS = ['<5km', '<20km>', '<100km>']
 // Filtering based on seller below
@@ -22,6 +23,15 @@ const { user } = storeToRefs(authStore)
 const buyingDisabled = computed(() =>
   user.value?.role === 'seller' ||
   user.value?.role === 'admin'
+)
+
+function discountOf(p: { discountPercent: string }) {
+  return parseFloat(p.discountPercent) || 0
+}
+
+// Number of in-stock products with an active promotion, shown on the "On sale" toggle.
+const dealCount = computed(
+  () => products.value.filter((p) => discountOf(p) > 0 && Number(p.quantityAvailable) > 0).length,
 )
 
 // "Expiring soon" first by default, so near-expiry produce sells before it is wasted.
@@ -35,9 +45,13 @@ const visible = computed(() => {
     .sort((a, b) =>
       sort.value === 'price'
         ? salePrice(a) - salePrice(b)
-        : (a.bestBefore ?? '9999-99-99').localeCompare(b.bestBefore ?? '9999-99-99') ||
-          a.id - b.id
+        : sort.value === 'discount'
+          ? discountOf(b) - discountOf(a) || a.id - b.id
+          : (a.bestBefore ?? '9999-99-99').localeCompare(b.bestBefore ?? '9999-99-99') ||
+            a.id - b.id
     )
+    // only products with an active promotion
+    .filter((p) => !onSaleOnly.value || discountOf(p) > 0)
     // filter based on cateogry
     .filter(
       (p) =>
@@ -97,13 +111,27 @@ onMounted(() => {
         <button type="button" :aria-pressed="sort === 'price'" @click="sort = 'price'">
           Lowest price
         </button>
+        <button type="button" :aria-pressed="sort === 'discount'" @click="sort = 'discount'">
+          Biggest discount
+        </button>
       </div>
+      <button
+        v-if="dealCount > 0"
+        type="button"
+        class="deals-toggle"
+        :aria-pressed="onSaleOnly"
+        @click="onSaleOnly = !onSaleOnly"
+      >
+        On sale <span class="deal-count">{{ dealCount }}</span>
+      </button>
     </div>
 
     <section class="listings">
       <ListingCard v-for="l in visible" :key="l.id" :product="l" :buying-disabled="buyingDisabled"
         @add="store.addToCart" />
-      <p v-if="visible.length === 0" class="empty">No listings match your search.</p>
+      <p v-if="visible.length === 0" class="empty">
+        {{ onSaleOnly ? 'No products on sale match your search.' : 'No listings match your search.' }}
+      </p>
     </section>
   </div>
 </template>
@@ -160,6 +188,41 @@ onMounted(() => {
 
 .search {
   flex: 1 1 220px;
+}
+
+/* "On sale" toggle: terracotta, like the sale badges on the cards. */
+.deals-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.deals-toggle[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--brand-ink);
+}
+
+.deal-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--brand-ink);
+  font-size: 0.75rem;
+  line-height: 18px;
+  text-align: center;
+}
+
+.deals-toggle[aria-pressed='true'] .deal-count {
+  background: var(--brand-ink);
+  color: var(--accent-ink);
 }
 
 input,
