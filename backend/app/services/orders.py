@@ -284,3 +284,24 @@ def expire_order(order_id, bus: EventBus) -> bool:
         payload={**order_payload(order, store["seller_user_id"]), "reason": reason},
     ))
     return True
+
+def get_food_recovery_report(user: dict) -> list[dict]:
+    """
+    Retrieve Food Recovery data for the authenticated user.
+
+    Admin: Marketplace-wide completed sales.
+    Seller: Completed sales from the seller's own stores.
+    Buyer: The buyer's own completed purchases.
+    """
+
+    user_id = user["id"]
+    role = user["role"]
+
+    with engine.connect() as connection:
+        report = reports_repo.get_food_recovery(
+            connection=connection,
+            user_id=user_id,
+            role=role,
+        )
+
+    return report

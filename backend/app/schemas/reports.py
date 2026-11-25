@@ -61,3 +61,36 @@ class BuyerMarketplaceActivity(BaseModel):
 
     # Number of distinct sellers supported through completed orders
     sellers_supported: int
+
+# ---------------------------------------------------------
+# FOOD RECOVERY REPORT
+# Defines product quantities from completed orders.
+# ---------------------------------------------------------
+class FoodRecoveryItem(BaseModel):
+    product_id: int
+    product_name: str
+    unit: str
+    quantity_sold: Decimal
+
+# ---------------------------------------------------------
+# INVENTORY UTILIZATION REPORT
+# Defines available and reserved product quantities.
+# ---------------------------------------------------------
+class InventoryUtilizationItem(BaseModel):
+    product_id: int
+    product_name: str
+    quantity_available: Decimal
+    quantity_reserved: Decimal
+    unit: str
+
+# ---------------------------------------------------------
+# REGIONAL IMPACT REPORT
+# Defines completed marketplace activity by region.
+# ---------------------------------------------------------
+class RegionalImpactItem(BaseModel):
+    city: str
+    province: str
+    unit: str
+    completed_orders: int
+    stores_involved: int
+    quantity_sold: Decimal

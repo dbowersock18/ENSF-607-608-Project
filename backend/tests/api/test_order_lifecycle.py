@@ -56,6 +56,52 @@ def test_reserving_an_order_moves_stock_to_reserved(client, buyer_client, db):
     assert stock(db, product_id) == (6, 4)
 
 
+def test_order_and_items_are_persisted_and_retrievable(
+    client, buyer_client, db
+):
+    order_id, product_id = reserved_order(
+        client, buyer_client, stock=10, quantity=4
+    )
+
+    # Verify the order and its item were saved in the database.
+    with db.connect() as connection:
+        order = connection.execute(
+            text("""
+                SELECT id, buyer_user_id, store_id, status, total_amount
+                FROM orders
+                WHERE id = :order_id
+            """),
+            {"order_id": order_id},
+        ).mappings().one()
+
+        item = connection.execute(
+            text("""
+                SELECT product_id, product_name, quantity, unit_price, unit
+                FROM order_items
+                WHERE order_id = :order_id
+            """),
+            {"order_id": order_id},
+        ).mappings().one()
+
+    assert order["id"] == order_id
+    assert order["buyer_user_id"] == 2
+    assert order["store_id"] == 1
+    assert order["status"] == "reserved"
+    assert item["product_id"] == product_id
+    assert item["product_name"] == "Tomatoes"
+    assert float(item["quantity"]) == 4
+    assert float(item["unit_price"]) == 6.50
+    assert item["unit"] == "kg"
+
+    # Verify the saved order can also be retrieved through the API.
+    response = buyer_client.get(f"/api/orders/{order_id}")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "reserved"
+    assert len(response.json()["items"]) == 1
+    assert response.json()["items"][0]["productId"] == product_id
+
+
 def test_seller_completes_order_and_reserved_stock_is_removed(client, buyer_client, db, bus):
     order_id, product_id = reserved_order(client, buyer_client)
 

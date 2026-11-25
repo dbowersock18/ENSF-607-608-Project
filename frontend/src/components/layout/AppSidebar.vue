@@ -45,19 +45,21 @@ const links = computed(() => {
     })
   }
 
-// Temporary: allow all current roles to access the admin dashboard
-  if (['admin'].includes(user.value.role)) {
-    navLinks.push({
-      to: '/admin',
-      label: 'Admin Dashboard',
-      icon: dashboardIcon,
-      }, 
-        {
-      to: '/reports',
-      label: 'Reports',
-      icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z',
-    },)
-  }
+// Admin-specific dashboard
+if (user.value.role === 'admin') {
+  navLinks.push({
+    to: '/admin',
+    label: 'Admin Dashboard',
+    icon: dashboardIcon,
+  })
+}
+
+// Reports available to all authenticated users
+navLinks.push({
+  to: '/reports',
+  label: 'Reports',
+  icon: 'M5 20V10h3v10zm5.5 0V4h3v16zM16 20v-7h3v7z',
+})
 
   navLinks.push(
     {

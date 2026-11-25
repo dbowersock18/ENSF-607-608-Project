@@ -43,3 +43,54 @@ def get_marketplace_activity_report(user: dict) -> dict:
 
     # Return the report to the API route.
     return report
+
+def get_food_recovery_report(user: dict) -> list[dict]:
+    """
+    Retrieve Food Recovery data for the authenticated user.
+    """
+
+    user_id = user["id"]
+    role = user["role"]
+
+    with engine.connect() as connection:
+        report = reports_repo.get_food_recovery(
+            connection=connection,
+            user_id=user_id,
+            role=role,
+        )
+
+    return report
+
+def get_inventory_utilization_report(user: dict) -> list[dict]:
+    """
+    Retrieve available and reserved inventory for the authenticated user.
+    """
+
+    user_id = user["id"]
+    role = user["role"]
+
+    with engine.connect() as connection:
+        report = reports_repo.get_inventory_utilization(
+            connection=connection,
+            user_id=user_id,
+            role=role,
+        )
+
+    return report
+
+def get_regional_impact_report(user: dict) -> list[dict]:
+    """
+    Retrieve regional marketplace impact for the authenticated user.
+    """
+
+    user_id = user["id"]
+    role = user["role"]
+
+    with engine.connect() as connection:
+        report = reports_repo.get_regional_impact(
+            connection=connection,
+            user_id=user_id,
+            role=role,
+        )
+
+    return report

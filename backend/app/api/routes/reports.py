@@ -13,6 +13,9 @@ from app.schemas.reports import (
     AdminMarketplaceActivity,
     SellerMarketplaceActivity,
     BuyerMarketplaceActivity,
+    FoodRecoveryItem,
+    InventoryUtilizationItem,
+    RegionalImpactItem,
 )
 
 
@@ -55,6 +58,80 @@ def get_marketplace_activity(
 
     except ValueError as error:
         # Return HTTP 403 if the user's role is not supported.
+        raise HTTPException(
+            status_code=403,
+            detail=str(error),
+        ) from error
+
+
+@router.get(
+    "/food-recovery",
+    response_model=list[FoodRecoveryItem],
+)
+def get_food_recovery(
+    user: dict = Depends(get_current_market_user),
+):
+    """
+    Return completed product sales based on the user's role.
+
+    Admin: Marketplace-wide results.
+    Seller: Results from the seller's own stores.
+    Buyer: The buyer's own completed purchases.
+    """
+
+    try:
+        return reports_service.get_food_recovery_report(user)
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=403,
+            detail=str(error),
+        ) from error
+
+
+@router.get(
+    "/inventory-utilization",
+    response_model=list[InventoryUtilizationItem],
+)
+def get_inventory_utilization(
+    user: dict = Depends(get_current_market_user),
+):
+    """
+    Return available and reserved inventory based on the user's role.
+
+    Admin: Marketplace-wide inventory.
+    Seller: Inventory from the seller's own stores.
+    Buyer: Marketplace-wide inventory.
+    """
+
+    try:
+        return reports_service.get_inventory_utilization_report(user)
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=403,
+            detail=str(error),
+        ) from error
+
+@router.get(
+    "/regional-impact",
+    response_model=list[RegionalImpactItem],
+)
+def get_regional_impact(
+    user: dict = Depends(get_current_market_user),
+):
+    """
+    Return regional marketplace impact based on the user's role.
+
+    Admin: All completed marketplace orders.
+    Seller: Completed orders from the seller's own stores.
+    Buyer: The buyer's own completed orders.
+    """
+
+    try:
+        return reports_service.get_regional_impact_report(user)
+
+    except ValueError as error:
         raise HTTPException(
             status_code=403,
             detail=str(error),

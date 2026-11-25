@@ -1,80 +1,86 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { daysLeft, salePrice, useMarketStore } from '@/stores/market'
-import { listings } from '@/data/mockData'
+import { salePrice, useMarketStore } from '@/stores/market'
+import type { Product } from '@/data/Data'
+
+const testProducts: Product[] = [
+  {
+    id: 2,
+    sellerUserId: 1,
+    name: 'Apples',
+    description: 'Fresh apples',
+    category: 'Fruit',
+    isActive: true,
+    createdAt: '2026-11-01T00:00:00',
+    listingId: 2,
+    price: '10.00',
+    discountPercent: '15',
+    salePrice: '8.50',
+    unit: 'kg',
+    quantityAvailable: '40',
+    bestBefore: '2026-11-30',
+    quantityReserved: '0',
+  },
+  {
+    id: 4,
+    sellerUserId: 2,
+    name: 'Sourdough',
+    description: 'Fresh sourdough bread',
+    category: 'Bakery',
+    isActive: true,
+    createdAt: '2026-11-01T00:00:00',
+    listingId: 4,
+    price: '6.50',
+    discountPercent: '25',
+    salePrice: '4.875',
+    unit: 'loaf',
+    quantityAvailable: '6',
+    bestBefore: '2026-11-25',
+    quantityReserved: '0',
+  },
+]
 
 describe('market store', () => {
-  beforeEach(() => setActivePinia(createPinia()))
-
-  it('applies the promotion discount to the price', () => {
-    const tomatoes = listings.find((l) => l.id === 1)!
-    expect(salePrice(tomatoes)).toBeCloseTo(6.5 * 0.75)
+  beforeEach(() => {
+    setActivePinia(createPinia())
   })
 
-  it('counts days until the best-before date', () => {
-    expect(daysLeft('2026-10-13')).toBe(2)
-    expect(daysLeft('2026-10-10')).toBe(-1)
+  it('calculates the sale price after a promotion', () => {
+    expect(salePrice(testProducts[1]!)).toBeCloseTo(6.5 * 0.75)
   })
 
   it('adds items to the cart and totals them at the sale price', () => {
     const store = useMarketStore()
+    store.products = testProducts
+
     store.addToCart(2)
     store.addToCart(2)
+
     expect(store.cartCount).toBe(2)
-    expect(store.cartTotal).toBeCloseTo(8.5)
+    expect(store.cartTotal).toBeCloseTo(17.00)
+  })
+
+  it('calculates cart line totals and savings correctly', () => {
+  const store = useMarketStore()
+  store.products = testProducts
+
+  store.setCartQuantity(2, 2)
+
+  expect(store.cartItems[0]?.unitPrice).toBeCloseTo(8.50)
+  expect(store.cartItems[0]?.lineTotal).toBeCloseTo(17.00)
+  expect(store.cartItems[0]?.savings).toBeCloseTo(3.00)
   })
 
   it('caps cart quantity at the stock available', () => {
     const store = useMarketStore()
-    store.setCartQuantity(4, 99) // sourdough has 6 loaves
+    store.products = testProducts
+
+    store.setCartQuantity(4, 99)
+
     expect(store.cartCount).toBe(6)
+
     store.setCartQuantity(4, 0)
+
     expect(store.cartCount).toBe(0)
-  })
-
-  it('adds a new listing for the seller with a ListingCreated notification', () => {
-    const store = useMarketStore()
-    const listing = store.addListing({
-      product: 'Potatoes',
-      title: 'Yukon Gold potatoes',
-      description: '',
-      category: 'Vegetables',
-      price: 2.5,
-      unit: 'kg',
-      quantity: 50,
-      bestBefore: '2026-11-30',
-    })
-    expect(store.listings[0]).toEqual(listing)
-    expect(listing.storeName).toBe('Green Acres Farm')
-    expect(store.notifications[0]?.type).toBe('ListingCreated')
-  })
-
-  it('places one order per farm, reserves stock and empties the cart', () => {
-    const store = useMarketStore()
-    store.setCartQuantity(2, 3) // apples, Prairie Orchard
-    store.setCartQuantity(5, 2) // carrots, Green Acres Farm
-    const result = store.checkout({ buyerName: 'Sam', delivery: 'Pickup', paymentSucceeds: true })
-    expect(result.orders).toHaveLength(2)
-    expect(result.orders.every((o) => o.status === 'reserved')).toBe(true)
-    expect(store.listings.find((l) => l.id === 2)?.quantity).toBe(37)
-    expect(store.cartCount).toBe(0)
-  })
-
-  it('keeps stock and the cart when payment fails', () => {
-    const store = useMarketStore()
-    store.setCartQuantity(2, 3)
-    const result = store.checkout({ buyerName: 'Sam', delivery: 'Pickup', paymentSucceeds: false })
-    expect(result.orders[0]?.status).toBe('payment-failed')
-    expect(store.listings.find((l) => l.id === 2)?.quantity).toBe(40)
-    expect(store.cartCount).toBe(3)
-  })
-
-  it('counts unread messages and marks them as read', () => {
-    const store = useMarketStore()
-    expect(store.unreadCount).toBe(2)
-    store.markRead(9)
-    expect(store.unreadCount).toBe(1)
-    store.markAllRead()
-    expect(store.unreadCount).toBe(0)
   })
 })

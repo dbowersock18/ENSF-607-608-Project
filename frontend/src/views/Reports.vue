@@ -1,6 +1,42 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
+import { apiGet, ApiUnavailableError } from '@/api/client'
+
+interface AdminMarketplaceActivity {
+  total_listings: number
+  active_listings: number
+  total_orders: number
+  completed_orders: number
+  cancelled_orders: number
+  completed_order_value: number
+  quantity_sold: number
+  total_sellers: number
+  total_buyers: number
+}
+
+interface SellerMarketplaceActivity {
+  total_listings: number
+  active_listings: number
+  total_orders: number
+  completed_orders: number
+  cancelled_orders: number
+  completed_order_value: number
+  quantity_sold: number
+}
+
+interface BuyerMarketplaceActivity {
+  total_orders: number
+  completed_orders: number
+  total_spent: number
+  quantity_purchased: number
+  sellers_supported: number
+}
+
+type MarketplaceActivity =
+  | AdminMarketplaceActivity
+  | SellerMarketplaceActivity
+  | BuyerMarketplaceActivity
 
 type OrderItem = {
   productId?: number
@@ -38,11 +74,50 @@ type ProductSalesRow = {
   lastSoldAt?: string
 }
 
+type FoodRecoveryItem = {
+  product_id: number
+  product_name: string
+  unit: string
+  quantity_sold: number
+}
+
+type InventoryUtilizationItem = {
+  product_id: number
+  product_name: string
+  quantity_available: number
+  quantity_reserved: number
+  unit: string
+}
+
+type RegionalImpactItem = {
+  city: string
+  province: string
+  unit: string
+  completed_orders: number
+  stores_involved: number
+  quantity_sold: number
+}
+
 const authStore = useAuthStore()
 
 const orders = ref<Order[]>([])
+const foodRecovery = ref<FoodRecoveryItem[]>([])
+const inventoryUtilization = ref<InventoryUtilizationItem[]>([])
+const regionalImpact = ref<RegionalImpactItem[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
+const activity = ref<MarketplaceActivity | null>(null)
+const adminActivity = computed(
+  () => activity.value as AdminMarketplaceActivity | null
+)
+
+const sellerActivity = computed(
+  () => activity.value as SellerMarketplaceActivity | null
+)
+
+const buyerActivity = computed(
+  () => activity.value as BuyerMarketplaceActivity | null
+)
 
 function toNumber(value: number | string | undefined | null): number {
   const parsed = Number(value)
@@ -77,20 +152,7 @@ function getItemTotal(item: OrderItem): number {
 }
 
 function isSoldOrder(order: Order): boolean {
-  if (!order.status) return true
-
-  const status = order.status.toLowerCase()
-
-  return ![
-    'cancelled',
-    'canceled',
-    'rejected',
-    'refunded',
-    'failed',
-    'payment-failed',
-    // Reserved but never picked up; the stock went back on sale.
-    'expired',
-  ].includes(status)
+  return order.status?.toLowerCase() === 'completed'
 }
 
 const productSales = computed<ProductSalesRow[]>(() => {
@@ -196,6 +258,85 @@ async function loadSalesReport() {
   loading.value = true
   error.value = null
 
+  // 1. Load role-specific Marketplace Activity
+  try {
+    const activityResponse = await apiGet<MarketplaceActivity>(
+      '/api/reports/marketplace-activity',
+      authStore.token ?? undefined
+    )
+
+    if (!activityResponse.ok || !activityResponse.data) {
+      const message =
+        typeof activityResponse.detail === 'string'
+          ? activityResponse.detail
+          : `HTTP ${activityResponse.status}`
+
+      throw new Error(message)
+    }
+
+    activity.value = activityResponse.data
+  } catch (err) {
+    console.error('Failed to load Marketplace Activity:', err)
+
+    error.value =
+      err instanceof ApiUnavailableError
+        ? err.message
+        : err instanceof Error
+          ? err.message
+          : 'Unable to load Marketplace Activity.'
+  }
+
+    // 2. Load Food Recovery report
+  try {
+    const foodRecoveryResponse = await apiGet<FoodRecoveryItem[]>(
+      '/api/reports/food-recovery',
+      authStore.token ?? undefined
+    )
+
+    if (!foodRecoveryResponse.ok || !foodRecoveryResponse.data) {
+      throw new Error('Unable to load Food Recovery report.')
+    }
+
+    foodRecovery.value = foodRecoveryResponse.data
+  } catch (err) {
+    console.error('Failed to load Food Recovery:', err)
+    foodRecovery.value = []
+  }
+    // 3. Load Inventory Utilization report
+  try {
+    const inventoryResponse = await apiGet<InventoryUtilizationItem[]>(
+      '/api/reports/inventory-utilization',
+      authStore.token ?? undefined
+    )
+
+    if (!inventoryResponse.ok || !inventoryResponse.data) {
+      throw new Error('Unable to load Inventory Utilization report.')
+    }
+
+    inventoryUtilization.value = inventoryResponse.data
+  } catch (err) {
+    console.error('Failed to load Inventory Utilization:', err)
+    inventoryUtilization.value = []
+  }
+
+    // 4. Load Regional Impact report
+  try {
+    const regionalImpactResponse = await apiGet<RegionalImpactItem[]>(
+      '/api/reports/regional-impact',
+      authStore.token ?? undefined
+    )
+
+    if (!regionalImpactResponse.ok || !regionalImpactResponse.data) {
+      throw new Error('Unable to load Regional Impact report.')
+    }
+
+    regionalImpact.value = regionalImpactResponse.data
+  } catch (err) {
+    console.error('Failed to load Regional Impact:', err)
+    regionalImpact.value = []
+  }
+
+  // 2. Keep loading orders for the existing detail tables
   try {
     const response = await fetch(
       'http://127.0.0.1:8000/api/orders',
@@ -214,12 +355,14 @@ async function loadSalesReport() {
     const data: Order[] = await response.json()
     orders.value = Array.isArray(data) ? data : []
   } catch (err) {
-    console.error('Failed to load sales report:', err)
+    console.error('Failed to load orders:', err)
 
-    error.value =
-      err instanceof Error
-        ? err.message
-        : 'Unable to load the sales report.'
+    if (!error.value) {
+      error.value =
+        err instanceof Error
+          ? err.message
+          : 'Unable to load orders.'
+    }
   } finally {
     loading.value = false
   }
@@ -273,31 +416,146 @@ onMounted(() => {
     </div>
 
     <template v-else>
-      <section class="summary-grid" aria-label="Sales summary">
-        <article class="summary-card">
-          <span class="summary-label">Products sold</span>
-          <strong>{{ productSales.length }}</strong>
-          <span class="summary-description">Unique products</span>
-        </article>
+      
+      <section class="summary-grid" aria-label="Marketplace activity summary">
 
-        <article class="summary-card">
-          <span class="summary-label">Quantity sold (Kg)</span>
-          <strong>{{ formatQuantity(totalQuantitySold) }}</strong>
-          <span class="summary-description">Across all products</span>
-        </article>
+        <!-- ADMIN REPORT -->
+        <template v-if="authStore.user?.role === 'admin'">
+          <article class="summary-card">
+            <span class="summary-label">Total listings</span>
+            <strong>{{ adminActivity?.total_listings ?? 0 }}</strong>
+            <span class="summary-description">All marketplace listings</span>
+          </article>
 
-        <article class="summary-card">
-          <span class="summary-label">Orders</span>
-          <strong>{{ totalOrders }}</strong>
-          <span class="summary-description"> Successful orders </span>
-        </article>
+          <article class="summary-card">
+            <span class="summary-label">Active listings</span>
+            <strong>{{ adminActivity?.active_listings ?? 0 }}</strong>
+            <span class="summary-description">Currently active listings</span>
+          </article>
 
-        <article class="summary-card total-card">
-          <span class="summary-label">Total sales</span>
-          <strong>{{ money(totalRevenue) }}</strong>
-          <span class="summary-description">Calculated revenue</span>
-        </article>
+          <article class="summary-card">
+            <span class="summary-label">Total orders</span>
+            <strong>{{ adminActivity?.total_orders ?? 0 }}</strong>
+            <span class="summary-description">Marketplace orders</span>
+          </article>
+
+          <article class="summary-card">
+            <span class="summary-label">Completed orders</span>
+            <strong>{{ adminActivity?.completed_orders ?? 0 }}</strong>
+            <span class="summary-description">Successfully completed</span>
+          </article>
+
+          <article class="summary-card">
+            <span class="summary-label">Cancelled orders</span>
+            <strong>{{ adminActivity?.cancelled_orders ?? 0 }}</strong>
+            <span class="summary-description">Cancelled marketplace orders</span>
+          </article>
+
+          <article class="summary-card total-card">
+            <span class="summary-label">Completed order value</span>
+            <strong>{{ money(adminActivity?.completed_order_value ?? 0) }}</strong>
+            <span class="summary-description">Value of completed orders</span>
+          </article>
+
+          <article class="summary-card">
+            <span class="summary-label">Quantity sold</span>
+            <strong>{{ formatQuantity(adminActivity?.quantity_sold ?? 0) }}</strong>
+            <span class="summary-description">Combined product quantities</span>
+          </article>
+
+          <article class="summary-card">
+            <span class="summary-label">Total sellers</span>
+            <strong>{{ adminActivity?.total_sellers ?? 0 }}</strong>
+            <span class="summary-description">Registered sellers</span>
+          </article>
+
+          <article class="summary-card">
+            <span class="summary-label">Total buyers</span>
+            <strong>{{ adminActivity?.total_buyers ?? 0 }}</strong>
+            <span class="summary-description">Registered buyers</span>
+          </article>
+        </template>
+
+        <!-- SELLER REPORT -->
+        <template v-else-if="authStore.user?.role === 'seller'">
+          <article class="summary-card">
+            <span class="summary-label">Total listings</span>
+            <strong>{{ sellerActivity?.total_listings ?? 0 }}</strong>
+            <span class="summary-description">Your marketplace listings</span>
+          </article>
+
+          <article class="summary-card">
+            <span class="summary-label">Active listings</span>
+            <strong>{{ sellerActivity?.active_listings ?? 0 }}</strong>
+            <span class="summary-description">Your active listings</span>
+          </article>
+
+          <article class="summary-card">
+            <span class="summary-label">Total orders</span>
+            <strong>{{ sellerActivity?.total_orders ?? 0 }}</strong>
+            <span class="summary-description">Orders for your products</span>
+          </article>
+
+          <article class="summary-card">
+            <span class="summary-label">Completed orders</span>
+            <strong>{{ sellerActivity?.completed_orders ?? 0 }}</strong>
+            <span class="summary-description">Successfully completed</span>
+          </article>
+
+          <article class="summary-card">
+            <span class="summary-label">Cancelled orders</span>
+            <strong>{{ sellerActivity?.cancelled_orders ?? 0 }}</strong>
+            <span class="summary-description">Cancelled orders</span>
+          </article>
+
+          <article class="summary-card total-card">
+            <span class="summary-label">Completed order value</span>
+            <strong>{{ money(sellerActivity?.completed_order_value ?? 0) }}</strong>
+            <span class="summary-description">Value of completed orders</span>
+          </article>
+
+          <article class="summary-card">
+            <span class="summary-label">Quantity sold</span>
+            <strong>{{ formatQuantity(sellerActivity?.quantity_sold ?? 0) }}</strong>
+            <span class="summary-description">Combined product quantities</span>
+          </article>
+        </template>
+
+        <!-- BUYER REPORT -->
+        <template v-else-if="authStore.user?.role === 'buyer'">
+          <article class="summary-card">
+            <span class="summary-label">Total orders</span>
+            <strong>{{ buyerActivity?.total_orders ?? 0 }}</strong>
+            <span class="summary-description">Your marketplace orders</span>
+          </article>
+
+          <article class="summary-card">
+            <span class="summary-label">Completed orders</span>
+            <strong>{{ buyerActivity?.completed_orders ?? 0 }}</strong>
+            <span class="summary-description">Successfully completed</span>
+          </article>
+
+          <article class="summary-card total-card">
+            <span class="summary-label">Total spent</span>
+            <strong>{{ money(buyerActivity?.total_spent ?? 0) }}</strong>
+            <span class="summary-description">On completed orders</span>
+          </article>
+
+          <article class="summary-card">
+            <span class="summary-label">Quantity purchased</span>
+            <strong>{{ formatQuantity(buyerActivity?.quantity_purchased ?? 0) }}</strong>
+            <span class="summary-description">Combined product quantities</span>
+          </article>
+
+          <article class="summary-card">
+            <span class="summary-label">Sellers supported</span>
+            <strong>{{ buyerActivity?.sellers_supported ?? 0 }}</strong>
+            <span class="summary-description">Different sellers purchased from</span>
+          </article>
+        </template>
+
       </section>
+
 
       <p
         v-if="productSales.length === 0"
@@ -393,6 +651,152 @@ onMounted(() => {
           </table>
         </div>
       </section>
+            <!-- FOOD RECOVERY REPORT -->
+      <section
+        class="report-card"
+        aria-labelledby="food-recovery-heading"
+      >
+        <div class="table-heading">
+          <div>
+            <h2 id="food-recovery-heading">Food Recovery</h2>
+            <p>Quantity of food sold through completed orders.</p>
+          </div>
+        </div>
+
+        <p
+          v-if="foodRecovery.length === 0"
+          class="empty-message"
+        >
+          No food recovery data was found.
+        </p>
+
+        <div v-else class="table-container">
+          <table class="sales-table">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Quantity sold</th>
+                <th>Unit</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              <tr
+                v-for="item in foodRecovery"
+                :key="item.product_id"
+              >
+                <td>
+                  <strong class="product-name">
+                    {{ item.product_name }}
+                  </strong>
+                </td>
+
+                <td>
+                  {{ formatQuantity(item.quantity_sold) }}
+                </td>
+
+                <td>{{ item.unit }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+            <!-- Inventory Utilization Report -->
+      <section
+        v-if="authStore.user?.role !== 'buyer'"
+        class="report-card"
+        aria-labelledby="inventory-utilization-heading"
+      >
+        <div class="table-heading">
+          <div>
+            <h2 id="inventory-utilization-heading">Inventory Utilization</h2>
+            <p>Available and reserved quantities for marketplace products.</p>
+          </div>
+        </div>
+
+        <p
+          v-if="inventoryUtilization.length === 0"
+          class="empty-message"
+        >
+          No inventory data was found.
+        </p>
+
+        <div v-else class="table-container">
+          <table class="sales-table">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Available quantity</th>
+                <th>Reserved quantity</th>
+                <th>Unit</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              <tr
+                v-for="item in inventoryUtilization"
+                :key="item.product_id"
+              >
+                <td>
+                  <strong class="product-name">
+                    {{ item.product_name }}
+                  </strong>
+                </td>
+
+                <td>{{ formatQuantity(item.quantity_available) }}</td>
+                <td>{{ formatQuantity(item.quantity_reserved) }}</td>
+                <td>{{ item.unit }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+            <!-- Regional Impact Report -->
+      <section
+        class="report-card"
+        aria-labelledby="regional-impact-heading"
+      >
+        <div class="table-heading">
+          <div>
+            <h2 id="regional-impact-heading">Regional Impact</h2>
+            <p>Completed marketplace sales grouped by store region and product unit.</p>
+          </div>
+        </div>
+
+        <p
+          v-if="regionalImpact.length === 0"
+          class="empty-message"
+        >
+          No completed sales data was found for your account.
+        </p>
+
+        <div v-else class="table-container">
+          <table class="sales-table">
+            <thead>
+              <tr>
+                <th>Region</th>
+                <th>Completed orders</th>
+                <th>Stores involved</th>
+                <th>Quantity sold</th>
+                <th>Unit</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              <tr
+                v-for="item in regionalImpact"
+                :key="`${item.city}-${item.province}-${item.unit}`"
+              >
+                <td>{{ item.city }}, {{ item.province }}</td>
+                <td>{{ item.completed_orders }}</td>
+                <td>{{ item.stores_involved }}</td>
+                <td>{{ formatQuantity(item.quantity_sold) }}</td>
+                <td>{{ item.unit }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </template>
   </div>
 
@@ -417,7 +821,7 @@ onMounted(() => {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="order in orders.reverse()" :key="order.orderId ?? order.order_id">
+          <tr v-for="order in orders.slice().reverse()" :key="order.orderId ?? order.order_id">
             <td>
               #{{ order.orderId ?? order.order_id }}
             </td>

@@ -109,7 +109,7 @@ export const useAuthStore = defineStore('auth', () => {
           },
           body: JSON.stringify({
             username: input.username.trim().toLowerCase(),
-            email: input.email.trim() || null,
+            email: input.email.trim().toLowerCase() || null,
             password: input.password,
             role: input.role,
           }),
@@ -121,7 +121,10 @@ export const useAuthStore = defineStore('auth', () => {
       if (!response.ok) {
         return {
           ok: false,
-          error: data.detail || data.message || 'Registration failed',
+          error:
+            response.status === 409
+              ? 'That username or email is already registered.'
+              : data.detail || data.message || 'Registration failed',
         }
       }
 
