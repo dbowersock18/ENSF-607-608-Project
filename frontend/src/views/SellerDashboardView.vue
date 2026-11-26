@@ -361,7 +361,7 @@ async function handleDeactivatePromotion(
                 <th>Listing Reference</th>
                 <th>Available</th>
                 <th>Price</th>
-                <th>Best before</th>
+                <th>Expires</th>
                 <th>Status</th>
                 <th>Promotion</th>
               </tr>
@@ -396,7 +396,7 @@ async function handleDeactivatePromotion(
 
                 <td>
                   <StatusBadge v-if="product.isPastBestBefore" status="critical"
-                    label="Past best-before" title="Hidden from buyers and can no longer be ordered" />
+                    label="Expired" title="Hidden from buyers and can no longer be ordered" />
                   <StatusBadge v-else :status="Number(product.quantityAvailable) > 0
                       ? 'good'
                       : 'warning'
@@ -616,7 +616,7 @@ product,
                           </label>
 
                           <label>
-                            Best before (optional)
+                            Expires (optional)
                             <input v-model="product.bestBefore" type="date" />
                           </label>
 

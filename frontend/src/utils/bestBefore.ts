@@ -15,8 +15,8 @@ export function bestBeforeLabel(date: string, now = new Date()): string {
   const today = Date.UTC(year, month - 1, day)
   const days = (Date.parse(date) - today) / 86_400_000
 
-  if (days < 0) return 'Past best-before date'
-  if (days === 0) return 'Best before today'
-  if (days === 1) return 'Best before in 1 day'
-  return `Best before in ${days} days`
+  if (days < 0) return 'Expired'
+  if (days === 0) return 'Expires today'
+  if (days === 1) return 'Expires in 1 day'
+  return `Expires in ${days} days`
 }

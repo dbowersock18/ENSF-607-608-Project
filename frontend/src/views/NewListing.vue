@@ -264,7 +264,7 @@ async function publish() {
             />
           </label>
           <label>
-            Best before (optional)
+            Expires (optional)
             <input v-model="product.bestBefore" type="date" />
           </label>
         </div>
@@ -283,7 +283,7 @@ async function publish() {
           <legend>Freshness and promotion</legend>
           <div class="row">
             <label>
-              Best before
+              Expires
               <input v-model="form.bestBefore" type="date" :min="DEMO_TODAY" />
               <span v-if="submitted && errors.bestBefore" class="error">
                 {{ errors.bestBefore }}
