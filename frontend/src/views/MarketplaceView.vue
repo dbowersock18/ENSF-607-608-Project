@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
 import { salePrice, useMarketStore } from '@/stores/market'
@@ -7,9 +7,39 @@ import { CATEGORIES, type Category } from '@/data/Data'
 import { money } from '@/utils/format'
 import ListingCard from '@/components/ListingCard.vue'
 import { useAuthStore } from '@/stores/auth'
+import { addToCartWithFeedback } from '@/utils/addToCart'
 
 const store = useMarketStore()
 const { products, cartCount, cartTotal } = storeToRefs(store)
+
+// "Add to cart" feedback: the button shows "Adding…" while the stock is checked, then
+// "Added to cart" for a moment. Problems (sold out, no more stock) appear as a toast.
+const ADDED_MS = 1_500
+const addingId = ref<number | null>(null)
+const addedId = ref<number | null>(null)
+let addedTimer: ReturnType<typeof setTimeout> | undefined
+
+async function handleAdd(productId: number) {
+  addingId.value = productId
+  try {
+    const result = await addToCartWithFeedback(productId)
+    if (result.status === 'added') {
+      addedId.value = productId
+      clearTimeout(addedTimer)
+      addedTimer = setTimeout(() => (addedId.value = null), ADDED_MS)
+    }
+  } finally {
+    addingId.value = null
+  }
+}
+
+// The cart counter in the header bumps whenever an item is added.
+const cartBump = ref(false)
+watch(cartCount, (count, previous) => {
+  if (count <= previous) return
+  cartBump.value = false
+  requestAnimationFrame(() => (cartBump.value = true))
+})
 
 const search = ref('')
 const category = ref<Category | 'All'>('All')
@@ -77,7 +107,9 @@ onMounted(() => {
         <p>Fresh produce from local farms.</p>
       </div>
       <RouterLink v-if="!buyingDisabled" to="/cart" class="cart" aria-live="polite">
-        <span class="cart-count">{{ cartCount }}</span>
+        <span class="cart-count" :class="{ bump: cartBump }" @animationend="cartBump = false">
+          {{ cartCount }}
+        </span>
         <span>{{ cartCount === 1 ? 'item' : 'items' }} in cart</span>
         <strong>{{ money(cartTotal) }}</strong>
         <span class="go">View cart →</span>
@@ -128,7 +160,7 @@ onMounted(() => {
 
     <section class="listings">
       <ListingCard v-for="l in visible" :key="l.id" :product="l" :buying-disabled="buyingDisabled"
-        @add="store.addToCart" />
+        :adding="addingId === l.id" :just-added="addedId === l.id" @add="handleAdd" />
       <p v-if="visible.length === 0" class="empty">
         {{ onSaleOnly ? 'No products on sale match your search.' : 'No listings match your search.' }}
       </p>
@@ -164,6 +196,22 @@ onMounted(() => {
 .cart .go {
   font-weight: 600;
   color: var(--brand);
+}
+
+.cart-count.bump {
+  animation: cart-bump 0.4s ease-out;
+}
+
+@keyframes cart-bump {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cart-count.bump {
+    animation: none;
+  }
 }
 
 .cart-count {

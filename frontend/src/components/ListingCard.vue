@@ -9,6 +9,9 @@ const props = defineProps<{
   product: Product
   preview?: boolean
   buyingDisabled?: boolean
+  // Set by the marketplace while the stock is checked, then briefly after a unit was added.
+  adding?: boolean
+  justAdded?: boolean
 }>()
 defineEmits<{ add: [id: number] }>()
 
@@ -60,14 +63,23 @@ const bestBeforeLabel = computed(() => {
       <span>{{ parseFloat(product.quantityAvailable) }} {{ product.unit }} available</span>
     </div>
     <p v-if="product.bestBefore">{{ bestBeforeLabel }} ({{ product.bestBefore }})</p>
-    <button type="button" class="btn btn-primary" :disabled="preview ||
+    <button type="button" class="btn btn-primary add-button" :class="{ added: justAdded }" :disabled="preview ||
       buyingDisabled ||
+      adding ||
       parseFloat(product.quantityAvailable) <= 0
       " @click="$emit('add', product.id)">
-      {{
-        buyingDisabled
-          ? 'Buying disabled'
-          : !preview && parseFloat(product.quantityAvailable) <= 0 ? 'Sold out' : 'Add to cart' }} </button>
+      <template v-if="buyingDisabled">Buying disabled</template>
+      <template v-else-if="!preview && parseFloat(product.quantityAvailable) <= 0">Sold out</template>
+      <template v-else-if="adding">Adding…</template>
+      <template v-else-if="justAdded">
+        <svg class="check" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"
+            stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
+        Added to cart
+      </template>
+      <template v-else>Add to cart</template>
+    </button>
   </article>
 </template>
 
@@ -186,5 +198,46 @@ h2 {
 .btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* Success: the button turns a deeper green, pops, and shows a tick for a moment. */
+.add-button {
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.add-button.added {
+  /* Dark enough for the light button text to stay readable. */
+  background: var(--delta-good);
+  border-color: var(--delta-good);
+  animation: added-pop 0.35s ease-out;
+}
+
+.check {
+  width: 18px;
+  height: 18px;
+  stroke-dasharray: 24;
+  animation: draw-check 0.35s ease-out;
+}
+
+@keyframes added-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.07); }
+  100% { transform: scale(1); }
+}
+
+@keyframes draw-check {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* No movement for users who have asked their system to reduce motion; the colour and
+   tick still show that the item was added. */
+@media (prefers-reduced-motion: reduce) {
+  .add-button,
+  .add-button.added,
+  .check {
+    animation: none;
+    transition: none;
+  }
 }
 </style>

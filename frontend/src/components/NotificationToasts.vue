@@ -2,11 +2,16 @@
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 import { useNotificationStore, type Toast } from '@/stores/notifications'
+import { useToastStore } from '@/stores/toasts'
 
-// Pop-up messages for notifications pushed live from the server.
-// Clicking one marks it read and opens the page it is about.
+// One stack of pop-up messages in the corner of every page:
+//   - app messages about something the user just did (stores/toasts.ts), e.g. "Sold out"
+//   - notifications pushed live from the server; clicking one marks it read and opens
+//     the page it is about
 const store = useNotificationStore()
 const { toasts } = storeToRefs(store)
+const appToastStore = useToastStore()
+const { toasts: appToasts } = storeToRefs(appToastStore)
 const router = useRouter()
 
 function open(toast: Toast) {
@@ -18,6 +23,26 @@ function open(toast: Toast) {
 
 <template>
   <div class="toasts" aria-live="polite">
+    <div
+      v-for="toast in appToasts"
+      :key="`app-${toast.id}`"
+      class="toast"
+      :class="`toast-${toast.severity}`"
+      role="status"
+    >
+      <button type="button" class="body" @click="appToastStore.dismiss(toast.id)">
+        <strong>{{ toast.title }}</strong>
+        <span>{{ toast.message }}</span>
+      </button>
+      <button
+        type="button"
+        class="close"
+        aria-label="Dismiss message"
+        @click="appToastStore.dismiss(toast.id)"
+      >
+        ×
+      </button>
+    </div>
     <div
       v-for="toast in toasts"
       :key="toast.id"

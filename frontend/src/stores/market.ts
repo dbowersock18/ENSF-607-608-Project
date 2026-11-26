@@ -147,6 +147,14 @@ export type SellerListingProduct = {
   quantityReserved: string
 }
 
+// What happened when the buyer pressed "Add to cart".
+export type AddToCartResult =
+  | { status: 'added'; name: string; quantity: number }
+  // Every available unit is already in the cart.
+  | { status: 'limit'; name: string; unit: string; available: number }
+  // Sold out, removed by the seller, or past its best-before date.
+  | { status: 'sold-out'; name: string }
+
 export type SellerListing = {
   id: number
   storeId: number
@@ -1631,9 +1639,46 @@ async function loadOpenRequests() {
     }),
   )
 
-  function addToCart(listingId: number) {
-    const existing = cart.value.find((item) => item.listingId === listingId)
-    setCartQuantity(listingId, (existing?.quantity ?? 0) + 1)
+  // Fetch a product's current stock from the server, since the list loaded with the page
+  // may be out of date (another buyer may have bought the last units). Updates the product
+  // in `products`. Returns null if it is no longer for sale (removed, or past its
+  // best-before date), and the old copy if the server could not be reached.
+  async function refreshProduct(productId: number): Promise<Product | null> {
+    const index = products.value.findIndex((p) => p.id === productId)
+    try {
+      const response = await fetch(`${API_BASE}/api/products/${productId}`, {
+        headers: { Accept: 'application/json' },
+      })
+      if (response.status === 404) return null
+      if (!response.ok) return products.value[index] ?? null
+      const fresh: Product = await response.json()
+      if (index >= 0) products.value[index] = fresh
+      else products.value.push(fresh)
+      return fresh
+    } catch {
+      return products.value[index] ?? null
+    }
+  }
+
+  /** Adds one unit of a product to the cart, checking the current stock first. */
+  async function addToCart(listingId: number): Promise<AddToCartResult> {
+    const product = await refreshProduct(listingId)
+    const available = product ? parseFloat(product.quantityAvailable) || 0 : 0
+    const inCart = cart.value.find((item) => item.listingId === listingId)?.quantity ?? 0
+
+    if (!product || available <= 0) {
+      // Nothing left: take it out of the cart too, so checkout does not fail later.
+      if (product) setCartQuantity(listingId, 0)
+      else cart.value = cart.value.filter((item) => item.listingId !== listingId)
+      return { status: 'sold-out', name: product?.name ?? 'This product' }
+    }
+    if (inCart >= available) {
+      // Already holding every unit there is (stock may also have dropped below the cart).
+      setCartQuantity(listingId, available)
+      return { status: 'limit', name: product.name, unit: product.unit, available }
+    }
+    setCartQuantity(listingId, inCart + 1)
+    return { status: 'added', name: product.name, quantity: inCart + 1 }
   }
 
   /** Sets a cart line's quantity, capped at the stock available; 0 removes it. */
