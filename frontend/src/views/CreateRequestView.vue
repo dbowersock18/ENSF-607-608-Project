@@ -2,6 +2,7 @@
 import { computed, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { API_BASE } from '@/api/client'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -63,7 +64,7 @@ async function createRequest() {
 
   try {
     const response = await fetch(
-      'http://127.0.0.1:8000/api/item-requests',
+      `${API_BASE}/api/item-requests`,
       {
         method: 'POST',
         headers: {

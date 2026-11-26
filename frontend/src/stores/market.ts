@@ -193,7 +193,7 @@ export function salePrice(listing: Product): number {
 Fetches the Listing from the database, based on Fast API
 */
 async function fetchListingsFromApi(): Promise<Product[]> {
-  const res = await fetch('http://127.0.0.1:8000/api/products', {
+  const res = await fetch(`${API_BASE}/api/products`, {
     headers: { accept: '*/*' },
   })
 
@@ -230,7 +230,7 @@ export const useMarketStore = defineStore('market', () => {
 
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/promotions',
+        `${API_BASE}/api/promotions`,
         {
           method: 'GET',
           headers: {
@@ -293,7 +293,7 @@ export const useMarketStore = defineStore('market', () => {
 
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/promotions',
+        `${API_BASE}/api/promotions`,
         {
           method: 'POST',
           headers: {
@@ -363,7 +363,7 @@ export const useMarketStore = defineStore('market', () => {
 
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/promotions/${promotionId}`,
+        `${API_BASE}/api/promotions/${promotionId}`,
         {
           method: 'PATCH',
           headers: {
@@ -433,7 +433,7 @@ export const useMarketStore = defineStore('market', () => {
 
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/promotions/${promotionId}`,
+        `${API_BASE}/api/promotions/${promotionId}`,
         {
           method: 'DELETE',
           headers: {
@@ -502,7 +502,7 @@ export const useMarketStore = defineStore('market', () => {
     sellerListingsError.value = null
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/listings/mine',
+        `${API_BASE}/api/listings/mine`,
         {
           method: 'GET',
           headers: {
@@ -563,7 +563,7 @@ export const useMarketStore = defineStore('market', () => {
       console.log('PATCH listing payload:', update)
 
       const response = await fetch(
-        `http://127.0.0.1:8000/api/listings/${listingId}`,
+        `${API_BASE}/api/listings/${listingId}`,
         {
           method: 'PATCH',
           headers: {
@@ -625,7 +625,7 @@ export const useMarketStore = defineStore('market', () => {
     sellerListingsError.value = null
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/listings/${listingId}`,
+        `${API_BASE}/api/listings/${listingId}`,
         {
           method: 'DELETE',
           headers: {
@@ -679,7 +679,7 @@ export const useMarketStore = defineStore('market', () => {
     }
 
     const response = await fetch(
-      `http://127.0.0.1:8000/api/products/${productId}`,
+      `${API_BASE}/api/products/${productId}`,
       {
         method: 'PATCH',
         headers: {
@@ -728,7 +728,7 @@ export const useMarketStore = defineStore('market', () => {
 
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/buyers/me',
+        `${API_BASE}/api/buyers/me`,
         {
           method: 'GET',
           headers: {
@@ -792,7 +792,7 @@ export const useMarketStore = defineStore('market', () => {
 
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/buyers/me',
+        `${API_BASE}/api/buyers/me`,
         {
           method: 'PUT',
           headers: {
@@ -851,7 +851,7 @@ export const useMarketStore = defineStore('market', () => {
     sellerStoreError.value = null
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/stores/mine',
+        `${API_BASE}/api/stores/mine`,
         {
           method: 'GET',
           headers: {
@@ -904,7 +904,7 @@ export const useMarketStore = defineStore('market', () => {
 
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/sellers/me',
+        `${API_BASE}/api/sellers/me`,
         {
           method: 'PUT',
           headers: {
@@ -968,7 +968,7 @@ export const useMarketStore = defineStore('market', () => {
 
   try {
     const response = await fetch(
-      `http://127.0.0.1:8000/api/reviews?storeId=${storeId}`,
+      `${API_BASE}/api/reviews?storeId=${storeId}`,
       {
         method: 'GET',
         headers: {
@@ -1017,7 +1017,7 @@ export const useMarketStore = defineStore('market', () => {
     reviewsError.value = null
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/admin/reviews/${reviewId}`,
+        `${API_BASE}/api/admin/reviews/${reviewId}`,
         {
           method: 'DELETE',
           headers: {
@@ -1073,7 +1073,7 @@ export const useMarketStore = defineStore('market', () => {
     usersError.value = null
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/admin/users',
+        `${API_BASE}/api/admin/users`,
         {
           method: 'GET',
           headers: {
@@ -1115,7 +1115,7 @@ export const useMarketStore = defineStore('market', () => {
     usersError.value = null
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/admin/users/${userId}/status`,
+        `${API_BASE}/api/admin/users/${userId}/status`,
         {
           method: 'PATCH',
           headers: {
@@ -1173,7 +1173,7 @@ export const useMarketStore = defineStore('market', () => {
     eventError.value = null
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/events',
+        `${API_BASE}/api/events`,
         {
           method: 'GET',
           headers: {
@@ -1224,7 +1224,7 @@ export const useMarketStore = defineStore('market', () => {
       return
     }
     const response = await fetch(
-      'http://127.0.0.1:8000/api/orders',
+      `${API_BASE}/api/orders`,
       {
         method: 'GET',
         headers: {
@@ -1257,7 +1257,7 @@ export const useMarketStore = defineStore('market', () => {
     }
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/orders/${orderId}/complete`,
+        `${API_BASE}/api/orders/${orderId}/complete`,
         {
           method: 'POST',
           headers: {
@@ -1302,7 +1302,7 @@ export const useMarketStore = defineStore('market', () => {
     orderError.value = null
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/orders/${orderId}/cancel`,
+        `${API_BASE}/api/orders/${orderId}/cancel`,
         {
           method: 'POST',
           headers: {
@@ -1360,7 +1360,7 @@ async function loadOpenRequests() {
 
   try {
     const response = await fetch(
-      'http://127.0.0.1:8000/api/item-requests',
+      `${API_BASE}/api/item-requests`,
       {
         method: 'GET',
         headers: {
@@ -1429,7 +1429,7 @@ async function loadOpenRequests() {
     requestError.value = null
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/item-requests/mine',
+        `${API_BASE}/api/item-requests/mine`,
         {
           method: 'GET',
           headers: {
@@ -1475,7 +1475,7 @@ async function loadOpenRequests() {
     requestError.value = null
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/item-requests/${requestId}`,
+        `${API_BASE}/api/item-requests/${requestId}`,
         {
           method: 'PATCH',
           headers: {
@@ -1519,7 +1519,7 @@ async function loadOpenRequests() {
       throw new Error('User must be logged in to create a store.')
     }
     const response = await fetch(
-      'http://127.0.0.1:8000/api/stores',
+      `${API_BASE}/api/stores`,
       {
         method: 'POST',
         headers: {
@@ -1558,7 +1558,7 @@ async function loadOpenRequests() {
 
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/item-requests/${requestId}`,
+        `${API_BASE}/api/item-requests/${requestId}`,
         {
           method: 'DELETE',
           headers: {

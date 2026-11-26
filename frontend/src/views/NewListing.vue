@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import { useMarketStore} from '@/stores/market'
 import { useAuthStore } from '@/stores/auth'
 import { CATEGORIES } from '@/data/Data'
+import { API_BASE } from '@/api/client'
 
 const store = useMarketStore()
 const authStore = useAuthStore()
@@ -96,7 +97,7 @@ async function publish() {
   // fetches users storeID
   try {
         const storeResponse = await fetch(
-      'http://127.0.0.1:8000/api/stores/mine',
+      `${API_BASE}/api/stores/mine`,
       {
         headers: {
           Authorization: `Bearer ${authStore.token}`
@@ -113,7 +114,7 @@ async function publish() {
   const storeId = stores[0].id
 
     // Creates Listing
-    const response = await fetch('http://127.0.0.1:8000/api/listings', {
+    const response = await fetch(`${API_BASE}/api/listings`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

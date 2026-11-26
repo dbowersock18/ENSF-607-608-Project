@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
-import { apiGet, ApiUnavailableError } from '@/api/client'
+import { API_BASE, apiGet, ApiUnavailableError } from '@/api/client'
+import { getDaysRemaining, getFreshnessStatus } from '@/utils/bestBefore'
 
 interface AdminMarketplaceActivity {
   total_listings: number
@@ -87,6 +88,7 @@ type InventoryUtilizationItem = {
   quantity_available: number
   quantity_reserved: number
   unit: string
+  best_before: string | null
 }
 
 type RegionalImpactItem = {
@@ -339,7 +341,7 @@ async function loadSalesReport() {
   // 2. Keep loading orders for the existing detail tables
   try {
     const response = await fetch(
-      'http://127.0.0.1:8000/api/orders',
+      `${API_BASE}/api/orders`,
       {
         headers: {
           Accept: 'application/json',
@@ -710,7 +712,7 @@ onMounted(() => {
         <div class="table-heading">
           <div>
             <h2 id="inventory-utilization-heading">Inventory Utilization</h2>
-            <p>Available and reserved quantities for marketplace products.</p>
+            <p>Available and reserved quantities, best-before dates, and freshness status for marketplace products.</p>
           </div>
         </div>
 
@@ -729,6 +731,9 @@ onMounted(() => {
                 <th>Available quantity</th>
                 <th>Reserved quantity</th>
                 <th>Unit</th>
+                <th>Best-before date</th>
+                <th>Days remaining</th>
+                <th>Freshness status</th>
               </tr>
             </thead>
 
@@ -746,7 +751,23 @@ onMounted(() => {
                 <td>{{ formatQuantity(item.quantity_available) }}</td>
                 <td>{{ formatQuantity(item.quantity_reserved) }}</td>
                 <td>{{ item.unit }}</td>
-              </tr>
+                <td>{{ item.best_before ?? '—' }}</td>
+                <td>{{ getDaysRemaining(item.best_before) ?? '—' }}</td>
+                <td>
+                  <span
+                    class="freshness-status"
+                    :class="{
+                      'freshness-fresh': getFreshnessStatus(item.best_before) === 'Fresh',
+                      'freshness-approaching': getFreshnessStatus(item.best_before) === 'Approaching best-before',
+                      'freshness-critical': getFreshnessStatus(item.best_before) === 'Critical',
+                      'freshness-past': getFreshnessStatus(item.best_before) === 'Past best-before',
+                      'freshness-unknown': getFreshnessStatus(item.best_before) === 'Not specified',
+                    }"
+                  >
+                    {{ getFreshnessStatus(item.best_before) }}
+                  </span>
+                </td>
+                </tr>
             </tbody>
           </table>
         </div>
@@ -1056,5 +1077,30 @@ onMounted(() => {
     align-items: flex-start;
     flex-direction: column;
   }
+}
+/* Inventory freshness status */
+.freshness-status {
+  font-weight: 600;
+}
+
+.freshness-fresh {
+  color: #15803d;
+}
+
+.freshness-approaching {
+  color: #a16207;
+}
+
+.freshness-critical {
+  color: #d97706;
+}
+
+.freshness-past {
+  color: #dc2626;
+}
+
+.freshness-unknown {
+  color: #6b7280;
+  font-weight: 400;
 }
 </style>

@@ -6,6 +6,7 @@ import { useMarketStore } from '@/stores/market'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { RouterLink } from 'vue-router'
 import { money, formatDate } from '@/utils/format'
+import { API_BASE } from '@/api/client'
 
 const authStore = useAuthStore()
 const marketStore = useMarketStore()
@@ -94,7 +95,7 @@ onMounted(async () => {
   ])
 
   const response = await fetch(
-    'http://127.0.0.1:8000/api/stores/mine',
+    `${API_BASE}/api/stores/mine`,
     {
       headers: {
         Accept: 'application/json',
