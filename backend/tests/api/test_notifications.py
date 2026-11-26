@@ -2,10 +2,16 @@
 # reaching every seller, read/unread state, and the live push to open browser tabs.
 # Seller is user 1 ("Test Seller", store "Test Farm Store"), buyer is user 2 ("test_buyer").
 import asyncio
+import json
+import socket
+import threading
+import time
 
+import httpx
+import pytest
+import uvicorn
 from sqlalchemy import text
 
-from app.api.routes.notifications import stream_notifications
 from app.core.security import get_current_user
 from app.events.definitions import Event, EventName
 from app.events.push import NotificationHub, hub
@@ -168,28 +174,131 @@ def test_hub_delivers_only_to_the_recipients_streams():
     assert 2 not in test_hub.listeners
 
 
-def test_stream_sends_new_notifications_as_server_sent_events():
+def test_stream_sends_each_notification_as_a_json_object(stream_server):
+    # Reads the real HTTP stream, as the browser does. Regression: the endpoint passed an
+    # already-encoded JSON string as `data`, FastAPI encoded it again, and the browser got a
+    # quoted string with no fields, so every live pop-up was empty.
     notification = {
-        "id": 7, "user_id": 2, "type": "OrderReserved", "title": "Order #5 confirmed",
-        "message": "Hi test_buyer, ...", "link": "/buyer", "severity": "good",
-        "is_read": False, "created_at": "2026-11-14T13:00:00",
+        "id": 7, "user_id": 2, "type": "OrderCompleted", "title": "Order #5 complete",
+        "message": "Hi test_buyer, thanks for picking up 2 kg Carrots.", "link": "/buyer",
+        "severity": "good", "is_read": False, "created_at": "2026-11-14T13:00:00",
     }
 
-    async def receive_one():
-        stream = stream_notifications(user=BUYER)
-        first = asyncio.ensure_future(anext(stream))
-        await asyncio.sleep(0)  # let the stream register with the hub
-        await hub.handle_event(Event(
-            name=EventName.NOTIFICATION_CREATED,
-            payload={"user_id": 2, "notification": notification},
-        ))
-        event = await asyncio.wait_for(first, timeout=2)
-        await stream.aclose()
-        return event
+    with httpx.stream("GET", f"{stream_server.url}/api/notifications/stream", timeout=10) as response:
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/event-stream")
+        lines = response.iter_lines()
+        stream_server.push(user_id=2, notification=notification)
+        event = read_event(lines)
 
-    event = asyncio.run(receive_one())
+    assert event["event"] == "notification"
+    body = json.loads(event["data"])
+    assert isinstance(body, dict)  # an object, not a quoted string
+    assert body["notificationId"] == 7
+    assert body["title"] == "Order #5 complete"
+    assert body["message"] == "Hi test_buyer, thanks for picking up 2 kg Carrots."
+    assert body["timestamp"] == "2026-11-14T13:00:00Z"
 
-    assert event.event == "notification"
-    assert '"notificationId":7' in event.data
-    assert '"timestamp":"2026-11-14T13:00:00Z"' in event.data
-    assert 2 not in hub.listeners  # closed streams are removed
+
+def read_event(lines):
+    # Collect one SSE event ("event:" and "data:" lines up to a blank line), skipping
+    # keep-alive comments.
+    event = {}
+    for line in lines:
+        if line.startswith(":"):
+            continue
+        if not line:
+            if event:
+                return event
+            continue
+        field, _, value = line.partition(":")
+        event[field] = value.lstrip()
+    raise AssertionError("stream ended before an event arrived")
+
+
+@pytest.fixture
+def stream_server():
+    # The real app in a local uvicorn server (no lifespan, so no RabbitMQ), with requests
+    # treated as coming from the buyer. push() delivers a notification the way the API's
+    # RabbitMQ listener does, on the server's own event loop.
+    app.dependency_overrides[get_current_user] = lambda: BUYER
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, port=port, lifespan="off", log_level="warning"))
+    loop_ready = threading.Event()
+    state = {}
+
+    async def serve():
+        state["loop"] = asyncio.get_running_loop()
+        loop_ready.set()
+        await server.serve()
+
+    thread = threading.Thread(target=asyncio.run, args=(serve(),), daemon=True)
+    thread.start()
+    loop_ready.wait(5)
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.05)
+
+    def push(user_id, notification):
+        # Wait for the stream to register, then deliver the notification.
+        for _ in range(100):
+            if user_id in hub.listeners:
+                break
+            time.sleep(0.05)
+        event = Event(name=EventName.NOTIFICATION_CREATED,
+                      payload={"user_id": user_id, "notification": notification})
+        asyncio.run_coroutine_threadsafe(hub.handle_event(event), state["loop"]).result(5)
+
+    yield type("StreamServer", (), {"url": f"http://127.0.0.1:{port}", "push": staticmethod(push)})
+
+    hub.close_all()
+    hub.closing = False  # the hub is shared by every test
+    server.should_exit = True
+    thread.join(10)
+    app.dependency_overrides.clear()
+
+
+# --- Every notification has proper text ------------------------------------------------
+
+def test_every_kind_of_notification_has_a_title_and_message(client, buyer_client, db, bus):
+    # One scenario that produces every notification type, then checks each saved one.
+    from datetime import timedelta
+
+    from app.core.dates import market_today
+    from app.services import orders as orders_service
+    from worker.main import process_best_before_alerts
+
+    buyer_client.post("/api/item-requests", json={"itemName": "Tomatoes", "quantity": 2, "unit": "kg"})
+    completed = place_order(client, buyer_client)                      # ListingCreated, matched, placed, reserved
+    client.post(f"/api/orders/{completed}/complete")                   # OrderCompleted
+    place_order(client, buyer_client, stock=1, quantity=5)             # OrderRejected
+    cancelled = place_order(client, buyer_client)
+    buyer_client.post(f"/api/orders/{cancelled}/cancel")               # OrderCancelled
+    expired = place_order(client, buyer_client)
+    with db.begin() as connection:
+        connection.execute(text(
+            "UPDATE orders SET reservation_expires_at = DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 MINUTE) WHERE id = :id"
+        ), {"id": expired})
+        connection.execute(text("UPDATE products SET best_before = :d"),
+                           {"d": market_today() + timedelta(days=1)})
+    orders_service.expire_order(expired, bus)                          # OrderExpired
+    process_best_before_alerts(bus)                                    # ProductNearBestBefore
+
+    with db.connect() as connection:
+        rows = connection.execute(text("SELECT type, title, message, link FROM notifications")).all()
+
+    assert {row.type for row in rows} == {
+        "ListingCreated", "ItemRequestCreated", "ItemRequestMatched",
+        "OrderPlaced", "OrderReserved", "OrderRejected", "OrderCompleted",
+        "OrderCancelled", "OrderExpired", "ProductNearBestBefore",
+    }
+    for row in rows:
+        for text_value, limit in ((row.title, 120), (row.message, 500)):
+            assert text_value.strip(), f"{row.type} notification has empty text"
+            assert len(text_value) <= limit
+            for leftover in ("None", "{", "}", "$None", "  "):
+                assert leftover not in text_value, f"{row.type}: {text_value!r}"
+        assert row.link, f"{row.type} notification has no link"

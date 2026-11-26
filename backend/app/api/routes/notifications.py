@@ -45,7 +45,9 @@ async def stream_notifications(user: dict = Depends(get_current_user)) -> AsyncI
                 break
             yield ServerSentEvent(
                 event="notification",
-                data=Notification.model_validate(notification).model_dump_json(by_alias=True),
+                # raw_data, not data: FastAPI JSON-encodes `data` again, which would send a
+                # quoted string and the browser would see no fields (empty pop-ups).
+                raw_data=Notification.model_validate(notification).model_dump_json(by_alias=True),
             )
     finally:
         # The browser closed the tab or lost its connection.

@@ -1,6 +1,6 @@
 # Notification consumer
 # Turns events into personal messages for the users each event concerns, e.g.
-#   "Hi Priya, your 2 kg Carrots are reserved at Prairie Garden Stand. ..."
+#   "Hi Priya, your order (2 kg Carrots) is reserved at Prairie Garden Stand. ..."
 # Every order event notifies both the buyer and the seller. Item requests notify every
 # active seller. Each saved notification is then announced with a NotificationCreated
 # event, which the API pushes straight to the recipient's open browser tab (app/events/push.py).
@@ -33,6 +33,17 @@ class Message:
     message: str
     severity: str = "neutral"  # matches the frontend's Severity type
     link: str | None = None
+
+
+# Column sizes in the notifications table. MySQL rejects longer text, which would roll back
+# every notification for the event, so text is shortened to fit instead.
+TITLE_MAX = 120
+MESSAGE_MAX = 500
+
+
+def fit(text: str, limit: int) -> str:
+    # Shorten text to the column size, ending in "…" when cut.
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
 def amount(value) -> str:
@@ -98,8 +109,8 @@ def order_messages(event: Event, connection) -> list[Message]:
     if event.name == EventName.ORDER_RESERVED:
         return [
             to_buyer(f"Order {number} confirmed",
-                     f"Hi {buyer}, your {items} are reserved at {shop}. "
-                     f"Please pick them up within one hour.", "good"),
+                     f"Hi {buyer}, your order ({items}) is reserved at {shop}. "
+                     f"Please pick it up within one hour.", "good"),
             to_seller(f"Order {number} ready for pickup",
                       f"Hi {seller}, stock for {customer}'s order ({items}) is reserved. "
                       f"Hand it over within one hour."),
@@ -293,7 +304,8 @@ def create_notification(event: Event, bus: EventBus) -> None:
     with engine.begin() as connection:
         for m in build_notifications(event, connection):
             notification_id = notifications_repo.insert_notification(
-                connection, event.event_id, m.user_id, event.name, m.title, m.message, m.severity, m.link
+                connection, event.event_id, m.user_id, event.name,
+                fit(m.title, TITLE_MAX), fit(m.message, MESSAGE_MAX), m.severity, m.link,
             )
             # None means this user was already notified about this event (a redelivery).
             if notification_id is not None:

@@ -79,6 +79,26 @@ describe('notification store', () => {
     expect(store.toasts.map((t) => t.notification.title)).toEqual(['Order #2 confirmed'])
   })
 
+  it('ignores malformed events instead of showing an empty pop-up', async () => {
+    // What the server used to send: the notification JSON encoded twice, i.e. a string.
+    const doubleEncoded = JSON.stringify(JSON.stringify(notification(2)))
+    const stream = [
+      `event: notification\ndata: ${doubleEncoded}\n\n`,
+      'event: notification\ndata: not json\n\n',
+      `event: notification\ndata: ${JSON.stringify({ ...notification(3), title: '', message: '' })}\n\n`,
+      `event: notification\ndata: ${JSON.stringify(notification(4))}\n\n`,
+    ]
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mockBackend([], stream)
+    const store = useNotificationStore()
+
+    store.connect()
+    await settle()
+
+    expect(store.items.map((n) => n.notificationId)).toEqual([4])
+    expect(store.toasts.map((t) => t.notification.title)).toEqual(['Order #4 confirmed'])
+  })
+
   it('sends the login token on every request', async () => {
     mockBackend([], [])
     const store = useNotificationStore()
