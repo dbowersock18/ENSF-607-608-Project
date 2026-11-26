@@ -142,6 +142,8 @@ export type SellerListingProduct = {
   unit: string
   quantityAvailable: string
   bestBefore?: string | null
+  // True from the day after bestBefore: buyers can no longer see or order it.
+  isPastBestBefore?: boolean
   quantityReserved: string
 }
 

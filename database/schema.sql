@@ -112,7 +112,11 @@ CREATE TABLE IF NOT EXISTS products (
     category VARCHAR(50) NOT NULL,
     price DECIMAL(10, 2) NOT NULL,
     unit VARCHAR(20) NOT NULL,
+    -- Last day the product may be sold; buyers cannot see or order it after this date.
     best_before DATE NULL,
+    -- The best-before date the seller was last warned about (ProductNearBestBefore), so each
+    -- date is only warned about once. A new best_before date gets a new warning.
+    best_before_alert_for DATE NULL,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 

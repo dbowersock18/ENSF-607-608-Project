@@ -3,7 +3,9 @@ from datetime import date, datetime
 from typing import Literal
 from decimal import Decimal
 
-from pydantic import Field, model_validator
+from pydantic import Field, computed_field, model_validator
+
+from app.core.dates import is_past_best_before
 
 from app.schemas.base import ApiModel
 
@@ -56,6 +58,13 @@ class Product(ApiModel):
     quantity_available: Decimal
     quantity_reserved: Decimal
     best_before: date | None
+
+    @computed_field
+    @property
+    def is_past_best_before(self) -> bool:
+        # True from the day after best_before. Buyers never see these products; sellers
+        # see them in their own lists, flagged by this field.
+        return is_past_best_before(self.best_before)
 
 
 # ---------------------------------------------------------------------------

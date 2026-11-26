@@ -161,7 +161,10 @@ async function placeOrder() {
 
   } catch (error) {
     console.error(error)
-    alert('Failed to place order')
+    // Show the server's reason, e.g. "Old Lettuce is past its best-before date and can no
+    // longer be ordered", so the buyer knows which item to remove.
+    const reason = error instanceof Error && error.message ? `: ${error.message}` : ''
+    alert(`Failed to place order${reason}`)
   }
 }
 
