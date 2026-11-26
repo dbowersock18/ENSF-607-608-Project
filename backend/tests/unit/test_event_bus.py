@@ -106,3 +106,15 @@ def test_reservation_times_are_sent_as_utc():
 
     body = order.model_dump(mode="json", by_alias=True)
     assert body["reservationExpiresAt"] == "2026-11-14T13:00:00Z"
+
+
+def test_notification_text_is_shortened_to_fit_the_table():
+    from app.events.handlers.notifications import MESSAGE_MAX, TITLE_MAX, fit
+
+    long_name = "Heirloom " * 30  # 270 characters, longer than a title may be
+    title = fit(f"{long_name} is best before tomorrow", TITLE_MAX)
+
+    assert len(title) == TITLE_MAX
+    assert title.endswith("…")
+    assert fit("Order #5 complete", TITLE_MAX) == "Order #5 complete"  # short text is unchanged
+    assert len(fit("x" * 900, MESSAGE_MAX)) == MESSAGE_MAX
