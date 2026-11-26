@@ -6,6 +6,7 @@ import { useMarketStore } from '@/stores/market'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { RouterLink } from 'vue-router'
 import { money, formatDate } from '@/utils/format'
+import { bestBeforeLabel } from '@/utils/bestBefore'
 
 const authStore = useAuthStore()
 const marketStore = useMarketStore()
@@ -360,6 +361,7 @@ async function handleDeactivatePromotion(
                 <th>Listing Reference</th>
                 <th>Available</th>
                 <th>Price</th>
+                <th>Best before</th>
                 <th>Status</th>
                 <th>Promotion</th>
               </tr>
@@ -382,6 +384,14 @@ async function handleDeactivatePromotion(
 
                 <td class="num">
                   {{ money(parseFloat(product.price)) }}/{{ product.unit }}
+                </td>
+
+                <td>
+                  <template v-if="product.bestBefore">
+                    <time :datetime="product.bestBefore">{{ formatDate(product.bestBefore) }}</time>
+                    <div>{{ bestBeforeLabel(product.bestBefore) }}</div>
+                  </template>
+                  <span v-else>Not set</span>
                 </td>
 
                 <td>
@@ -451,7 +461,7 @@ async function handleDeactivatePromotion(
               </tr>
 
               <tr v-if="inventory.length === 0">
-                <td colspan="6" class="empty">
+                <td colspan="7" class="empty">
                   No inventory found.
                 </td>
               </tr>
