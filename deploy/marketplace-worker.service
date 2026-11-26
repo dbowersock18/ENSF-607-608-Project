@@ -1,0 +1,17 @@
+# Event worker: RabbitMQ consumers and the timed checks (reservation expiry, best-before
+# alerts). Installed as /etc/systemd/system/marketplace-worker.service.
+[Unit]
+Description=Marketplace event worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=marketplace
+WorkingDirectory=/srv/marketplace/backend
+ExecStart=/srv/marketplace/backend/.venv/bin/python -m worker.main
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

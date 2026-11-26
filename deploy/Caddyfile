@@ -1,0 +1,22 @@
+# Caddy web server for the Lightsail deployment (installed as /etc/caddy/Caddyfile).
+# Caddy gets and renews the HTTPS certificate for the site address automatically.
+{$SITE_ADDRESS:market.tanwafx.com} {
+	# API, Swagger docs and the live notification stream -> FastAPI on this server.
+	@backend path /api/* /docs /docs/* /openapi.json
+	handle @backend {
+		reverse_proxy 127.0.0.1:8000 {
+			# Send Server-Sent Events (GET /api/notifications/stream) to the browser
+			# immediately instead of buffering them.
+			flush_interval -1
+		}
+	}
+
+	# Everything else is the Vue app. Unknown paths return index.html so Vue Router
+	# can handle deep links such as /seller or /cart.
+	handle {
+		root * /srv/marketplace/frontend
+		encode gzip
+		try_files {path} /index.html
+		file_server
+	}
+}
