@@ -12,6 +12,8 @@ const props = defineProps<{
   // Set by the marketplace while the stock is checked, then briefly after a unit was added.
   adding?: boolean
   justAdded?: boolean
+  // How many units of this product are already in the buyer's cart (0 = none).
+  inCart?: number
 }>()
 defineEmits<{ add: [id: number] }>()
 
@@ -63,23 +65,38 @@ const bestBeforeLabel = computed(() => {
       <span>{{ parseFloat(product.quantityAvailable) }} {{ product.unit }} available</span>
     </div>
     <p v-if="product.bestBefore">{{ bestBeforeLabel }} ({{ product.bestBefore }})</p>
-    <button type="button" class="btn btn-primary add-button" :class="{ added: justAdded }" :disabled="preview ||
-      buyingDisabled ||
-      adding ||
-      parseFloat(product.quantityAvailable) <= 0
-      " @click="$emit('add', product.id)">
-      <template v-if="buyingDisabled">Buying disabled</template>
-      <template v-else-if="!preview && parseFloat(product.quantityAvailable) <= 0">Sold out</template>
-      <template v-else-if="adding">Adding…</template>
-      <template v-else-if="justAdded">
-        <svg class="check" viewBox="0 0 24 24" aria-hidden="true">
-          <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"
-            stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5" />
-        </svg>
-        Added to cart
-      </template>
-      <template v-else>Add to cart</template>
-    </button>
+    <div class="add-wrap">
+      <button type="button" class="btn btn-primary add-button" :class="{ added: justAdded }" :disabled="preview ||
+        buyingDisabled ||
+        adding ||
+        parseFloat(product.quantityAvailable) <= 0
+        " @click="$emit('add', product.id)">
+        <template v-if="buyingDisabled">Buying disabled</template>
+        <template v-else-if="!preview && parseFloat(product.quantityAvailable) <= 0">Sold out</template>
+        <template v-else-if="adding">Adding…</template>
+        <template v-else-if="justAdded">
+          <svg class="check" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"
+              stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
+          Added to cart
+        </template>
+        <template v-else>Add to cart</template>
+        <span v-if="inCart && !buyingDisabled" class="visually-hidden">
+          ({{ inCart }} {{ product.unit }} in your cart)
+        </span>
+      </button>
+      <!-- Keyed on the count so it pops again whenever the number changes. -->
+      <span
+        v-if="inCart && !buyingDisabled"
+        :key="inCart"
+        class="in-cart"
+        :title="`${inCart} ${product.unit} in your cart`"
+        aria-hidden="true"
+      >
+        {{ inCart }}
+      </span>
+    </div>
   </article>
 </template>
 
@@ -230,12 +247,39 @@ h2 {
   to { stroke-dashoffset: 0; }
 }
 
+/* Number already in the cart: a bubble on the button's corner, like the cart counter. */
+.add-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.in-cart {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border: 2px solid var(--surface);
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  pointer-events: none;
+  animation: added-pop 0.35s ease-out;
+}
+
 /* No movement for users who have asked their system to reduce motion; the colour and
    tick still show that the item was added. */
 @media (prefers-reduced-motion: reduce) {
   .add-button,
   .add-button.added,
-  .check {
+  .check,
+  .in-cart {
     animation: none;
     transition: none;
   }

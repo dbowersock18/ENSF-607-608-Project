@@ -33,6 +33,9 @@ async function handleAdd(productId: number) {
   }
 }
 
+// Units of each product already in the cart, shown on its card.
+const inCart = computed(() => new Map(store.cart.map((item) => [item.listingId, item.quantity])))
+
 // The cart counter in the header bumps whenever an item is added.
 const cartBump = ref(false)
 watch(cartCount, (count, previous) => {
@@ -160,7 +163,8 @@ onMounted(() => {
 
     <section class="listings">
       <ListingCard v-for="l in visible" :key="l.id" :product="l" :buying-disabled="buyingDisabled"
-        :adding="addingId === l.id" :just-added="addedId === l.id" @add="handleAdd" />
+        :adding="addingId === l.id" :just-added="addedId === l.id" :in-cart="inCart.get(l.id) ?? 0"
+        @add="handleAdd" />
       <p v-if="visible.length === 0" class="empty">
         {{ onSaleOnly ? 'No products on sale match your search.' : 'No listings match your search.' }}
       </p>
