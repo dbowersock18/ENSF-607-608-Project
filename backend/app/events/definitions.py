@@ -20,6 +20,9 @@ class EventName(StrEnum):
     ORDER_EXPIRED = "OrderExpired"
     ITEM_REQUEST_CREATED = "ItemRequestCreated"
     ITEM_REQUEST_MATCHED = "ItemRequestMatched"
+    # Published by the worker's best-before check when an in-stock product is close to
+    # its best-before date, so the seller can promote it before it goes to waste.
+    PRODUCT_NEAR_BEST_BEFORE = "ProductNearBestBefore"
     # Published by the notification consumer for each notification it saves. The API
     # pushes it to the recipient's open browser tab (see app/events/push.py).
     NOTIFICATION_CREATED = "NotificationCreated"

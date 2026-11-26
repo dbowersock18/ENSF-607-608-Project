@@ -10,11 +10,13 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
+from app.core.dates import market_today
 from app.core.db import engine
 from app.events.bus import EventBus
 from app.events.definitions import Event, EventName
 from app.repositories import notifications as notifications_repo
 from app.repositories import orders as orders_repo
+from app.repositories import products as products_repo
 from app.repositories import stores as stores_repo
 
 # Frontend pages each kind of user is sent to.
@@ -221,6 +223,51 @@ def item_request_matched_messages(event: Event, connection) -> list[Message]:
     ]
 
 
+def product_near_best_before_messages(event: Event, connection) -> list[Message]:
+    # Warn the seller that a product will soon pass its best-before date, and recommend a
+    # promotion so it sells instead of going to waste. Checked again now, in case the event
+    # waited in the queue: nothing is sent if the product sold out, was removed, or passed
+    # its date in the meantime.
+    p = event.payload
+    product = products_repo.get_product(connection, p["product_id"])
+    if (product is None or not product["is_active"] or not product["listing_active"]
+            or not product["store_active"] or product["quantity_available"] <= 0
+            or product["best_before"] is None):
+        return []
+    days_left = (product["best_before"] - market_today()).days
+    if days_left < 0:
+        return []
+
+    store = stores_repo.get_store(connection, product["store_id"])
+    seller_id = product["seller_user_id"]
+    seller = notifications_repo.display_names(connection, [seller_id]).get(seller_id, "there")
+    shop = store["name"] if store else "your store"
+    when = relative_day(days_left)
+    day = f"{product['best_before']:%b} {product['best_before'].day}"  # e.g. "Nov 27"
+    stock = f"{amount(product['quantity_available'])} {product['unit']} of {product['name']}"
+
+    if product["discount_percent"] > 0:
+        advice = (f"It already has a {amount(product['discount_percent'])}% promotion; "
+                  f"a bigger discount could help it sell in time.")
+    else:
+        advice = "Create a promotion so it sells before it goes to waste."
+
+    return [
+        Message(seller_id, f"{product['name']} is best before {when}",
+                f"Hi {seller}, {stock} at {shop} is best before {when} ({day}). {advice}",
+                "warning", SELLER_DASHBOARD),
+    ]
+
+
+def relative_day(days_left: int) -> str:
+    # 0 -> "today", 1 -> "tomorrow", 3 -> "in 3 days"
+    if days_left == 0:
+        return "today"
+    if days_left == 1:
+        return "tomorrow"
+    return f"in {days_left} days"
+
+
 ORDER_EVENTS = {
     EventName.ORDER_PLACED, EventName.ORDER_RESERVED, EventName.ORDER_REJECTED,
     EventName.ORDER_COMPLETED, EventName.ORDER_CANCELLED, EventName.ORDER_EXPIRED,
@@ -236,6 +283,8 @@ def build_notifications(event: Event, connection) -> list[Message]:
         return item_request_created_messages(event, connection)
     if event.name == EventName.ITEM_REQUEST_MATCHED:
         return item_request_matched_messages(event, connection)
+    if event.name == EventName.PRODUCT_NEAR_BEST_BEFORE:
+        return product_near_best_before_messages(event, connection)
     raise ValueError(f"No notification message for {event.name}")
 
 

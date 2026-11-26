@@ -1,7 +1,11 @@
 # Marketplace catalog: GET /api/products/catalog
 # Seller is user 1 ("Test Seller", store 1 "Test Farm Store" in Calgary); buyer is user 2.
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import text
+
+from app.core.dates import market_today
 
 URL = "/api/products/catalog"
 
@@ -163,12 +167,14 @@ def test_checkout_charges_the_promotion_price(client, buyer_client, market):
 def test_best_before_is_returned_and_editable(client, market):
     # Regression: the merge dropped best_before from the shared product query, which
     # broke every product response and PATCH /api/products/{id}.
+    # The date is relative to today, so the product never becomes past its best-before date.
     product_id = market["Carrots"]
+    best_before = (market_today() + timedelta(days=5)).isoformat()
 
-    response = client.patch(f"/api/products/{product_id}", json={"bestBefore": "2026-12-01"})
+    response = client.patch(f"/api/products/{product_id}", json={"bestBefore": best_before})
 
     assert response.status_code == 200, response.text
-    assert response.json()["bestBefore"] == "2026-12-01"
-    assert client.get(f"/api/products/{product_id}").json()["bestBefore"] == "2026-12-01"
+    assert response.json()["bestBefore"] == best_before
+    assert client.get(f"/api/products/{product_id}").json()["bestBefore"] == best_before
     carrots = next(p for p in client.get(URL).json()["items"] if p["name"] == "Carrots")
-    assert carrots["bestBefore"] == "2026-12-01"
+    assert carrots["bestBefore"] == best_before

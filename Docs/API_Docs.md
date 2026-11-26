@@ -46,7 +46,7 @@ See Details on URL: `http://localhost:8000/docs`
 
 ## 4. Product APIs
 
-Products accept an optional `bestBefore` date (`YYYY-MM-DD`) on creation, including products created inside listings. Omit it in a PATCH to keep the saved date or send `"bestBefore": null` to clear it. Product and listing responses include the date. It is used for tracking and display.
+Products accept an optional `bestBefore` date (`YYYY-MM-DD`) on creation, including products created inside listings. Omit it in a PATCH to keep the saved date or send `"bestBefore": null` to clear it. Product and listing responses include the date, and an `isPastBestBefore` flag. A product can be sold until the end of its best-before date (in the market's time zone, `America/Edmonton`). From the next day it is hidden from buyers (`GET /api/products`, `/api/products/catalog`, `/api/products/{id}` and public listings) and `POST /api/orders` rejects it with `400`; sellers still see it in `/api/products/mine` and `/api/listings/mine` with `isPastBestBefore: true`. The worker warns the seller (`ProductNearBestBefore` notification) when an in-stock product is best before today or tomorrow, recommending a promotion.
 
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|

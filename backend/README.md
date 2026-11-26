@@ -210,6 +210,7 @@ For Promotions, create only the new `promotions` table from `schema.sql` after `
 | `003_notification_title_link_read.sql` | notification `title`, `link` and read state |
 | `add_product_best_before.sql` | `products.best_before` |
 | `004_billing.sql` | `billing` table (receipts), with a receipt for every order already completed |
+| `005_best_before_alerts.sql` | `products.best_before_alert_for` (which best-before date the seller was warned about) |
 
 The code expects all of them: for example, every product query selects `best_before`. To check what a database already has, compare `SHOW COLUMNS FROM <table>` with `schema.sql`. Alternatively, reset a development database with `drop_all.sql`, `schema.sql` and `seed.sql` (this deletes all its data).
 

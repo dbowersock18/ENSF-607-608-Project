@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     jwt_secret_key: SecretStr = Field(min_length=32)
     access_token_expire_minutes: int = Field(default=30, ge=1, le=1440)# expire limit 1 day
 
+    # Best-before dates are calendar dates where the market is, not in UTC.
+    market_timezone: str = "America/Edmonton"
+    # Warn sellers when a product is this many days or fewer from its best-before date.
+    best_before_alert_days: int = Field(default=1, ge=0, le=14)
+
     @field_validator("database_url", "test_database_url")
     @classmethod
     def use_pymysql_driver(cls, url: str) -> str:
