@@ -217,6 +217,7 @@ As required by the course's academic integrity policy, this section lists the ge
 | Tool | Used by | Used for | How the output was reviewed and adapted |
 | --- | --- | --- | --- |
 | Claude Code (Anthropic) | Moshood Awari-Yusuf | Event-driven backend (event bus, RabbitMQ consumers, worker timers); notifications with live push; best-before rules and alerts; marketplace catalog and admin order endpoints; add-to-cart feedback and session expiry in the frontend; AWS Lightsail deployment; reviews of teammates' pull requests; drafts of the requirements, user stories, use case diagram and architecture documents | Every change was reviewed, tested (automated tests added for each feature), discussed in pull requests and adapted before merging. Documentation drafts were reviewed and edited by the team |
+| Microsoft Co Pilot| Dylan Bowersock | Understanding GUI implementation, Vue/TypeScript and FastAPI syntax, API integration, debugging, and identifying opportunities to refactor frontend code | I reviewed, tested, and adapted suggestions to the project's existing architecture and requirements. AI supported implementation and learning, while the team's core architecture, database design, event flow, business logic, integration, and testing remained team-developed |
 | _Each team member: add a row for any AI tools you used_ | | | |
 
 Commits and pull requests made with AI assistance are marked with a `Co-Authored-By` line or an "AI use" note in the pull request description.
