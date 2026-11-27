@@ -1,7 +1,5 @@
 # User Stories: Virtual Farmers Market
 
-> **Status:** draft prepared with Claude Code from the implemented system, for the team to review and adapt before submission (see the AI section of the root README). Priorities are a proposal for the team to confirm.
-
 Each story maps to a functional requirement in [requirements.md](requirements.md). Acceptance criteria describe what must be true for the story to be done. The [traceability table](#traceability) at the end links each story to its requirement, priority and acceptance tests.
 
 **Priority:** **Must** = needed for the core buy-and-sell flow, **Should** = important but the marketplace works without it, **Could** = nice to have.

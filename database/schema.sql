@@ -199,7 +199,7 @@ CREATE TABLE IF NOT EXISTS item_requests (
   DEFAULT CHARSET=utf8mb4;
 
 -- Order Table
--- Status changes (see docs/architecture/event-flow.md):
+-- Status changes (see Docs/architecture/event-flow.md):
 --   placed -> reserved (inventory consumer: stock was available)
 --   placed -> cancelled (inventory consumer: not enough stock, or buyer/seller cancelled)
 --   reserved -> completed (seller marks it picked up) or cancelled (buyer/seller cancelled)
@@ -269,7 +269,7 @@ CREATE TABLE IF NOT EXISTS billing (
 
 -- Payments Table
 -- One payment per order. Card payments are charged by the payment consumer through a mock
--- gateway after the stock is reserved (see docs/architecture/event-flow.md):
+-- gateway after the stock is reserved (see Docs/architecture/event-flow.md):
 --   pending -> paid (PaymentSucceeded) or declined (PaymentFailed)
 --   paid -> refunded (the order was cancelled or expired after payment)
 --   pending -> cancelled (the order was cancelled before the card was charged)
