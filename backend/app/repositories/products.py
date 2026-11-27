@@ -33,6 +33,17 @@ PRODUCT_FROM = """
     LEFT JOIN promotions pr ON pr.product_id = p.id AND pr.is_active = TRUE
 """
 
+# Product lists also show where each product can be picked up, so buyers can filter and
+# sort by location. (Kept out of PRODUCT_COLUMNS so get_product(lock=True) does not lock
+# address rows.)
+LIST_COLUMNS = PRODUCT_COLUMNS + """,
+    s.name AS store_name, a.city AS store_city, a.province AS store_province
+"""
+LIST_FROM = PRODUCT_FROM + """
+    JOIN addresses a ON a.id = s.address_id
+"""
+
+
 def list_products(connection, seller_user_id=None, include_inactive=False):
     conditions = []
     parameters = {}
@@ -46,7 +57,7 @@ def list_products(connection, seller_user_id=None, include_inactive=False):
         parameters["seller_user_id"] = seller_user_id
     where = " WHERE " + " AND ".join(conditions) if conditions else ""
     rows = connection.execute(
-        text(f"SELECT {PRODUCT_COLUMNS}" + PRODUCT_FROM + where + " ORDER BY p.id DESC"),
+        text(f"SELECT {LIST_COLUMNS}" + LIST_FROM + where + " ORDER BY p.id DESC"),
         parameters,
     ).mappings().all()
     return [dict(row) for row in rows]
