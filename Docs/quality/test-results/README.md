@@ -1,6 +1,6 @@
 # Test results
 
-Saved results from the final automated regression of the backend, frontend and end-to-end test suites. Execution evidence is available in JUnit XML and Cypress log formats.
+Saved results from automated regression, manual exploratory testing and non-functional testing. Execution evidence is available in JUnit XML, Cypress logs, screenshots and performance logs and CSV files.
 
 | Suite | Tool | Passed | Failed | Duration | Evidence |
 | --- | --- | ---: | ---: | --- | --- |
@@ -9,7 +9,7 @@ Saved results from the final automated regression of the backend, frontend and e
 | End-to-end tests | Cypress | 14/14 | 0 | 1m 53s | [cypress-results.log](cypress-results.log) |
 | **Total** | | **261/261** | **0** | | |
 
-**Overall pass rate:** 100%.
+**Overall automated test pass rate:** 100%.
 
 **Run on:** November 27, 2026, branch `main`. Python 3.13.9; Node.js 24.17.0 for Cypress.
 
@@ -29,6 +29,22 @@ The final Cypress regression passed all 14 tests across nine specification files
 - [Final Cypress regression results](cypress-results.log)
 
 The 261 passed tests represent executable automated tests, not unique business acceptance criteria or complete requirements coverage.
+
+## Manual exploratory testing
+
+Three manual exploratory charters were executed on November 27, 2026, to supplement automated E2E coverage.
+
+| Charter | Test ID | Feature | Result |
+| --- | --- | --- | --- |
+| EXP-01 | E2E-02 | Admin access | Passed with Observation |
+| EXP-02 | E2E-06 | Store discovery | Passed with Observation |
+| EXP-03 | E2E-13 | Order fulfilment (Pickup) | Passed with Observation |
+
+All three charters passed within their revised functional scope, with three observations recorded and eight screenshots retained as evidence.
+
+The exploratory results supplement the automated E2E coverage and are not included in the 261 automated test results.
+
+Refer to [E2ETestResults.md](E2ETestResults.md#manual-exploratory-testing) for detailed results, observations and screenshot evidence.
 
 ## Non-functional testing
 
@@ -79,7 +95,7 @@ Refer to [IntegrationTestResults.md](IntegrationTestResults.md) and [E2ETestResu
 ## Detailed test results
 
 - [IntegrationTestResults.md](IntegrationTestResults.md): 22 verified integration scenarios.
-- [E2ETestResults.md](E2ETestResults.md): 17 verified end-to-end scenarios.
+- [E2ETestResults.md](E2ETestResults.md): 20 end-to-end scenarios verified within the revised scope, comprising 17 automated scenarios and three manual exploratory scenarios passed with observations.
 - [UATTestResults.md](UATTestResults.md): 25 functional acceptance criteria supported by automated test evidence.
 - [NonFunctionalTestResults.md](NonFunctionalTestResults.md): 6 compatibility and portability scenarios, 3 load tests and 2 stress tests.
 
@@ -92,6 +108,8 @@ The [test plan](../TestPlan.md) and [test strategy](../TestStrategy.md) describe
 - Card payments and refunds use a simulated payment gateway; no real financial transactions are processed.
 - Simulated card payment workflows are verified through backend tests. Cypress verifies payment-at-pickup receipts.
 - Functional acceptance is supported by automated test evidence. Independent end-user usability evaluation and formal acceptance sign-off have not been established.
+- Manual exploratory testing verified supported user account management, marketplace-based store discovery and pickup fulfilment. Reported-listing moderation, dedicated store-page navigation and separate fulfilment option selection were not verified.
+- Backend authorization prevented unauthorized access to administrative data, although the frontend permitted navigation to the admin dashboard.
 - Performance testing used a dedicated local environment, a small synthetic dataset and provisional acceptance criteria. Production capacity and the maximum system breaking point were not established.
 - Performance testing covered read-only API operations.
 - Responsive layout testing used browser emulation rather than physical mobile devices.
