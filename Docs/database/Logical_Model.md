@@ -275,5 +275,6 @@ PAYMENTS(<u>ORDER_ID#</u>, METHOD, STATUS, CARD_BRAND, CARD_LAST4, GATEWAY_TOKEN
 - Inventory reservation, release, and completion must be transactional.
 - Billing is created when an Order is completed.
 - A Buyer has zero or one saved current Cart. Each saved Cart belongs to one Buyer.
+- Reports are currently calculated on request; REPORTS and REPORT_ORDERS are defined for storing report snapshots but are not yet written by the application.
 - Each Payment belongs to exactly one Order.
 

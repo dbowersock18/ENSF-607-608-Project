@@ -156,6 +156,7 @@ Rerunning `CREATE TABLE IF NOT EXISTS` does not update existing tables, so chang
 | `005_billing.sql` | `billing` table (receipts), with a receipt for every order already completed |
 | `005_best_before_alerts.sql` | `products.best_before_alert_for` (which best-before date the seller was warned about); needs `004` first |
 | `006_payments.sql` | `payments` table (mock card payments) |
+| `007_cart_and_report_tables.sql` | `shopping_carts` (one cart per buyer, backfilled for buyers with saved items) and the `reports` / `report_orders` tables; adds the cart foreign key on `shopping_cart_items` |
 
 The two `005` files are independent of each other and can run in either order.
 

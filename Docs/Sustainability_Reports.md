@@ -6,8 +6,9 @@ This document defines the simplified reporting features for the Virtual
 Farmers Market, aligned with **UN Sustainable Development Goal 12:
 Responsible Consumption and Production**.
 
-The reports are read-only queries over the existing database schema; no
-tables were added for them.
+The reports are read-only queries over the existing tables, calculated on
+each request. The schema also defines `reports` and `report_orders` tables for
+storing report snapshots, but the app does not use them yet.
 
 Reports must be scoped by the authenticated user's role:
 
