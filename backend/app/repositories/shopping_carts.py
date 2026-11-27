@@ -42,3 +42,27 @@ def replace_items(connection, buyer_id, items):
             """),
             [{"buyer_id": buyer_id, **item} for item in items],
         )
+
+
+def remove_ordered_items(connection, buyer_id, items):
+    for item in items:
+        parameters = {
+            "buyer_id": buyer_id,
+            "product_id": item.product_id,
+            "quantity": item.quantity,
+        }
+        connection.execute(
+            text("""
+                DELETE FROM shopping_cart_items
+                WHERE buyer_user_id = :buyer_id AND product_id = :product_id
+                  AND quantity <= :quantity
+            """),
+            parameters,
+        )
+        connection.execute(
+            text("""
+                UPDATE shopping_cart_items SET quantity = quantity - :quantity
+                WHERE buyer_user_id = :buyer_id AND product_id = :product_id
+            """),
+            parameters,
+        )
