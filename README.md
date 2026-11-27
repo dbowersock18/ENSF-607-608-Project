@@ -178,7 +178,7 @@ cd frontend && npm run test:unit
 cd frontend && npm run test:e2e
 ```
 
-The [test plan](Docs/TestPlan.md) and [test strategy](Docs/TestStrategy.md) describe the approach. Saved results from the latest full run are in [Docs/quality/test-results/](Docs/quality/test-results/).
+The [test plan](Docs/quality/TestPlan.md) and [test strategy](Docs/quality/TestStrategy.md) describe the approach. Saved results from the latest full run are in [Docs/quality/test-results/](Docs/quality/test-results/).
 
 ## Documentation
 
@@ -187,7 +187,7 @@ The [test plan](Docs/TestPlan.md) and [test strategy](Docs/TestStrategy.md) desc
 | Functional and non-functional requirements, user stories, use case diagram | [Docs/requirements/](Docs/requirements/) |
 | Event flow diagrams and event catalogue | [Docs/architecture/](Docs/architecture/) |
 | ER diagram and database documentation | [Docs/database/](Docs/database/) |
-| Test plan, test strategy and test results | [Docs/TestPlan.md](Docs/TestPlan.md), [Docs/TestStrategy.md](Docs/TestStrategy.md), [Docs/quality/](Docs/quality/) |
+| Test plan, test strategy and test results | [Docs/quality/](Docs/quality/) (test plan, test strategy, test results) |
 | API reference | [Docs/API_Docs.md](Docs/API_Docs.md) |
 | Sustainability reports | [Docs/Sustainability_Reports.md](Docs/Sustainability_Reports.md) |
 | Deployment | [deploy/README.md](deploy/README.md) |

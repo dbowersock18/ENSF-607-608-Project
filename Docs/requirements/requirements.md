@@ -8,7 +8,7 @@ A web marketplace where local farms and bakeries (sellers) list surplus and near
 - **reservations that expire:** food held for an order that is not picked up goes back on sale
 - **sustainability reports:** food recovered, inventory use, regional impact
 
-Related documents: [user stories](user-stories.md), [use case diagram](use-case-diagram.md), [event flows](../architecture/event-flow.md), [event catalogue](../architecture/event-catalog.md), [API reference](../API_Docs.md), [test plan](../TestPlan.md).
+Related documents: [user stories](user-stories.md), [use case diagram](use-case-diagram.md), [event flows](../architecture/event-flow.md), [event catalogue](../architecture/event-catalog.md), [API reference](../API_Docs.md), [test plan](../quality/TestPlan.md).
 
 **Actors:** Buyer, Seller, Admin, and the Worker (the system's background process that consumes events and runs timed checks).
 
