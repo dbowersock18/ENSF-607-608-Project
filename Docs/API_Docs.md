@@ -164,3 +164,5 @@ Only an existing Admin may create another Admin through the API. Admin creation 
 |---|---|---|---|---|
 | GET | `/api/cart` | Load the authenticated buyer's saved cart | 200, 401, 403 | |
 | PUT | `/api/cart` | Replace the authenticated buyer's saved cart | 200, 401, 403, 404, 422 | |
+
+The frontend restores the buyer's cart on sign-in and saves additions, quantity changes, and removals. Guest carts are merged on sign-in, keeping the higher quantity for products present in both carts. Checkout submits one order per store. Order creation removes purchased quantities from the saved cart in the same transaction. Unavailable products remain visible for removal.

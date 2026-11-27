@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import type { Product } from '@/data/Data'
 import { salePrice } from '@/stores/market'
 import { money } from '@/utils/format'
-import { getBestBeforeLabel } from '@/utils/bestBefore'
+import { bestBeforeLabel } from '@/utils/bestBefore'
 
 // Props: listing from backend
 const props = defineProps<{
@@ -23,9 +23,6 @@ const discount = computed(() => parseFloat(props.product.discountPercent) || 0)
 const onSale = computed(() => discount.value > 0)
 const savings = computed(() => parseFloat(props.product.price) - salePrice(props.product))
 
-const bestBeforeLabel = computed(() =>
-  getBestBeforeLabel(props.product.bestBefore),
-)
 </script>
 
 
@@ -55,7 +52,10 @@ const bestBeforeLabel = computed(() =>
     <div class="meta">
       <span>{{ parseFloat(product.quantityAvailable) }} {{ product.unit }} available</span>
     </div>
-    <p v-if="product.bestBefore">{{ bestBeforeLabel }} ({{ product.bestBefore }})</p>
+    <p v-if="product.bestBefore">
+      {{ bestBeforeLabel(product.bestBefore) }}
+      (<time :datetime="product.bestBefore">{{ product.bestBefore }}</time>)
+    </p>
     <div class="add-wrap">
       <button type="button" class="btn btn-primary add-button" :class="{ added: justAdded }" :disabled="preview ||
         buyingDisabled ||

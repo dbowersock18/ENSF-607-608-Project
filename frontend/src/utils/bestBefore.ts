@@ -24,6 +24,15 @@ export function getDaysRemaining(
   return Number.isFinite(days) ? days : null
 }
 
+// Short label shown on product cards, in the cart and in the seller's inventory.
+export function bestBeforeLabel(date: string, now = new Date()): string {
+  const days = getDaysRemaining(date, now) ?? 0
+  if (days < 0) return 'Expired'
+  if (days === 0) return 'Expires today'
+  if (days === 1) return 'Expires in 1 day'
+  return `Expires in ${days} days`
+}
+
 // Generate a readable best-before message.
 export function getBestBeforeLabel(
   bestBefore?: string | null,
