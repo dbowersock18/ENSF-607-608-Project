@@ -248,6 +248,20 @@ EVENT_LOG(<u>EVENT_ID</u>, NAME, PAYLOAD, OCCURRED_AT, RECORDED_AT)
 - OCCURRED_AT → DATETIME(6).
 - RECORDED_AT → DATETIME(6), default current timestamp.
 
+### 2.23 PAYMENTS
+
+PAYMENTS(<u>ORDER_ID#</u>, METHOD, STATUS, CARD_BRAND, CARD_LAST4, GATEWAY_TOKEN, FAILURE_REASON, CREATED_AT, UPDATED_AT)
+
+- ORDER_ID# → INT, primary key; refers to ORDERS.ID.
+- METHOD → ENUM('card', 'pickup').
+- STATUS → ENUM('pending', 'paid', 'declined', 'refunded', 'cancelled', 'pay_at_pickup').
+- CARD_BRAND → VARCHAR(20), nullable.
+- CARD_LAST4 → CHAR(4), nullable.
+- GATEWAY_TOKEN → VARCHAR(64), nullable.
+- FAILURE_REASON → VARCHAR(255), nullable.
+- CREATED_AT → DATETIME, default current timestamp.
+- UPDATED_AT → DATETIME, defaults to and refreshes with the current timestamp.
+
 
 ## 3. Additional Business Constraints
 
@@ -261,5 +275,5 @@ EVENT_LOG(<u>EVENT_ID</u>, NAME, PAYLOAD, OCCURRED_AT, RECORDED_AT)
 - Inventory reservation, release, and completion must be transactional.
 - Billing is created when an Order is completed.
 - A Buyer has zero or one saved current Cart. Each saved Cart belongs to one Buyer.
-
+- Each Payment belongs to exactly one Order.
 
