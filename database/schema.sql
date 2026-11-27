@@ -215,6 +215,7 @@ CREATE TABLE IF NOT EXISTS item_requests (
 --   placed -> cancelled (inventory consumer: not enough stock, or buyer/seller cancelled)
 --   reserved -> completed (seller marks it picked up) or cancelled (buyer/seller cancelled)
 --   reserved -> expired (not picked up within one hour; the worker publishes OrderExpired)
+--   reserved -> payment-failed (payment consumer: the card was declined; stock is released)
 -- stock_reserved is TRUE while the order holds reserved stock in the inventory table.
 -- reservation_expires_at is set when stock is reserved: one hour later, in UTC.
 CREATE TABLE IF NOT EXISTS orders (
@@ -274,6 +275,34 @@ CREATE TABLE IF NOT EXISTS billing (
 
     CONSTRAINT fk_billing_order FOREIGN KEY (order_id) REFERENCES orders(id),
     CONSTRAINT chk_billing_total CHECK (total_amount >= 0)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
+
+-- Payments Table
+-- One payment per order. Card payments are charged by the payment consumer through a mock
+-- gateway after the stock is reserved (see docs/architecture/event-flow.md):
+--   pending -> paid (PaymentSucceeded) or declined (PaymentFailed)
+--   paid -> refunded (the order was cancelled or expired after payment)
+--   pending -> cancelled (the order was cancelled before the card was charged)
+-- pay_at_pickup: the buyer pays the seller in person; nothing is charged online.
+-- Only the card brand and last four digits are kept. The card number and CVC are never stored.
+-- gateway_token stands in for the token a real gateway returns for the card.
+CREATE TABLE IF NOT EXISTS payments (
+    order_id INT NOT NULL,
+    method ENUM('card', 'pickup') NOT NULL,
+    status ENUM('pending', 'paid', 'declined', 'refunded', 'cancelled', 'pay_at_pickup') NOT NULL,
+    card_brand VARCHAR(20) NULL,
+    card_last4 CHAR(4) NULL,
+    gateway_token VARCHAR(64) NULL,
+    failure_reason VARCHAR(255) NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (order_id),
+    CONSTRAINT fk_payments_order
+        FOREIGN KEY (order_id) REFERENCES orders(id),
+    CONSTRAINT chk_payments_card
+        CHECK (method <> 'card' OR (card_last4 IS NOT NULL AND gateway_token IS NOT NULL))
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 

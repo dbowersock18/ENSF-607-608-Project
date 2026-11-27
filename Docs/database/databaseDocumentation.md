@@ -62,6 +62,7 @@ erDiagram
     STORES ||--o{ ORDERS : "receives"
 
     ORDERS ||--|{ ORDER_ITEMS : "contains"
+    ORDERS ||--o| PAYMENTS : "paid by"
     PRODUCTS ||--o{ ORDER_ITEMS : "included in"
 
     USERS {
@@ -155,6 +156,18 @@ erDiagram
         VARCHAR buyer_name
         ENUM status
         VARCHAR status_reason
+        DATETIME created_at
+        DATETIME updated_at
+    }
+
+    PAYMENTS {
+        INT order_id PK, FK
+        ENUM method
+        ENUM status
+        VARCHAR card_brand
+        CHAR card_last4
+        VARCHAR gateway_token
+        VARCHAR failure_reason
         DATETIME created_at
         DATETIME updated_at
     }
@@ -426,6 +439,28 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 
 **Design note:** `event_id` is the primary key. If the same event identifier is inserted again, the database rejects the duplicate primary key. This supports duplicate-record prevention in the log; it does not mean the message broker delivers every event only once.
 
+### 3.14 `payments`
+
+**Purpose:** Records how each order is paid. Card payments are simulated by a mock gateway (`backend/app/services/payment_gateway.py`); no real card is charged.
+
+| Column | Data type | Null? | Key / default | Description |
+|---|---|---:|---|---|
+| `order_id` | `INT` | No | PK, FK → `orders.id` | The order this payment belongs to. |
+| `method` | `ENUM` | No | — | `card` (charged online) or `pickup` (paid to the seller in person). |
+| `status` | `ENUM` | No | — | `pending`, `paid`, `declined`, `refunded`, `cancelled` (never charged), or `pay_at_pickup`. |
+| `card_brand` | `VARCHAR(20)` | Yes | — | Card brand, e.g. `Visa`. NULL for pay-at-pickup. |
+| `card_last4` | `CHAR(4)` | Yes | — | Last four digits of the card. The full number and CVC are never stored. |
+| `gateway_token` | `VARCHAR(64)` | Yes | — | Token from the (mock) gateway that stands in for the card when charging. |
+| `failure_reason` | `VARCHAR(255)` | Yes | — | Why a card was declined, e.g. `Insufficient funds`. |
+| `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | When the payment was recorded. |
+| `updated_at` | `DATETIME` | No | DEFAULT and ON UPDATE `CURRENT_TIMESTAMP` | When the payment status last changed. |
+
+**Constraints and design notes:**
+- `order_id` is both the primary key and a foreign key, so an order has at most one payment.
+- `chk_payments_card` requires card payments to have `card_last4` and `gateway_token`.
+- Status changes are made by the payment consumer: `pending` → `paid` (`PaymentSucceeded`) or `declined` (`PaymentFailed`, which also sets the order to `payment-failed`), `paid` → `refunded` when a paid order is cancelled or expires, and `pending` → `cancelled` when the order is cancelled before the card is charged.
+- Orders placed before this table existed have no payment row (migration `006_payments.sql`).
+
 ## 4. Relationships and Cardinality
 
 | Parent table | Child table | Relationship | Explanation |
@@ -445,6 +480,7 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `stores` | `orders` | 1 to many | Each order belongs to one store; a store can receive multiple orders. |
 | `orders` | `order_items` | 1 to many | Each order item belongs to one order; an order contains one or more order items. |
 | `products` | `order_items` | 1 to many | Each order item references one product; a product can appear in multiple order items. |
+| `orders` | `payments` | 1 to 0..1 | Each payment belongs to one order; an order has at most one payment. |
 
 `notifications` and `event_log` have no declared foreign keys to the other tables.
 
@@ -465,6 +501,7 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `item_requests` | `id` |
 | `orders` | `id` |
 | `order_items` | (`order_id`, `product_id`) |
+| `payments` | `order_id` |
 | `notifications` | `id` |
 | `event_log` | `event_id` |
 
@@ -487,6 +524,7 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `fk_orders_store` | `orders.store_id` | `stores.id` |
 | `fk_order_items_order` | `order_items.order_id` | `orders.id` |
 | `fk_order_items_product` | `order_items.product_id` | `products.id` |
+| `fk_payments_order` | `payments.order_id` | `orders.id` |
 
 ### 5.3 Check, unique, and enum constraints
 
@@ -509,6 +547,8 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `order_items` | Composite primary key | The same product cannot appear twice in one order. |
 | `order_items` | `chk_order_items_quantity` | Quantity must be greater than zero. |
 | `order_items` | `chk_order_items_price` | Unit price must be greater than or equal to zero. |
+| `payments` | `chk_payments_card` | A card payment must have `card_last4` and `gateway_token`. |
+| `payments` | `method`, `status` | Must be one of the declared ENUM values. |
 | `notifications` | `severity` | Must be one of the four declared ENUM values. |
 | `event_log` | `event_id` | Must be unique because it is the primary key. |
 

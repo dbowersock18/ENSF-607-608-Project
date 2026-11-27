@@ -42,6 +42,15 @@ const reportData: Record<string, unknown> = {
       quantity_available: 10,
       quantity_reserved: 2,
       unit: 'kg',
+      best_before: '2026-11-28',
+    },
+    {
+      product_id: 2,
+      product_name: 'Bread',
+      quantity_available: 5,
+      quantity_reserved: 0,
+      unit: 'loaf',
+      best_before: null,
     },
   ],
   '/api/reports/regional-impact': [
@@ -88,6 +97,50 @@ describe('Reports', () => {
     expect(wrapper.text()).toContain('Carrots')
 
     wrapper.unmount()
+  })
+
+  it('displays best-before dates and freshness status', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 10, 26, 12))
+
+    vi.mocked(useAuthStore).mockReturnValue({
+      user: { role: 'seller' },
+      token: 'test-token',
+    } as ReturnType<typeof useAuthStore>)
+
+    const wrapper = mount(Reports)
+
+    try {
+      await flushPromises()
+
+      // Verify the new column headings.
+      expect(wrapper.text()).toContain('Best-before date')
+      expect(wrapper.text()).toContain('Days remaining')
+      expect(wrapper.text()).toContain('Freshness status')
+
+      // Verify a product with a best-before date.
+      const carrotsRow = wrapper.findAll('tr').find(
+        row => row.text().includes('Carrots') &&
+               row.text().includes('2026-11-28'),
+      )
+
+      expect(carrotsRow).toBeDefined()
+      expect(carrotsRow?.findAll('td')[5]?.text()).toBe('2')
+      expect(carrotsRow?.find('.freshness-critical').text()).toBe('Critical')
+
+      // Verify a product without a best-before date.
+      const breadRow = wrapper.findAll('tr').find(
+        row => row.text().includes('Bread'),
+      )
+
+      expect(breadRow).toBeDefined()
+      expect(breadRow?.findAll('td')[4]?.text()).toBe('—')
+      expect(breadRow?.findAll('td')[5]?.text()).toBe('—')
+      expect(breadRow?.find('.freshness-unknown').text()).toBe('Not specified')
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
   })
 
   it('hides Inventory Utilization from a buyer', async () => {

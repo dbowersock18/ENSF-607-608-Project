@@ -16,6 +16,7 @@ from app.events.bus import EventBus
 from app.events.definitions import Event, EventName
 from app.repositories import notifications as notifications_repo
 from app.repositories import orders as orders_repo
+from app.repositories import payments as payments_repo
 from app.repositories import products as products_repo
 from app.repositories import stores as stores_repo
 
@@ -89,6 +90,12 @@ def order_messages(event: Event, connection) -> list[Message]:
     items = describe_items(orders_repo.get_items(connection, order["id"]))
     total = f"${order['total_amount']}"
     number = f"#{order['id']}"
+    payment = payments_repo.get_payment(connection, order["id"])
+    by_card = payment is not None and payment["method"] == "card"
+    card = f"{payment['card_brand'] or 'card'} ending in {payment['card_last4']}" if by_card else ""
+    # Added to cancellation messages when a card payment was taken and is given back.
+    refund = (f" Your payment of {total} to your {card} will be refunded."
+              if by_card and payment["status"] in ("paid", "refunded") else "")
 
     def to_buyer(title, message, severity="neutral"):
         return Message(buyer_id, title, message, severity, BUYER_ORDERS)
@@ -107,6 +114,10 @@ def order_messages(event: Event, connection) -> list[Message]:
         ]
 
     if event.name == EventName.ORDER_RESERVED:
+        # Card orders are confirmed once the payment goes through (PaymentSucceeded), so the
+        # buyer is not told "confirmed" just before hearing the card was declined.
+        if by_card:
+            return []
         return [
             to_buyer(f"Order {number} confirmed",
                      f"Hi {buyer}, your order ({items}) is reserved at {shop}. "
@@ -114,6 +125,28 @@ def order_messages(event: Event, connection) -> list[Message]:
             to_seller(f"Order {number} ready for pickup",
                       f"Hi {seller}, stock for {customer}'s order ({items}) is reserved. "
                       f"Hand it over within one hour."),
+        ]
+
+    if event.name == EventName.PAYMENT_SUCCEEDED:
+        return [
+            to_buyer(f"Order {number} paid and confirmed",
+                     f"Hi {buyer}, we charged {total} to your {card}. Your order ({items}) is "
+                     f"reserved at {shop}. Please pick it up within one hour.", "good"),
+            to_seller(f"Order {number} paid and ready for pickup",
+                      f"Hi {seller}, {customer} paid {total} by card for {items}. "
+                      f"Hand it over within one hour."),
+        ]
+
+    if event.name == EventName.PAYMENT_FAILED:
+        reason = p.get("reason") or (payment or {}).get("failure_reason") or "card declined"
+        return [
+            to_buyer(f"Payment declined for order {number}",
+                     f"Hi {buyer}, your {card} was declined ({reason.lower()}), so your order "
+                     f"for {items} from {shop} was cancelled. Please try again with another card.",
+                     "warning"),
+            to_seller(f"Order {number} cancelled: payment declined",
+                      f"Hi {seller}, {customer}'s card payment for {items} was declined, so the "
+                      f"order was cancelled. The stock is back on sale.", "warning"),
         ]
 
     if event.name == EventName.ORDER_REJECTED:
@@ -142,7 +175,7 @@ def order_messages(event: Event, connection) -> list[Message]:
         if cancelled_by == "buyer":
             return [
                 to_buyer(f"Order {number} cancelled",
-                         f"Hi {buyer}, you cancelled your order for {items} from {shop}."),
+                         f"Hi {buyer}, you cancelled your order for {items} from {shop}.{refund}"),
                 to_seller(f"Order {number} cancelled by the buyer",
                           f"Hi {seller}, {customer} cancelled their order for {items}. "
                           f"Any reserved stock is back on sale.", "warning"),
@@ -150,14 +183,15 @@ def order_messages(event: Event, connection) -> list[Message]:
         if cancelled_by == "seller":
             return [
                 to_buyer(f"Order {number} cancelled by the store",
-                         f"Hi {buyer}, {shop} cancelled your order for {items}.", "warning"),
+                         f"Hi {buyer}, {shop} cancelled your order for {items}.{refund}", "warning"),
                 to_seller(f"Order {number} cancelled",
                           f"Hi {seller}, you cancelled {customer}'s order for {items}. "
                           f"Any reserved stock is back on sale."),
             ]
         return [
             to_buyer(f"Order {number} cancelled",
-                     f"Hi {buyer}, an administrator cancelled your order for {items} from {shop}.",
+                     f"Hi {buyer}, an administrator cancelled your order for {items} from {shop}."
+                     f"{refund}",
                      "warning"),
             to_seller(f"Order {number} cancelled",
                       f"Hi {seller}, an administrator cancelled {customer}'s order for {items}. "
@@ -168,7 +202,7 @@ def order_messages(event: Event, connection) -> list[Message]:
         return [
             to_buyer("Reservation expired",
                      f"Hi {buyer}, your reservation for {items} at {shop} expired before pickup, "
-                     f"so the items are back on sale.", "warning"),
+                     f"so the items are back on sale.{refund}", "warning"),
             to_seller(f"Order {number} not picked up",
                       f"Hi {seller}, {customer} did not pick up order {number} ({items}) within "
                       f"one hour. The stock is back on sale.", "warning"),
@@ -282,6 +316,7 @@ def relative_day(days_left: int) -> str:
 ORDER_EVENTS = {
     EventName.ORDER_PLACED, EventName.ORDER_RESERVED, EventName.ORDER_REJECTED,
     EventName.ORDER_COMPLETED, EventName.ORDER_CANCELLED, EventName.ORDER_EXPIRED,
+    EventName.PAYMENT_SUCCEEDED, EventName.PAYMENT_FAILED,
 }
 
 
