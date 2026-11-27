@@ -4,10 +4,10 @@ Saved results from the latest full run of the automated test suites, in JUnit XM
 
 | Suite | Tool | Result | File |
 | --- | --- | --- | --- |
-| Backend (API, services, repositories, events, database) | pytest | **170 passed**, 0 failed | [backend-junit.xml](backend-junit.xml) |
-| Frontend unit and component tests | Vitest (jsdom) | **38 passed**, 0 failed | [frontend-junit.xml](frontend-junit.xml) |
+| Backend (API, services, repositories, events, database) | pytest | **193 passed**, 0 failed | [backend-junit.xml](backend-junit.xml) |
+| Frontend unit and component tests | Vitest (jsdom) | **54 passed**, 0 failed | [frontend-junit.xml](frontend-junit.xml) |
 
-**Run on:** 2026-11-26, branch `fix/frontend-tests` (based on `main` at `2fe2445`), Python 3.13, Node 25.
+**Run on:** 2026-11-27, branch `docs/cleanup` (based on `main` at `03729d8`; documentation changes only), Python 3.13, Node 25.
 
 The backend tests run against the hosted `app_test` MySQL database, which is rebuilt from `database/schema.sql`. Event tests use the in-memory event bus, plus the RabbitMQ bus where a broker URL is configured.
 

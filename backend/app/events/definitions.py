@@ -1,6 +1,6 @@
 # Event definitions
 # An event records something that has already happened, so names are in the past tense.
-# Every event published in the system is listed here and in docs/architecture/event-catalog.md.
+# Every event published in the system is listed here and in Docs/architecture/event-catalog.md.
 from datetime import datetime, timezone
 from enum import StrEnum
 from typing import Any

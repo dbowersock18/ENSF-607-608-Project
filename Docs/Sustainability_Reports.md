@@ -6,8 +6,8 @@ This document defines the simplified reporting features for the Virtual
 Farmers Market, aligned with **UN Sustainable Development Goal 12:
 Responsible Consumption and Production**.
 
-The reporting system will use the existing database schema. **No
-database schema changes are planned for this implementation.**
+The reports are read-only queries over the existing database schema; no
+tables were added for them.
 
 Reports must be scoped by the authenticated user's role:
 
@@ -226,49 +226,37 @@ Use the existing authentication dependency `get_current_market_user` for
 report endpoints. It supports the `buyer`, `seller` and `admin` roles.
 The authenticated user dictionary currently includes `id` and `role`.
 
-## 7. Initial API endpoint
+## 7. API endpoints
 
-The first endpoint being implemented is:
+All four reports are implemented. The role and user come from the login
+token; the client cannot choose whose report is returned.
 
-``` http
-GET /api/reports/marketplace-activity
-```
+| Endpoint | Admin | Seller | Buyer |
+| --- | --- | --- | --- |
+| `GET /api/reports/marketplace-activity` | marketplace-wide listing, order, order-value, quantity, buyer and seller statistics | their own stores' listings and orders | their own orders, completed order value, quantity purchased and sellers supported |
+| `GET /api/reports/food-recovery` | completed-order quantities for every product | their own products | their own purchases |
+| `GET /api/reports/inventory-utilization` | all inventory, with best-before dates and freshness status | their own inventory | empty list |
+| `GET /api/reports/regional-impact` | completed sales by store region | their own stores | their own purchases |
 
-It returns role-specific data:
+The frontend's Reports page (`frontend/src/views/Reports.vue`) shows
+only the reports and figures allowed for the signed-in user's role.
 
--   Admin: marketplace-wide listing, order, order-value, quantity, buyer
-    and seller statistics.
--   Seller: listing and order statistics for the seller's own stores.
--   Buyer: the buyer's own order, completed order value, quantity
-    purchased and distinct sellers supported.
+## 8. Tests
 
-The client must not supply a role or user ID to select whose report is
-returned. Those values must come from the authenticated user.
-
-## 8. Implementation sequence
-
-Implement and test one report at a time.
-
-1.  **Marketplace Activity** --- implement the endpoint for
-    administrators, sellers and buyers; verify role-based data
-    isolation.
-2.  **Food Recovery** --- report completed-order quantities, with units
-    preserved and careful wording about what recovery means.
-3.  **Inventory Utilization** --- report current available/reserved
-    stock and completed-order quantities; avoid unsupported historical
-    utilization percentages.
-4.  **Regional Impact** --- group order activity and quantities using
-    store address information.
-5.  **Frontend dashboards** --- show only the report cards and figures
-    permitted for the signed-in user's role.
+-   `backend/tests/api/test_reports.py`: each report for admins,
+    sellers and buyers, including buyers getting no inventory data.
+-   `backend/tests/unit/test_reports_repository.py`: the SQL
+    queries behind each report.
+-   `frontend/src/views/__tests__/Reports.spec.ts`: which reports each
+    role sees, and the best-before and freshness columns.
 
 ## 9. Testing and security checklist
 
 For each report:
 
--   [ ] Administrator can retrieve marketplace-wide results.
--   [ ] Seller can retrieve results for their own store(s) only.
--   [ ] Buyer can retrieve their own results only.
+-   [x] Administrator can retrieve marketplace-wide results.
+-   [x] Seller can retrieve results for their own store(s) only.
+-   [x] Buyer can retrieve their own results only.
 -   [ ] A seller cannot access another seller's data by changing request
     parameters.
 -   [ ] A buyer cannot access another buyer's data.
@@ -282,45 +270,7 @@ For each report:
 -   [ ] Tests use the intended test database and do not modify the
     development or production database.
 
-## 10. Current implementation status
-
-  -----------------------------------------------------------------------
-  Component                           Status
-  ----------------------------------- -----------------------------------
-  `app/repositories/reports.py`       Created
-
-  `app/services/reports.py`           Created
-
-  `app/schemas/reports.py`            Created
-
-  `app/api/routes/reports.py`         Created
-
-  Reports router registration in      Added and confirmed in OpenAPI
-  `app/main.py`                       
-
-  Authentication ID and role fields   Verified (`id`, `role`)
-
-  API execution with admin account    Pending
-
-  API execution with seller account   Pending
-
-  API execution with buyer account    Pending
-
-  Remaining three reports             Not started
-
-  Frontend report dashboards          Not started
-  -----------------------------------------------------------------------
-
-### Current testing note
-
-The reports endpoint appears in the application's OpenAPI paths. Actual
-endpoint testing is still pending. A recent attempt to start the worker
-failed because the machine could not resolve the configured Aiven MySQL
-hostname. The worker is separate from the FastAPI API server; restore
-database connectivity and start the API before testing the endpoint.
-
 ------------------------------------------------------------------------
 
 **Scope principle:** Keep the reports simple, role-specific, read-only
-and honest about what the existing data can measure. Do not modify the
-database schema for this initial reporting implementation.
+and honest about what the existing data can measure.

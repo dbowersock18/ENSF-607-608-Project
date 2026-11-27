@@ -225,11 +225,12 @@ Commits and pull requests made with AI assistance are marked with a `Co-Authored
 ## Appendix
 ### Refactoring Example
 We refactored the frontend continuously throughout development to improve organization and maintainability. Some examples:
-	- The front end was developed first, and constructed using dummy data at first, but throughout the project was continuously refactored to include event driven architecture as it became available.
-	- API calls and shared state were moved out of individual Vue components and centralized in the Pinia market store. 
-	- We also separated concerns within the seller dashboard by treating inventory, listings, promotions, item requests, reviews, and orders as distinct features rather than combining their logic. 
-	- Listing management was further refactored so that listing information and associated product information could be edited through their appropriate API endpoints while still being presented through a single interface. 
-	
+
+- The front end was developed first, and constructed using dummy data at first, but throughout the project was continuously refactored to include event driven architecture as it became available.
+- API calls and shared state were moved out of individual Vue components and centralized in the Pinia market store. 
+- We also separated concerns within the seller dashboard by treating inventory, listings, promotions, item requests, reviews, and orders as distinct features rather than combining their logic. 
+- Listing management was further refactored so that listing information and associated product information could be edited through their appropriate API endpoints while still being presented through a single interface. 
+
 Overall, the refactoring reduced duplicated code and made the responsibilities of the store and Vue components clearer. 
 
-A specific example, one of many, of API refactoring and Agile Development can be found within Issue #114, PR # 68 Add Admin - Orders endpoint.  
+A specific example, one of many, of API refactoring and Agile Development can be found within Issue #114, PR #68 Add Admin - Orders endpoint.  
