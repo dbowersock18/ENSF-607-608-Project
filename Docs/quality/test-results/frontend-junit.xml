@@ -1,104 +1,142 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<testsuites name="vitest tests" tests="38" failures="0" errors="0" time="0.390330459">
-    <testsuite name="src/components/__tests__/admin.spec.ts" timestamp="2026-11-27T00:03:22.460Z" tests="2" failures="0" errors="0" skipped="0" time="0.015504584">
-        <testcase classname="src/components/__tests__/admin.spec.ts" name="CSV export &gt; quotes values with commas, quotes or line breaks" time="0.002050333">
+<testsuites name="vitest tests" tests="54" failures="0" errors="0" time="0.888695542">
+    <testsuite name="src/components/__tests__/admin.spec.ts" timestamp="2026-11-27T09:49:11.032Z" hostname="MacBookAir.lan" tests="2" failures="0" errors="0" skipped="0" time="0.005631375">
+        <testcase classname="src/components/__tests__/admin.spec.ts" name="CSV export &gt; quotes values with commas, quotes or line breaks" time="0.000854541">
         </testcase>
-        <testcase classname="src/components/__tests__/admin.spec.ts" name="admin user actions &gt; suspends and reactivates a user through the API" time="0.010959">
+        <testcase classname="src/components/__tests__/admin.spec.ts" name="admin user actions &gt; suspends and reactivates a user through the API" time="0.003981916">
         </testcase>
     </testsuite>
-    <testsuite name="src/components/__tests__/auth.spec.ts" timestamp="2026-11-27T00:03:22.461Z" tests="6" failures="0" errors="0" skipped="0" time="0.017282292">
-        <testcase classname="src/components/__tests__/auth.spec.ts" name="auth store &gt; registers through the API and sends lowercase username and email" time="0.011497334">
+    <testsuite name="src/components/__tests__/auth.spec.ts" timestamp="2026-11-27T09:49:11.033Z" hostname="MacBookAir.lan" tests="6" failures="0" errors="0" skipped="0" time="0.009807417">
+        <testcase classname="src/components/__tests__/auth.spec.ts" name="auth store &gt; registers through the API and sends lowercase username and email" time="0.005030916">
         </testcase>
-        <testcase classname="src/components/__tests__/auth.spec.ts" name="auth store &gt; shows a clear message when the username is taken (409)" time="0.000821083">
+        <testcase classname="src/components/__tests__/auth.spec.ts" name="auth store &gt; shows a clear message when the username is taken (409)" time="0.000587542">
         </testcase>
-        <testcase classname="src/components/__tests__/auth.spec.ts" name="auth store &gt; logs in with the token from the API and remembers the session" time="0.002264417">
+        <testcase classname="src/components/__tests__/auth.spec.ts" name="auth store &gt; logs in with the token from the API and remembers the session" time="0.0014075">
             <system-out>
 res.data login {
-  access_token: &apos;abc&apos;,
-  user: { id: 3, username: &apos;sam&apos;, email: null, role: &apos;buyer&apos; }
+  access_token: [32m&apos;abc&apos;[39m,
+  user: { id: [33m3[39m, username: [32m&apos;sam&apos;[39m, email: [1mnull[22m, role: [32m&apos;buyer&apos;[39m }
 }
 
             </system-out>
         </testcase>
-        <testcase classname="src/components/__tests__/auth.spec.ts" name="auth store &gt; rejects a wrong password (401)" time="0.000560417">
+        <testcase classname="src/components/__tests__/auth.spec.ts" name="auth store &gt; rejects a wrong password (401)" time="0.000360625">
         </testcase>
-        <testcase classname="src/components/__tests__/auth.spec.ts" name="auth store &gt; returns a connection error when the server is unavailable" time="0.00047175">
+        <testcase classname="src/components/__tests__/auth.spec.ts" name="auth store &gt; returns a connection error when the server is unavailable" time="0.000510625">
         </testcase>
-        <testcase classname="src/components/__tests__/auth.spec.ts" name="auth store &gt; updates the profile email and keeps it after a reload" time="0.000353958">
-        </testcase>
-    </testsuite>
-    <testsuite name="src/components/__tests__/cart.spec.ts" timestamp="2026-11-27T00:03:22.462Z" tests="6" failures="0" errors="0" skipped="0" time="0.025816792">
-        <testcase classname="src/components/__tests__/cart.spec.ts" name="adding to the cart &gt; adds one unit when stock is available" time="0.014004375">
-        </testcase>
-        <testcase classname="src/components/__tests__/cart.spec.ts" name="adding to the cart &gt; explains when every available unit is already in the cart" time="0.002477708">
-        </testcase>
-        <testcase classname="src/components/__tests__/cart.spec.ts" name="adding to the cart &gt; uses the current stock, not the stock from when the page loaded" time="0.002135208">
-        </testcase>
-        <testcase classname="src/components/__tests__/cart.spec.ts" name="adding to the cart &gt; explains when the product has sold out and removes it from the cart" time="0.001529875">
-        </testcase>
-        <testcase classname="src/components/__tests__/cart.spec.ts" name="adding to the cart &gt; treats a product that is no longer for sale (404) as unavailable" time="0.002300875">
-        </testcase>
-        <testcase classname="src/components/__tests__/cart.spec.ts" name="adding to the cart &gt; falls back to the loaded stock when the server cannot be reached" time="0.001705">
+        <testcase classname="src/components/__tests__/auth.spec.ts" name="auth store &gt; updates the profile email and keeps it after a reload" time="0.001015833">
         </testcase>
     </testsuite>
-    <testsuite name="src/components/__tests__/charts.spec.ts" timestamp="2026-11-27T00:03:22.464Z" tests="4" failures="0" errors="0" skipped="0" time="0.040568167">
-        <testcase classname="src/components/__tests__/charts.spec.ts" name="niceTicks &gt; rounds the maximum up to a clean step" time="0.002717291">
+    <testsuite name="src/components/__tests__/cart.spec.ts" timestamp="2026-11-27T09:49:11.034Z" hostname="MacBookAir.lan" tests="6" failures="0" errors="0" skipped="0" time="0.094309042">
+        <testcase classname="src/components/__tests__/cart.spec.ts" name="adding to the cart &gt; adds one unit when stock is available" time="0.064778084">
         </testcase>
-        <testcase classname="src/components/__tests__/charts.spec.ts" name="niceTicks &gt; starts from a custom minimum" time="0.0002375">
+        <testcase classname="src/components/__tests__/cart.spec.ts" name="adding to the cart &gt; explains when every available unit is already in the cart" time="0.005199833">
         </testcase>
-        <testcase classname="src/components/__tests__/charts.spec.ts" name="StatTile &gt; colors a decrease as good when lower is better" time="0.027181791">
+        <testcase classname="src/components/__tests__/cart.spec.ts" name="adding to the cart &gt; uses the current stock, not the stock from when the page loaded" time="0.004600875">
         </testcase>
-        <testcase classname="src/components/__tests__/charts.spec.ts" name="StackedColumnChart &gt; draws one segment per series per column" time="0.008579583">
+        <testcase classname="src/components/__tests__/cart.spec.ts" name="adding to the cart &gt; explains when the product has sold out and removes it from the cart" time="0.005951542">
         </testcase>
-    </testsuite>
-    <testsuite name="src/components/__tests__/listingCard.spec.ts" timestamp="2026-11-27T00:03:22.464Z" tests="4" failures="0" errors="0" skipped="0" time="0.060360833">
-        <testcase classname="src/components/__tests__/listingCard.spec.ts" name="product card: number in the cart &gt; shows how many are already in the cart" time="0.040294833">
+        <testcase classname="src/components/__tests__/cart.spec.ts" name="adding to the cart &gt; treats a product that is no longer for sale (404) as unavailable" time="0.002935875">
         </testcase>
-        <testcase classname="src/components/__tests__/listingCard.spec.ts" name="product card: number in the cart &gt; shows nothing when none are in the cart" time="0.005949625">
-        </testcase>
-        <testcase classname="src/components/__tests__/listingCard.spec.ts" name="product card: number in the cart &gt; updates when the number changes" time="0.006403708">
-        </testcase>
-        <testcase classname="src/components/__tests__/listingCard.spec.ts" name="product card: number in the cart &gt; is hidden for sellers and admins, who cannot buy" time="0.005440666">
+        <testcase classname="src/components/__tests__/cart.spec.ts" name="adding to the cart &gt; falls back to the loaded stock when the server cannot be reached" time="0.005931625">
         </testcase>
     </testsuite>
-    <testsuite name="src/components/__tests__/market.spec.ts" timestamp="2026-11-27T00:03:22.464Z" tests="4" failures="0" errors="0" skipped="0" time="0.012727667">
-        <testcase classname="src/components/__tests__/market.spec.ts" name="market store &gt; calculates the sale price after a promotion" time="0.001412292">
+    <testsuite name="src/components/__tests__/charts.spec.ts" timestamp="2026-11-27T09:49:11.034Z" hostname="MacBookAir.lan" tests="4" failures="0" errors="0" skipped="0" time="0.111816209">
+        <testcase classname="src/components/__tests__/charts.spec.ts" name="niceTicks &gt; rounds the maximum up to a clean step" time="0.003331791">
         </testcase>
-        <testcase classname="src/components/__tests__/market.spec.ts" name="market store &gt; adds items to the cart and totals them at the sale price" time="0.00537275">
+        <testcase classname="src/components/__tests__/charts.spec.ts" name="niceTicks &gt; starts from a custom minimum" time="0.000213542">
         </testcase>
-        <testcase classname="src/components/__tests__/market.spec.ts" name="market store &gt; calculates cart line totals and savings correctly" time="0.003068625">
+        <testcase classname="src/components/__tests__/charts.spec.ts" name="StatTile &gt; colors a decrease as good when lower is better" time="0.084027958">
         </testcase>
-        <testcase classname="src/components/__tests__/market.spec.ts" name="market store &gt; caps cart quantity at the stock available" time="0.001666125">
-        </testcase>
-    </testsuite>
-    <testsuite name="src/components/__tests__/notifications.spec.ts" timestamp="2026-11-27T00:03:22.466Z" tests="4" failures="0" errors="0" skipped="0" time="0.066326083">
-        <testcase classname="src/components/__tests__/notifications.spec.ts" name="notification store &gt; adds notifications pushed over the live stream and shows a toast" time="0.029426292">
-        </testcase>
-        <testcase classname="src/components/__tests__/notifications.spec.ts" name="notification store &gt; ignores malformed events instead of showing an empty pop-up" time="0.015495125">
-        </testcase>
-        <testcase classname="src/components/__tests__/notifications.spec.ts" name="notification store &gt; sends the login token on every request" time="0.015974875">
-        </testcase>
-        <testcase classname="src/components/__tests__/notifications.spec.ts" name="notification store &gt; marks one or all notifications as read" time="0.0023195">
+        <testcase classname="src/components/__tests__/charts.spec.ts" name="StackedColumnChart &gt; draws one segment per series per column" time="0.021919084">
         </testcase>
     </testsuite>
-    <testsuite name="src/components/__tests__/reviews.spec.ts" timestamp="2026-11-27T00:03:22.467Z" tests="5" failures="0" errors="0" skipped="0" time="0.034346541">
-        <testcase classname="src/components/__tests__/reviews.spec.ts" name="buyer reviews &gt; finds the buyer&apos;s own review in each store&apos;s list" time="0.018354">
+    <testsuite name="src/components/__tests__/listingCard.spec.ts" timestamp="2026-11-27T09:49:11.034Z" hostname="MacBookAir.lan" tests="4" failures="0" errors="0" skipped="0" time="0.154884708">
+        <testcase classname="src/components/__tests__/listingCard.spec.ts" name="product card: number in the cart &gt; shows how many are already in the cart" time="0.1269415">
         </testcase>
-        <testcase classname="src/components/__tests__/reviews.spec.ts" name="buyer reviews &gt; posts a new review with the store id, rating and comment" time="0.004585417">
+        <testcase classname="src/components/__tests__/listingCard.spec.ts" name="product card: number in the cart &gt; shows nothing when none are in the cart" time="0.008439958">
         </testcase>
-        <testcase classname="src/components/__tests__/reviews.spec.ts" name="buyer reviews &gt; updates the existing review instead of creating a second one" time="0.003204917">
+        <testcase classname="src/components/__tests__/listingCard.spec.ts" name="product card: number in the cart &gt; updates when the number changes" time="0.013677208">
         </testcase>
-        <testcase classname="src/components/__tests__/reviews.spec.ts" name="buyer reviews &gt; loads the existing review when the store was already reviewed (400)" time="0.003411042">
-        </testcase>
-        <testcase classname="src/components/__tests__/reviews.spec.ts" name="buyer reviews &gt; logs out when the session has expired (401)" time="0.00240775">
+        <testcase classname="src/components/__tests__/listingCard.spec.ts" name="product card: number in the cart &gt; is hidden for sellers and admins, who cannot buy" time="0.004174333">
         </testcase>
     </testsuite>
-    <testsuite name="src/views/__tests__/Reports.spec.ts" timestamp="2026-11-27T00:03:22.468Z" tests="3" failures="0" errors="0" skipped="0" time="0.1173975">
-        <testcase classname="src/views/__tests__/Reports.spec.ts" name="Reports &gt; shows Inventory Utilization to a seller" time="0.099569416">
+    <testsuite name="src/components/__tests__/market.spec.ts" timestamp="2026-11-27T09:49:11.035Z" hostname="MacBookAir.lan" tests="4" failures="0" errors="0" skipped="0" time="0.012060666">
+        <testcase classname="src/components/__tests__/market.spec.ts" name="market store &gt; calculates the sale price after a promotion" time="0.001498667">
         </testcase>
-        <testcase classname="src/views/__tests__/Reports.spec.ts" name="Reports &gt; hides Inventory Utilization from a buyer" time="0.008160083">
+        <testcase classname="src/components/__tests__/market.spec.ts" name="market store &gt; adds items to the cart and totals them at the sale price" time="0.008134125">
         </testcase>
-        <testcase classname="src/views/__tests__/Reports.spec.ts" name="Reports &gt; displays Food Recovery and Regional Impact data" time="0.008442584">
+        <testcase classname="src/components/__tests__/market.spec.ts" name="market store &gt; calculates cart line totals and savings correctly" time="0.000959958">
+        </testcase>
+        <testcase classname="src/components/__tests__/market.spec.ts" name="market store &gt; caps cart quantity at the stock available" time="0.000673">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/__tests__/notifications.spec.ts" timestamp="2026-11-27T09:49:11.035Z" hostname="MacBookAir.lan" tests="4" failures="0" errors="0" skipped="0" time="0.081285875">
+        <testcase classname="src/components/__tests__/notifications.spec.ts" name="notification store &gt; adds notifications pushed over the live stream and shows a toast" time="0.048973667">
+        </testcase>
+        <testcase classname="src/components/__tests__/notifications.spec.ts" name="notification store &gt; ignores malformed events instead of showing an empty pop-up" time="0.015603334">
+        </testcase>
+        <testcase classname="src/components/__tests__/notifications.spec.ts" name="notification store &gt; sends the login token on every request" time="0.011818292">
+        </testcase>
+        <testcase classname="src/components/__tests__/notifications.spec.ts" name="notification store &gt; marks one or all notifications as read" time="0.0016085">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/__tests__/reviews.spec.ts" timestamp="2026-11-27T09:49:11.035Z" hostname="MacBookAir.lan" tests="5" failures="0" errors="0" skipped="0" time="0.056670833">
+        <testcase classname="src/components/__tests__/reviews.spec.ts" name="buyer reviews &gt; finds the buyer&apos;s own review in each store&apos;s list" time="0.041337333">
+        </testcase>
+        <testcase classname="src/components/__tests__/reviews.spec.ts" name="buyer reviews &gt; posts a new review with the store id, rating and comment" time="0.004390666">
+        </testcase>
+        <testcase classname="src/components/__tests__/reviews.spec.ts" name="buyer reviews &gt; updates the existing review instead of creating a second one" time="0.00144025">
+        </testcase>
+        <testcase classname="src/components/__tests__/reviews.spec.ts" name="buyer reviews &gt; loads the existing review when the store was already reviewed (400)" time="0.001069958">
+        </testcase>
+        <testcase classname="src/components/__tests__/reviews.spec.ts" name="buyer reviews &gt; logs out when the session has expired (401)" time="0.00115925">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/__tests__/session.spec.ts" timestamp="2026-11-27T09:49:11.036Z" hostname="MacBookAir.lan" tests="6" failures="0" errors="0" skipped="0" time="0.128466167">
+        <testcase classname="src/components/__tests__/session.spec.ts" name="session expiry &gt; reads when a token expires" time="0.054085541">
+        </testcase>
+        <testcase classname="src/components/__tests__/session.spec.ts" name="session expiry &gt; logs out with a toast as soon as the token expires" time="0.059819167">
+        </testcase>
+        <testcase classname="src/components/__tests__/session.spec.ts" name="session expiry &gt; logs out straight away when the saved token has already expired" time="0.001825792">
+        </testcase>
+        <testcase classname="src/components/__tests__/session.spec.ts" name="session expiry &gt; stays on public pages when the session expires" time="0.001031875">
+        </testcase>
+        <testcase classname="src/components/__tests__/session.spec.ts" name="session expiry &gt; logs out when the server rejects the current token" time="0.0073285">
+        </testcase>
+        <testcase classname="src/components/__tests__/session.spec.ts" name="session expiry &gt; ignores 401s for requests without the current token" time="0.002782833">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/utils/__tests__/bestBefore.spec.ts" timestamp="2026-11-27T09:49:11.036Z" hostname="MacBookAir.lan" tests="6" failures="0" errors="0" skipped="0" time="0.005321458">
+        <testcase classname="src/utils/__tests__/bestBefore.spec.ts" name="Best-before utility &gt; calculates days remaining correctly" time="0.002101833">
+        </testcase>
+        <testcase classname="src/utils/__tests__/bestBefore.spec.ts" name="Best-before utility &gt; classifies freshness status correctly" time="0.00044175">
+        </testcase>
+        <testcase classname="src/utils/__tests__/bestBefore.spec.ts" name="Best-before utility &gt; generates the correct best-before label" time="0.000281292">
+        </testcase>
+        <testcase classname="src/utils/__tests__/bestBefore.spec.ts" name="Best-before utility &gt; identifies products requiring a warning" time="0.000248542">
+        </testcase>
+        <testcase classname="src/utils/__tests__/bestBefore.spec.ts" name="Best-before utility &gt; handles missing and invalid best-before dates" time="0.000917083">
+        </testcase>
+        <testcase classname="src/utils/__tests__/bestBefore.spec.ts" name="Best-before market date &gt; counts days from the market&apos;s date (Edmonton), not the browser&apos;s" time="0.000149958">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/utils/__tests__/payments.spec.ts" timestamp="2026-11-27T09:49:11.036Z" hostname="MacBookAir.lan" tests="3" failures="0" errors="0" skipped="0" time="0.002331625">
+        <testcase classname="src/utils/__tests__/payments.spec.ts" name="card checks &gt; accepts the test cards and rejects mistyped numbers" time="0.001079666">
+        </testcase>
+        <testcase classname="src/utils/__tests__/payments.spec.ts" name="card checks &gt; accepts a card until the end of its expiry month" time="0.000218458">
+        </testcase>
+        <testcase classname="src/utils/__tests__/payments.spec.ts" name="payment labels &gt; describes card and pickup payments" time="0.000181292">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/views/__tests__/Reports.spec.ts" timestamp="2026-11-27T09:49:11.037Z" hostname="MacBookAir.lan" tests="4" failures="0" errors="0" skipped="0" time="0.226110167">
+        <testcase classname="src/views/__tests__/Reports.spec.ts" name="Reports &gt; shows Inventory Utilization to a seller" time="0.105037334">
+        </testcase>
+        <testcase classname="src/views/__tests__/Reports.spec.ts" name="Reports &gt; displays best-before dates and freshness status" time="0.08434725">
+        </testcase>
+        <testcase classname="src/views/__tests__/Reports.spec.ts" name="Reports &gt; hides Inventory Utilization from a buyer" time="0.015666292">
+        </testcase>
+        <testcase classname="src/views/__tests__/Reports.spec.ts" name="Reports &gt; displays Food Recovery and Regional Impact data" time="0.017207084">
         </testcase>
     </testsuite>
 </testsuites>

@@ -20,5 +20,6 @@ def save_cart(buyer_id, cart: ShoppingCart):
             if missing:
                 raise NotFoundError(f"Product {min(missing)} not found")
 
+        carts_repo.ensure_cart(connection, buyer_id)
         carts_repo.replace_items(connection, buyer_id, [item.model_dump() for item in cart.items])
         return {"items": carts_repo.list_items(connection, buyer_id)}

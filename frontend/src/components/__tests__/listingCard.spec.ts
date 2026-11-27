@@ -39,3 +39,19 @@ describe('product card: number in the cart', () => {
     expect(card.find('.in-cart').exists()).toBe(false)
   })
 })
+
+describe('product card: pickup location', () => {
+  it('shows the store and its city', () => {
+    const card = mount(ListingCard, {
+      props: { product: { ...carrots, storeName: 'Prairie Garden', storeCity: 'Calgary', storeProvince: 'AB' } },
+    })
+
+    expect(card.find('.pickup').text().replace(/\s+/g, ' ')).toContain('Prairie Garden · Calgary, AB')
+  })
+
+  it('is left out when the location is unknown', () => {
+    const card = mount(ListingCard, { props: { product: carrots } })
+
+    expect(card.find('.pickup').exists()).toBe(false)
+  })
+})

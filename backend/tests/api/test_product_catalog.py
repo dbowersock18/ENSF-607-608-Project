@@ -178,3 +178,16 @@ def test_best_before_is_returned_and_editable(client, market):
     assert client.get(f"/api/products/{product_id}").json()["bestBefore"] == best_before
     carrots = next(p for p in client.get(URL).json()["items"] if p["name"] == "Carrots")
     assert carrots["bestBefore"] == best_before
+
+
+def test_product_list_includes_the_pickup_location(client, market):
+    # The marketplace filters and sorts by location using these fields.
+    products = {p["name"]: p for p in client.get("/api/products").json()}
+
+    assert products["Carrots"]["storeName"] == "Test Farm Store"
+    assert (products["Carrots"]["storeCity"], products["Carrots"]["storeProvince"]) == ("Calgary", "AB")
+    assert products["Apples"]["storeName"] == "Okotoks Orchard"
+    assert products["Apples"]["storeCity"] == "Okotoks"
+    # Sellers see the same fields on their own products.
+    mine = client.get("/api/products/mine").json()
+    assert {p["storeCity"] for p in mine} == {"Calgary", "Okotoks"}

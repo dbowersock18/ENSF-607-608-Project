@@ -8,7 +8,7 @@ A web marketplace where local farms and bakeries (sellers) list surplus and near
 - **reservations that expire:** food held for an order that is not picked up goes back on sale
 - **sustainability reports:** food recovered, inventory use, regional impact
 
-Related documents: [user stories](user-stories.md), [use case diagram](use-case-diagram.md), [event flows](../architecture/event-flow.md), [event catalogue](../architecture/event-catalog.md), [API reference](../API_Docs.md), [test plan](../TestPlan.md).
+Related documents: [user stories](user-stories.md), [use case diagram](use-case-diagram.md), [event flows](../architecture/event-flow.md), [event catalogue](../architecture/event-catalog.md), [API reference](../API_Docs.md), [test plan](../quality/TestPlan.md).
 
 **Actors:** Buyer, Seller and Admin. The Worker is the system's internal background process that consumes events and runs timed checks.
 
@@ -29,11 +29,12 @@ Related documents: [user stories](user-stories.md), [use case diagram](use-case-
 | FR-11 | Products past their best-before date are hidden from buyers and cannot be ordered. Sellers are warned when an in-stock product is within one day of its date, with a recommendation to create a promotion. | catalog filters, `place_order`, worker best-before check | `ProductNearBestBefore` | `test_best_before.py` |
 | FR-12 | Buyers can request items that are not listed. Active sellers other than the requester are notified, and the buyer is notified when a new listing may match the request. | `/api/item-requests` | `ItemRequestCreated`, `ItemRequestMatched` | `test_item_request_events.py` |
 | FR-13 | Users receive personalised notifications about their orders, listings, requests and products. New notifications appear live without reloading, and can be marked read. | `/api/notifications`, `/api/notifications/stream` | `NotificationCreated` (all of the above trigger notifications) | `test_notifications.py`, `notifications.spec.ts` |
-| FR-14 | Buyers can review a store (one review per buyer per store) and edit or delete their review. The API does not require proof of a completed purchase. | `/api/reviews` | | `test_reviews.py`, `reviews.spec.ts` |
-| FR-15 | Users can view sustainability reports for their role: marketplace activity, food recovery, inventory utilisation and regional impact. Food recovery reports quantities sold in completed orders, not measured food waste prevented. | `/api/reports/*` | | `test_reports.py`, `test_reports_repository.py`, `Reports.spec.ts` |
-| FR-16 | Admins can manage users, listings, reviews and orders (including cancelling placed or reserved orders) and view recorded events. | `/api/admin/*`, `GET /api/events` | `OrderCancelled` | `test_admin_orders.py`, `admin.spec.ts` |
-| FR-17 | The audit consumer records successfully processed events in an audit log, using unique event IDs to prevent duplicate records on redelivery. | audit consumer | all | `test_order_flow.py`, `test_event_endpoints.py` |
-| FR-18 | Buyers can pay by card or at pickup. Card details are checked when the order is placed, and the card is charged only after the stock is reserved; a declined card changes the order to `payment-failed` and triggers stock release. Paid card orders are refunded if cancelled or expired, and cannot be handed over until paid. Payments are simulated with test cards; no real card is charged. | `POST /api/orders` (`payment`), payment consumer | `PaymentSucceeded`, `PaymentFailed` | `test_payments.py`, `payments.spec.ts` |
+| FR-14 | Buyers can review a store (one review per store) and edit or delete their review. | `/api/reviews` | | `test_reviews.py`, `reviews.spec.ts` |
+| FR-15 | Users can view sustainability reports for their role: marketplace activity, food recovery, inventory utilisation and regional impact. | `/api/reports/*` | | `test_reports.py`, `test_reports_repository.py`, `Reports.spec.ts` |
+| FR-16 | Admins can manage users, listings, reviews and orders (including cancelling any order) and view the log of every event. | `/api/admin/*`, `GET /api/events` | `OrderCancelled` | `test_admin_orders.py`, `admin.spec.ts` |
+| FR-17 | Every event that passes through the broker is recorded in an audit log, once, even if delivered more than once. | audit consumer | all | `test_order_flow.py`, `test_event_endpoints.py` |
+| FR-18 | Buyers can pay by card or at pickup. Card details are checked when the order is placed, and the card is charged only after the stock is reserved; a declined card cancels the order (`payment-failed`) and releases the stock. Paid card orders are refunded if cancelled or expired, and cannot be handed over until paid. Payments are simulated with test cards; no real card is charged. | `POST /api/orders` (`payment`), payment consumer | `PaymentSucceeded`, `PaymentFailed` | `test_payments.py`, `payments.spec.ts` |
+| FR-19 | Users can update their account details: any user can change their email address, buyers can update their profile and address, and sellers can update their profile. A new email must not already be in use. | `PATCH /api/users/me`, `PUT /api/buyers/me`, `PUT /api/sellers/me` | | `account.cy.ts` (E2E-USER-001) |
 
 ## Non-functional requirements
 

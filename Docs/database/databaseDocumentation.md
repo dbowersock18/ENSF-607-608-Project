@@ -8,7 +8,7 @@
 
 The database uses **MySQL 8** with the **InnoDB** storage engine and `utf8mb4` character encoding.
 
-The schema contains 13 tables:
+The schema contains 20 tables:
 
 | Table | Purpose |
 |---|---|
@@ -16,14 +16,21 @@ The schema contains 13 tables:
 | `addresses` | Stores address details associated with user accounts. |
 | `buyers` | Stores buyer-specific profile information. |
 | `sellers` | Stores seller-specific profile information. |
+| `admins` | Marks which users are administrators. |
 | `stores` | Stores seller-owned storefronts. |
 | `listings` | Stores storefront listings with a title and description. |
 | `products` | Stores products associated with individual listings, including price and unit. |
 | `inventory` | Tracks available and reserved quantities for products. |
+| `shopping_cart_items` | Stores each buyer's saved cart. |
+| `promotions` | Stores a percentage discount for a product. |
 | `item_requests` | Stores buyer requests for items that may not yet be available. |
 | `orders` | Stores buyer orders associated with a store. |
 | `order_items` | Stores the individual products and quantities included in each order. |
-| `notifications` | Stores application notifications. |
+| `billing` | Stores the receipt for each completed order. |
+| `payments` | Records how each order is paid (mock card payment or pay at pickup). |
+| `deliveries` | Stores the pickup location for each order. |
+| `reviews` | Stores buyers' ratings and comments for stores. |
+| `notifications` | Stores personal notifications for each user. |
 | `event_log` | Stores event records for audit and event-processing traceability. |
 
 ### 1.1 Database conventions
@@ -33,7 +40,7 @@ The schema contains 13 tables:
 - `AUTO_INCREMENT` generates numeric identifiers for most entities.
 - `DATETIME` columns record creation and update timestamps.
 - `DECIMAL` is used for monetary values and fractional quantities.
-- `order_items` uses a composite primary key consisting of `order_id` and `product_id`.
+- `order_items` and `shopping_cart_items` use composite primary keys; `billing`, `payments` and `deliveries` have one row per order.
 - Tables use `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`.
 - The `event_log` table uses `DATETIME(6)` for microsecond timestamp precision.
 
@@ -46,6 +53,8 @@ erDiagram
     USERS ||--o| BUYERS : "has profile"
     USERS ||--o| SELLERS : "has profile"
     USERS ||--o{ ADDRESSES : "owns"
+    USERS ||--o| ADMINS : "is admin"
+    USERS ||--o{ NOTIFICATIONS : "receives"
 
     ADDRESSES o|--o{ BUYERS : "buyer address"
     ADDRESSES o|--o{ SELLERS : "seller address"
@@ -56,6 +65,9 @@ erDiagram
     STORES ||--o{ LISTINGS : "has"
     LISTINGS ||--o{ PRODUCTS : "contains"
     PRODUCTS ||--o| INVENTORY : "has"
+    PRODUCTS ||--o| PROMOTIONS : "discounted by"
+    BUYERS ||--o{ SHOPPING_CART_ITEMS : "saves"
+    PRODUCTS ||--o{ SHOPPING_CART_ITEMS : "in cart"
 
     BUYERS ||--o{ ITEM_REQUESTS : "creates"
     BUYERS ||--o{ ORDERS : "places"
@@ -63,6 +75,10 @@ erDiagram
 
     ORDERS ||--|{ ORDER_ITEMS : "contains"
     ORDERS ||--o| PAYMENTS : "paid by"
+    ORDERS ||--o| BILLING : "receipt"
+    ORDERS ||--o| DELIVERIES : "picked up at"
+    BUYERS ||--o{ REVIEWS : "writes"
+    STORES ||--o{ REVIEWS : "receives"
     PRODUCTS ||--o{ ORDER_ITEMS : "included in"
 
     USERS {
@@ -123,6 +139,8 @@ erDiagram
         VARCHAR category
         DECIMAL price
         VARCHAR unit
+        DATE best_before
+        DATE best_before_alert_for
         BOOLEAN is_active
         DATETIME created_at
     }
@@ -156,8 +174,11 @@ erDiagram
         VARCHAR buyer_name
         ENUM status
         VARCHAR status_reason
+        BOOLEAN stock_reserved
         DATETIME created_at
         DATETIME updated_at
+        DATETIME reserved_at
+        DATETIME reservation_expires_at
     }
 
     PAYMENTS {
@@ -183,10 +204,60 @@ erDiagram
 
     NOTIFICATIONS {
         INT id PK
+        INT user_id FK
+        CHAR event_id
         VARCHAR type
+        VARCHAR title
         VARCHAR message
+        VARCHAR link
         ENUM severity
+        BOOLEAN is_read
         DATETIME created_at
+    }
+
+    ADMINS {
+        INT id PK
+        INT user_id FK, UK
+        DATETIME created_at
+    }
+
+    SHOPPING_CART_ITEMS {
+        INT buyer_user_id PK, FK
+        INT product_id PK, FK
+        DECIMAL quantity
+    }
+
+    PROMOTIONS {
+        INT id PK
+        INT product_id FK, UK
+        DECIMAL discount_percent
+        BOOLEAN is_active
+        DATETIME created_at
+    }
+
+    BILLING {
+        INT order_id PK, FK
+        DECIMAL total_amount
+        DATETIME issued_at
+    }
+
+    DELIVERIES {
+        INT id PK
+        INT order_id FK, UK
+        VARCHAR method
+        VARCHAR pickup_store_name
+        VARCHAR pickup_address
+        DATETIME picked_up_at
+    }
+
+    REVIEWS {
+        INT id PK
+        INT buyer_user_id FK
+        INT store_id FK
+        INT rating
+        TEXT comment
+        DATETIME created_at
+        DATETIME updated_at
     }
 
     EVENT_LOG {
@@ -200,7 +271,7 @@ erDiagram
 
 **ERD notes**
 
-- `users` is the parent account table. A user may have a buyer profile, a seller profile, or neither; the database does not enforce that the role and profile row always match.
+- `users` is the parent account table. A user may have a buyer profile, a seller profile, an admin row, or none; the database does not enforce that the role and profile rows always match. (Admin accounts are created with buyer, seller and admin rows.)
 - A seller can own multiple stores.
 - Each listing belongs to one store and can contain multiple products.
 - Each product belongs to one listing and stores its name, category, price, and unit.
@@ -209,7 +280,9 @@ erDiagram
 - Each order belongs to one buyer and one store.
 - An order contains one or more order items. Each order item references a product.
 - `order_items` uses a composite primary key (`order_id`, `product_id`), preventing the same product from appearing more than once in an order.
-- `notifications` and `event_log` do not have declared foreign-key relationships to the other tables.
+- Each order has at most one receipt (`billing`, created when it is completed), one payment and one pickup record (`deliveries`).
+- A buyer can review many stores, but each store only once.
+- Each notification belongs to one user. `event_log` has no foreign keys; it records events, not entities.
 
 ## 3. Table Definitions and Data Dictionary
 
@@ -217,7 +290,7 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 
 ### 3.1 `users`
 
-**Purpose:** Stores the common account information for buyers and sellers.
+**Purpose:** Stores the common account information for buyers, sellers and admins.
 
 | Column | Data type | Null? | Key / default | Description |
 |---|---|---:|---|---|
@@ -225,11 +298,11 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `username` | `VARCHAR(32)` | No | UNIQUE | User's username. |
 | `password_hash` | `VARCHAR(255)` | No | — | Hashed password; the plaintext password should not be stored. |
 | `email` | `VARCHAR(254)` | Yes | UNIQUE | User's email address. |
-| `role` | `VARCHAR(10)` | No | DEFAULT `'buyer'` | Account role; permitted values are `buyer` and `seller`. |
+| `role` | `VARCHAR(10)` | No | DEFAULT `'buyer'` | Account role: `buyer`, `seller` or `admin`. |
 | `is_active` | `BOOLEAN` | No | DEFAULT `TRUE` | Indicates whether the account is active. |
 | `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | Date and time the account was created. |
 
-**Constraint:** `chk_users_role` restricts `role` to `buyer` or `seller`.
+**Constraint:** `chk_users_role` restricts `role` to `buyer`, `seller` or `admin`. Public registration only creates buyers and sellers; admins are created by another admin.
 
 ### 3.2 `addresses`
 
@@ -312,6 +385,8 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `category` | `VARCHAR(50)` | No | CHECK constraint | Product category. |
 | `price` | `DECIMAL(10,2)` | No | CHECK `>= 0` | Product price. |
 | `unit` | `VARCHAR(20)` | No | — | Unit used to describe the product, such as kg or item. |
+| `best_before` | `DATE` | Yes | — | Last day the product may be sold. Buyers cannot see or order it after this date (in the market's time zone, `America/Edmonton`). |
+| `best_before_alert_for` | `DATE` | Yes | — | The best-before date the seller was last warned about, so each date is warned about only once. |
 | `is_active` | `BOOLEAN` | No | DEFAULT `TRUE` | Indicates whether the product is active. |
 | `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | Date and time the product was created. |
 
@@ -375,10 +450,13 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `store_id` | `INT` | No | FK → `stores.id` | Store receiving the order. |
 | `total_amount` | `DECIMAL(20,2)` | No | CHECK `>= 0` | Total monetary amount of the order. |
 | `buyer_name` | `VARCHAR(100)` | No | — | Buyer name stored with the order. |
-| `status` | `ENUM` | No | DEFAULT `'placed'` | Order status: `placed`, `reserved`, `completed`, `cancelled`, or `payment-failed`. |
+| `status` | `ENUM` | No | DEFAULT `'placed'` | Order status: `placed`, `reserved`, `completed`, `cancelled`, `expired`, or `payment-failed`. |
 | `status_reason` | `VARCHAR(255)` | Yes | — | Optional explanation for the current status. |
+| `stock_reserved` | `BOOLEAN` | No | DEFAULT `FALSE` | `TRUE` while the order holds reserved stock in `inventory`, so stock is reserved and released exactly once. |
 | `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | Date and time the order was created. |
 | `updated_at` | `DATETIME` | No | DEFAULT and ON UPDATE `CURRENT_TIMESTAMP` | Date and time the order was last updated. |
+| `reserved_at` | `DATETIME` | Yes | — | When the stock was reserved (UTC). |
+| `reservation_expires_at` | `DATETIME` | Yes | INDEX `idx_orders_reservation_expiry` | One hour after reservation (UTC); the worker expires reserved orders that are not picked up by then. |
 
 **Constraints and design notes:**
 - `fk_orders_buyer` requires the buyer to exist.
@@ -413,17 +491,22 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 
 ### 3.12 `notifications`
 
-**Purpose:** Stores notifications created by the notification event consumer.
+**Purpose:** Stores the personal notifications the notification consumer creates for the users an event concerns.
 
 | Column | Data type | Null? | Key / default | Description |
 |---|---|---:|---|---|
 | `id` | `INT` | No | PK, AUTO_INCREMENT | Unique notification identifier. |
-| `type` | `VARCHAR(50)` | No | — | Notification type. |
+| `user_id` | `INT` | No | FK → `users.id` | The user the notification is for. |
+| `event_id` | `CHAR(36)` | No | UNIQUE with `user_id` | The event that caused the notification. |
+| `type` | `VARCHAR(50)` | No | — | The event name, e.g. `OrderReserved`. |
+| `title` | `VARCHAR(120)` | No | DEFAULT `''` | Short heading. |
 | `message` | `VARCHAR(500)` | No | — | Notification message. |
+| `link` | `VARCHAR(255)` | Yes | — | Frontend page the notification opens, e.g. `/buyer`. |
 | `severity` | `ENUM` | No | DEFAULT `'neutral'` | Severity: `neutral`, `good`, `warning`, or `critical`. |
+| `is_read` | `BOOLEAN` | No | DEFAULT `FALSE` | Whether the user has read it. |
 | `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | Date and time the notification was created. |
 
-**Design note:** The application may create notifications for relevant events. However, the table has no event identifier or uniqueness constraint, so the database does not enforce one notification per event.
+**Design note:** `uq_notifications_event_user` makes (`event_id`, `user_id`) unique, so an event delivered twice by RabbitMQ notifies each user only once. Indexes on (`user_id`, `id`) and (`user_id`, `is_read`) serve the notification list and the unread count.
 
 ### 3.13 `event_log`
 
@@ -461,6 +544,85 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 - Status changes are made by the payment consumer: `pending` → `paid` (`PaymentSucceeded`) or `declined` (`PaymentFailed`, which also sets the order to `payment-failed`), `paid` → `refunded` when a paid order is cancelled or expires, and `pending` → `cancelled` when the order is cancelled before the card is charged.
 - Orders placed before this table existed have no payment row (migration `006_payments.sql`).
 
+### 3.15 `admins`
+
+**Purpose:** Marks which users are administrators.
+
+| Column | Data type | Null? | Key / default | Description |
+|---|---|---:|---|---|
+| `id` | `INT` | No | PK, AUTO_INCREMENT | Unique admin identifier. |
+| `user_id` | `INT` | No | FK → `users.id`, UNIQUE | The admin's user account. |
+| `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | When the admin was created. |
+
+### 3.16 `shopping_cart_items`
+
+**Purpose:** Stores each buyer's saved cart: one row per product in the cart.
+
+| Column | Data type | Null? | Key / default | Description |
+|---|---|---:|---|---|
+| `buyer_user_id` | `INT` | No | PK, FK → `buyers.user_id` | The buyer whose cart it is. |
+| `product_id` | `INT` | No | PK, FK → `products.id` | The product in the cart. |
+| `quantity` | `DECIMAL(10,3)` | No | CHECK `> 0` | Quantity in the cart. |
+
+**Design note:** The composite primary key allows each product once per cart. Placing an order removes the ordered products from the cart in the same transaction.
+
+### 3.17 `promotions`
+
+**Purpose:** Stores a percentage discount for a product.
+
+| Column | Data type | Null? | Key / default | Description |
+|---|---|---:|---|---|
+| `id` | `INT` | No | PK, AUTO_INCREMENT | Unique promotion identifier. |
+| `product_id` | `INT` | No | FK → `products.id`, UNIQUE | The discounted product. |
+| `discount_percent` | `DECIMAL(5,2)` | No | CHECK `> 0` and `< 100` | The discount percentage. |
+| `is_active` | `BOOLEAN` | No | DEFAULT `TRUE` | Whether the discount applies. |
+| `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | When the promotion was created. |
+
+**Design note:** Each product has at most one promotion, which is deactivated rather than deleted. Orders save the discounted unit price in `order_items.unit_price`, so later promotion changes do not affect existing orders.
+
+### 3.18 `billing`
+
+**Purpose:** Stores the receipt for each completed order.
+
+| Column | Data type | Null? | Key / default | Description |
+|---|---|---:|---|---|
+| `order_id` | `INT` | No | PK, FK → `orders.id` | The completed order. |
+| `total_amount` | `DECIMAL(20,2)` | No | CHECK `>= 0` | The order total at completion. |
+| `issued_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | When the receipt was issued. |
+
+**Design note:** A receipt is created in the same transaction that marks the order `completed`. How the order was paid is read from `payments`.
+
+### 3.19 `deliveries`
+
+**Purpose:** Stores where each order is picked up.
+
+| Column | Data type | Null? | Key / default | Description |
+|---|---|---:|---|---|
+| `id` | `INT` | No | PK, AUTO_INCREMENT | Unique delivery identifier. |
+| `order_id` | `INT` | No | FK → `orders.id`, UNIQUE | The order. |
+| `method` | `VARCHAR(10)` | No | DEFAULT `'pickup'` | Always `pickup`; delivery is out of scope. |
+| `pickup_store_name` | `VARCHAR(100)` | No | — | Store name at the time of ordering. |
+| `pickup_address` | `VARCHAR(512)` | No | — | Store address at the time of ordering. |
+| `picked_up_at` | `DATETIME(6)` | Yes | — | When the seller handed the order over. |
+
+**Design note:** The store name and address are copied when the order is placed, so the pickup details stay correct if the store changes later. The pickup status shown to users is derived from the order status.
+
+### 3.20 `reviews`
+
+**Purpose:** Stores buyers' ratings and comments for stores.
+
+| Column | Data type | Null? | Key / default | Description |
+|---|---|---:|---|---|
+| `id` | `INT` | No | PK, AUTO_INCREMENT | Unique review identifier. |
+| `buyer_user_id` | `INT` | No | FK → `buyers.user_id` | The reviewer. |
+| `store_id` | `INT` | No | FK → `stores.id` | The reviewed store. |
+| `rating` | `INT` | No | CHECK `BETWEEN 1 AND 5` | Star rating. |
+| `comment` | `TEXT` | Yes | — | Optional comment. |
+| `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | When the review was written. |
+| `updated_at` | `DATETIME` | No | DEFAULT and ON UPDATE `CURRENT_TIMESTAMP` | When it was last edited. |
+
+**Design note:** `uq_reviews_buyer_store` allows one review per buyer per store. The database does not check that the buyer has bought from the store.
+
 ## 4. Relationships and Cardinality
 
 | Parent table | Child table | Relationship | Explanation |
@@ -481,8 +643,17 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `orders` | `order_items` | 1 to many | Each order item belongs to one order; an order contains one or more order items. |
 | `products` | `order_items` | 1 to many | Each order item references one product; a product can appear in multiple order items. |
 | `orders` | `payments` | 1 to 0..1 | Each payment belongs to one order; an order has at most one payment. |
+| `orders` | `billing` | 1 to 0..1 | A completed order has one receipt. |
+| `orders` | `deliveries` | 1 to 0..1 | Each order has at most one pickup record. |
+| `users` | `admins` | 1 to 0..1 | A user may be an admin. |
+| `users` | `notifications` | 1 to many | Each notification belongs to one user. |
+| `products` | `promotions` | 1 to 0..1 | A product has at most one promotion. |
+| `buyers` | `shopping_cart_items` | 1 to many | A buyer's cart has many products. |
+| `products` | `shopping_cart_items` | 1 to many | A product can be in many carts. |
+| `buyers` | `reviews` | 1 to many | A buyer can review many stores. |
+| `stores` | `reviews` | 1 to many | A store can have many reviews, one per buyer. |
 
-`notifications` and `event_log` have no declared foreign keys to the other tables.
+`event_log` has no declared foreign keys to the other tables.
 
 ## 5. Primary Keys, Foreign Keys, and Other Constraints
 
@@ -502,6 +673,12 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `orders` | `id` |
 | `order_items` | (`order_id`, `product_id`) |
 | `payments` | `order_id` |
+| `admins` | `id` |
+| `shopping_cart_items` | (`buyer_user_id`, `product_id`) |
+| `promotions` | `id` |
+| `billing` | `order_id` |
+| `deliveries` | `id` |
+| `reviews` | `id` |
 | `notifications` | `id` |
 | `event_log` | `event_id` |
 
@@ -525,12 +702,21 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `fk_order_items_order` | `order_items.order_id` | `orders.id` |
 | `fk_order_items_product` | `order_items.product_id` | `products.id` |
 | `fk_payments_order` | `payments.order_id` | `orders.id` |
+| `fk_admins_user` | `admins.user_id` | `users.id` |
+| `fk_cart_items_buyer` | `shopping_cart_items.buyer_user_id` | `buyers.user_id` |
+| `fk_cart_items_product` | `shopping_cart_items.product_id` | `products.id` |
+| `fk_promotions_product` | `promotions.product_id` | `products.id` |
+| `fk_billing_order` | `billing.order_id` | `orders.id` |
+| `fk_deliveries_order` | `deliveries.order_id` | `orders.id` |
+| `fk_reviews_buyer` | `reviews.buyer_user_id` | `buyers.user_id` |
+| `fk_reviews_store` | `reviews.store_id` | `stores.id` |
+| `fk_notifications_user` | `notifications.user_id` | `users.id` |
 
 ### 5.3 Check, unique, and enum constraints
 
 | Table | Constraint / column | Rule |
 |---|---|---|
-| `users` | `chk_users_role` | Role must be `buyer` or `seller`. |
+| `users` | `chk_users_role` | Role must be `buyer`, `seller` or `admin`. |
 | `users` | `username` | Must be unique. |
 | `users` | `email` | Must be unique when a non-NULL value is supplied. |
 | `stores` | `address_id` | Must be unique. |
@@ -542,7 +728,7 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `item_requests` | `chk_item_requests_status` | Status must be `open`, `fulfilled`, or `cancelled`. |
 | `item_requests` | `chk_item_requests_quantity` | Quantity must be greater than zero. |
 | `item_requests` | `chk_item_requests_price` | Maximum unit price must be NULL or greater than zero. |
-| `orders` | `status` | Must be one of the five declared ENUM values. |
+| `orders` | `status` | Must be one of the six declared ENUM values. |
 | `orders` | `chk_orders_total` | Total amount must be greater than or equal to zero. |
 | `order_items` | Composite primary key | The same product cannot appear twice in one order. |
 | `order_items` | `chk_order_items_quantity` | Quantity must be greater than zero. |
@@ -550,17 +736,28 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `payments` | `chk_payments_card` | A card payment must have `card_last4` and `gateway_token`. |
 | `payments` | `method`, `status` | Must be one of the declared ENUM values. |
 | `notifications` | `severity` | Must be one of the four declared ENUM values. |
+| `notifications` | `uq_notifications_event_user` | One notification per event per user. |
+| `admins` | `user_id` | Must be unique. |
+| `shopping_cart_items` | `chk_cart_items_quantity` | Quantity must be greater than zero. |
+| `promotions` | `product_id` | Must be unique; one promotion per product. |
+| `promotions` | `chk_promotions_discount` | Discount must be greater than 0 and less than 100. |
+| `billing` | `chk_billing_total` | Total must be greater than or equal to zero. |
+| `deliveries` | `order_id` | Must be unique; one pickup record per order. |
+| `reviews` | `uq_reviews_buyer_store` | One review per buyer per store. |
+| `reviews` | `chk_reviews_rating` | Rating must be between 1 and 5. |
 | `event_log` | `event_id` | Must be unique because it is the primary key. |
 
 ## 6. Event-Driven Database Behaviour
 
-The application uses RabbitMQ and event consumers to process certain business actions. The database tables involved in the described flows are:
+The API saves the change a user asks for, then publishes an event; consumers in the worker process make the follow-up changes. The tables involved (see [event-flow.md](../architecture/event-flow.md)):
 
-1. **Orders:** An order is created with a status such as `placed`. An order-processing consumer checks listing stock and updates the order status. The documented outcomes include `reserved` when stock is available and `cancelled` when stock is insufficient.
-2. **Notifications:** The notification consumer creates notification records for relevant events.
-3. **Event log:** The audit consumer records events that passed through the broker, including the event identifier, name, JSON payload, occurrence time, and recording time.
+1. **Orders and inventory:** an order is saved as `placed`. The inventory consumer then moves the ordered quantities from available to reserved and sets the order to `reserved` (with `stock_reserved = TRUE` and a one-hour `reservation_expires_at`), or sets it to `cancelled` if there is not enough stock. Completing, cancelling or expiring the order removes or returns the reserved stock and sets `stock_reserved` back to `FALSE`.
+2. **Payments:** for card orders, the payment consumer marks the payment `paid`, or `declined` (setting the order to `payment-failed`, after which the inventory consumer releases the stock). Paid payments are marked `refunded` if the order is cancelled or expires.
+3. **Timed checks:** every 30 seconds the worker expires reserved orders past `reservation_expires_at`; every 5 minutes it warns sellers about products near `best_before` and records the date in `best_before_alert_for`.
+4. **Notifications:** the notification consumer inserts one row per user an event concerns; the unique (`event_id`, `user_id`) key ignores duplicate deliveries.
+5. **Event log:** the audit consumer records every event, once, keyed by `event_id`.
 
-The database schema defines the storage structure. The actual event routing, retry behaviour, transaction handling, and status-transition logic are implemented in application code and should be documented alongside the relevant backend event handlers.
+Consumers lock the order row (`SELECT … FOR UPDATE`) and check its status before changing anything, so an event delivered twice has no further effect.
 
 ## 7. Important Design Rules and Validation Considerations
 
@@ -578,7 +775,9 @@ The following points distinguish constraints enforced by the database from rules
 | Item requests | Buyer must exist; quantity must be positive; status and optional maximum price are constrained. | Validate that the buyer is authorized and that status transitions are permitted. |
 | Orders | Buyer and store must exist; total amount cannot be negative. | Verify buyer/store activity, calculate totals correctly, and enforce permitted status transitions. |
 | Order items | Each order and product must exist; quantity must be positive and unit price cannot be negative. | Verify that each product belongs to the store receiving the order and that the order total matches its items. |
-| Notifications | Required type, message, and severity are stored. | Handle duplicate event processing and notification delivery appropriately. |
+| Notifications | Each notification belongs to an existing user; one per event per user. | Choose the right recipients for each event. |
+| Payments | One payment per order; card payments have a token and last four digits. | Never store the card number or CVC; only charge reserved orders once. |
+| Promotions and reviews | One promotion per product (discount between 0 and 100); one review per buyer per store, rated 1–5. | Check that the seller owns the product; reviews are not checked against purchases. |
 | Event logging | Event ID is unique; event occurrence time is indexed. | Ensure consumers handle duplicate deliveries, retries, and failures appropriately. |
 
 **Referential actions:** The foreign-key declarations do not specify explicit `ON DELETE` or `ON UPDATE` actions. Review the database's InnoDB behaviour and the application's deletion/update requirements before relying on a particular cascade behaviour.
@@ -625,6 +824,8 @@ Whenever `database/schema.sql` changes:
 | File / folder | Role |
 |---|---|
 | `database/schema.sql` | SQL definition of the database tables and constraints. |
+| `database/migrations/` | Changes for databases created before a feature was added. |
+| `database/seed.sql` | Demo data. |
 | `backend/` | Backend API and application logic. |
 | `frontend/` | Frontend application that interacts with the backend APIs to display and manage marketplace data. |
 | Backend event handlers / consumers | Event-driven processing that updates orders, creates notifications, and records audit events. |

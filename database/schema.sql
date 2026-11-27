@@ -145,7 +145,16 @@ CREATE TABLE IF NOT EXISTS inventory (
         CHECK (quantity_reserved >= 0)
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
-  
+
+CREATE TABLE IF NOT EXISTS shopping_carts (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    buyer_user_id INT NOT NULL UNIQUE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_shopping_carts_buyer
+        FOREIGN KEY (buyer_user_id) REFERENCES buyers(user_id)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
+
 -- Each buyer's saved cart is the set of their rows in this table.
 CREATE TABLE IF NOT EXISTS shopping_cart_items (
     buyer_user_id INT NOT NULL,
@@ -155,6 +164,8 @@ CREATE TABLE IF NOT EXISTS shopping_cart_items (
     PRIMARY KEY (buyer_user_id, product_id),
     CONSTRAINT fk_cart_items_buyer
         FOREIGN KEY (buyer_user_id) REFERENCES buyers(user_id),
+    CONSTRAINT fk_cart_items_cart
+        FOREIGN KEY (buyer_user_id) REFERENCES shopping_carts(buyer_user_id),
     CONSTRAINT fk_cart_items_product
         FOREIGN KEY (product_id) REFERENCES products(id),
     CONSTRAINT chk_cart_items_quantity CHECK (quantity > 0)
@@ -199,7 +210,7 @@ CREATE TABLE IF NOT EXISTS item_requests (
   DEFAULT CHARSET=utf8mb4;
 
 -- Order Table
--- Status changes (see docs/architecture/event-flow.md):
+-- Status changes (see Docs/architecture/event-flow.md):
 --   placed -> reserved (inventory consumer: stock was available)
 --   placed -> cancelled (inventory consumer: not enough stock, or buyer/seller cancelled)
 --   reserved -> completed (seller marks it picked up) or cancelled (buyer/seller cancelled)
@@ -269,7 +280,7 @@ CREATE TABLE IF NOT EXISTS billing (
 
 -- Payments Table
 -- One payment per order. Card payments are charged by the payment consumer through a mock
--- gateway after the stock is reserved (see docs/architecture/event-flow.md):
+-- gateway after the stock is reserved (see Docs/architecture/event-flow.md):
 --   pending -> paid (PaymentSucceeded) or declined (PaymentFailed)
 --   paid -> refunded (the order was cancelled or expired after payment)
 --   pending -> cancelled (the order was cancelled before the card was charged)
@@ -351,6 +362,28 @@ CREATE TABLE IF NOT EXISTS notifications (
         UNIQUE (event_id, user_id),
     INDEX idx_notifications_user (user_id, id),
     INDEX idx_notifications_unread (user_id, is_read)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS reports (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    report_type VARCHAR(40) NOT NULL,
+    generated_by_user_id INT NOT NULL,
+    generated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    report_data JSON NOT NULL,
+    CONSTRAINT fk_reports_user
+        FOREIGN KEY (generated_by_user_id) REFERENCES users(id)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4;
+
+ CREATE TABLE IF NOT EXISTS report_orders (
+    report_id INT NOT NULL,
+    order_id INT NOT NULL,
+    PRIMARY KEY (report_id, order_id),
+    CONSTRAINT fk_report_orders_report
+        FOREIGN KEY (report_id) REFERENCES reports(id),
+    CONSTRAINT fk_report_orders_order
+        FOREIGN KEY (order_id) REFERENCES orders(id)
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4;
 

@@ -108,8 +108,12 @@ describe('Shopping cart', () => {
     cy.get('button[aria-label="Increase"]').click()
     cy.get('.qty span').should('have.text', '6')
 
-    // Verify that the stock limit prevents further increases.
-    cy.get('button[aria-label="Increase"]').should('be.disabled')
+    // Attempt to exceed the available stock.
+    cy.get('button[aria-label="Increase"]').click()
+
+    // Verify the warning and that the quantity remains unchanged.
+    cy.contains('No more in stock').should('be.visible')
+    cy.get('.qty span').should('have.text', '6')
     cy.get('.line-total').should('have.text', '$15.00')
     cy.get('.summary .total dd').should('have.text', '$15.00')
 
