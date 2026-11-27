@@ -7,6 +7,10 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Retain test execution evidence
+!/Docs/quality/test-results/cypress-*.log
+!/Docs/quality/test-results/performance-*.log
+
 node_modules
 .DS_Store
 dist

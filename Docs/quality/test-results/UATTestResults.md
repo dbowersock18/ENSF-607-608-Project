@@ -1,6 +1,6 @@
 # User Acceptance Test Results
 
-**Virtual Farmers Market | November 26, 2026**
+**Virtual Farmers Market | November 27, 2026**
 
 ## Acceptance results
 
@@ -22,9 +22,10 @@ Acceptance criteria are limited to verified functional behavior, with new IDs UA
 | UAT-10 | Order | Place an order and verify persisted items, quantities, total and status. | `backend/tests/api/test_order_lifecycle.py`, `backend/tests/api/test_event_endpoints.py` | `frontend/cypress/e2e/orders.cy.ts` | 🟢 Accepted |
 | UAT-11 | Order privacy | Prevent buyers from retrieving or cancelling another buyer’s order. | `backend/tests/api/test_integration_permissions.py`, `backend/tests/api/test_order_lifecycle.py` | `frontend/cypress/e2e/order-privacy.cy.ts` | 🟢 Accepted |
 | UAT-12 | Shopping Cart | Add, remove and change quantities; calculate totals and preserve buyer-specific carts. | `backend/tests/api/test_shopping_cart.py`, `backend/tests/api/test_product_catalog.py` | `frontend/cypress/e2e/shopping-cart.cy.ts` | 🟢 Accepted |
-| UAT-13 | Billing | Retrieve a completed order receipt through the API with correct total and product details. | `backend/tests/api/test_order_lifecycle.py` | `frontend/cypress/e2e/orders.cy.ts` | 🟢 Accepted |
+| UAT-13 | Billing and Payments | Support simulated card payments and payment at pickup, handle declined payments and simulated refunds, and retrieve receipts with accurate payment, total and product details. | `backend/tests/api/test_order_lifecycle.py`, `backend/tests/events/test_payments.py` | `frontend/cypress/e2e/orders.cy.ts` (payment-at-pickup receipt) | 🟢 Accepted |
 | UAT-15 | Item Request | Submit and retrieve item requests; notify users of matching listings. | `backend/tests/api/test_item_request_events.py`, `backend/tests/api/test_notifications.py` | `frontend/cypress/e2e/interactions.cy.ts` | 🟢 Accepted |
 | UAT-16 | Review | Submit and retrieve saved reviews; reject invalid ratings, duplicates and unauthorized changes. | `backend/tests/api/test_reviews.py` | `frontend/cypress/e2e/orders.cy.ts` | 🟢 Accepted |
+| UAT-17 | Analytics Reporting | Access role-appropriate analytics reports and view report information successfully. | `backend/tests/api/test_reports.py` | `frontend/cypress/e2e/example.cy.ts` (seller report access and visibility) | 🟢 Accepted |
 | UAT-18 | Notification | Generate and retrieve order notifications that persist after reload. | `backend/tests/api/test_notifications.py`, `backend/tests/api/test_event_endpoints.py` | `frontend/cypress/e2e/orders.cy.ts` | 🟢 Accepted |
 | UAT-19 | Role permissions | Prevent buyers from creating seller-only listings and sellers from modifying another seller’s listings. | `backend/tests/api/test_integration_permissions.py` | — | 🟢 Accepted |
 | UAT-20 | Administrative permissions | Deny non-admin access to administrative order endpoints. | `backend/tests/api/test_admin_orders.py` | — | 🟢 Accepted |
@@ -33,26 +34,53 @@ Acceptance criteria are limited to verified functional behavior, with new IDs UA
 | UAT-23 | Inventory Utilization | Enforce tested role restrictions for inventory utilization analytics. | `backend/tests/api/test_reports.py` | — | 🟢 Accepted |
 | UAT-24 | Regional Impact | Return tested regional impact analytics. | `backend/tests/api/test_reports.py` | — | 🟢 Accepted |
 
-**Summary:** 24 functional acceptance criteria marked Accepted: 18 original scenarios within verified scope and six additional integration-supported criteria. The existing Cypress suite passed 14/14 functions across nine specs in two consecutive runs. No new tests were executed for this revision.
+**Summary:** 25 functional acceptance criteria marked Accepted: 19 original scenarios within verified scope and six additional integration-supported criteria.
+
+The final automated regression was completed on November 27, 2026, with the following results:
+
+| Test suite | Passed | Failed |
+|---|---:|---:|
+| Backend (pytest) | 193/193 | 0 |
+| Frontend (Vitest) | 54/54 | 0 |
+| End-to-end (Cypress) | 14/14 | 0 |
+| **Total** | **261/261** | **0** |
+
+These results provide functional evidence supporting the documented acceptance criteria. They do not represent 261 independent UAT scenarios or formal stakeholder acceptance.
 
 ## Execution
 
 Follow `IntegrationTestResults.md` and `E2ETestResults.md` for the approved isolated environment setup.
 
-**Integration — from `backend`:**
+**Backend regression — from `backend`:**
 
 ```bash
-uv run pytest tests/api tests/integration -v
+uv run pytest -v --junitxml=../Docs/quality/test-results/backend-junit.xml
 ```
 
 **E2E — from `frontend`, after starting the isolated backend, worker and frontend:**
 
 ```bash
-npx cypress run --e2e
+set -o pipefail
+npx cypress run --e2e 2>&1 | tee ../Docs/quality/test-results/cypress-results.log
 ```
 
 Do not run pytest concurrently with Cypress services using the same test database; pytest fixtures recreate test tables. Confirm exclusive access to the approved `app_test` database and use an isolated broker.
 
 ## Acceptance basis
 
-Accepted status is recorded as requested based on existing functional test evidence. Integration-only criteria establish backend behavior, not independent user-interface validation. Independent end-user evaluation, usability assessment and formal stakeholder sign-off are not established by these results.
+Accepted status represents functional acceptance criteria supported by automated test evidence. Integration-only criteria establish backend behavior, not independent user-interface validation.
+
+Analytics reporting evidence verifies report functionality, role-based access and seller-facing report visibility. Independent assessment of report usability and ease of understanding has not been performed.
+
+Card payments and refunds are simulated. No real financial transactions are processed.
+
+Independent end-user evaluation, usability assessment and formal stakeholder sign-off are not established by these results.
+
+## Execution evidence
+
+- `Docs/quality/test-results/backend-junit.xml`
+- `Docs/quality/test-results/frontend-junit.xml`
+- `Docs/quality/test-results/cypress-regression-initial.log`
+- `Docs/quality/test-results/cypress-results.log`
+
+Refer to `IntegrationTestResults.md` and `E2ETestResults.md` for detailed scenario coverage and execution results.

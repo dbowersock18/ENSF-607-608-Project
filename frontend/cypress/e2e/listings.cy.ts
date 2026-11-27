@@ -126,8 +126,17 @@ describe('Seller listings', () => {
       loginAs(buyer.username)
     })
 
+    // Verify that the buyer's saved cart has finished loading.
+    cy.visit('/cart')
+    cy.contains('h2', 'Your cart is empty', {
+      timeout: 20000
+    }).should('be.visible')
+
+    // Return to the marketplace without reloading the application.
+    cy.contains('a', 'Continue shopping').click()
+    cy.location('pathname').should('eq', '/')
+
     // Search for the newly published product.
-    cy.visit('/')
     cy.get('input[type="search"]').type(productName)
 
     // Verify the product and updated price.
@@ -140,6 +149,9 @@ describe('Seller listings', () => {
         cy.root().should('contain.text', 'Vegetables')
         cy.root().should('contain.text', 'Fresh carrots for E2E testing')
         cy.contains('button', 'Add to cart').click()
+
+        // Verify the product has been added before navigating.
+        cy.get('.in-cart').should('have.text', '1')
       })
 
     // Verify the product was added to the cart.
