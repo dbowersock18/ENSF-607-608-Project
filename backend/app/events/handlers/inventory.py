@@ -6,6 +6,7 @@
 #   OrderCompleted -> remove the reserved stock (it has been picked up)
 #   OrderCancelled -> return the reserved stock to available
 #   OrderExpired   -> return the reserved stock to available (not picked up in time)
+#   PaymentFailed  -> return the reserved stock to available (the card was declined)
 #
 # orders.stock_reserved records whether an order is holding reserved stock. Each handler
 # checks and updates it in the same transaction as the stock, so stock is reserved and
@@ -73,6 +74,11 @@ def release_cancelled_stock(event: Event, bus: EventBus) -> None:
 
 def release_expired_stock(event: Event, bus: EventBus) -> None:
     # OrderExpired: the reservation ran out, so the goods go back on sale for other buyers.
+    settle_reserved_stock(event.payload["order_id"], inventory_repo.release_reserved_stock)
+
+
+def release_unpaid_stock(event: Event, bus: EventBus) -> None:
+    # PaymentFailed: the card was declined, so the goods go back on sale.
     settle_reserved_stock(event.payload["order_id"], inventory_repo.release_reserved_stock)
 
 

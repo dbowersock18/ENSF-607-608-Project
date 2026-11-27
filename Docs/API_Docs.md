@@ -93,12 +93,23 @@ Product responses include `price` (original), `discountPercent` (zero without an
 
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
-| POST | `/api/orders` | Submit a multi-item order as an authenticated Buyer. `storeId` is optional: the store comes from the products, which must all belong to one store (`400` otherwise) | 202, 400, 401, 403, 404, 422 | `OrderPlaced` |
+| POST | `/api/orders` | Submit a multi-item order as an authenticated Buyer. `storeId` is optional: the store comes from the products, which must all belong to one store (`400` otherwise). Optional `payment` (see below); without it the order is paid at pickup | 202, 400, 401, 403, 404, 422 | `OrderPlaced` |
 | GET | `/api/orders` | List the current Buyer's orders or orders assigned to the current Seller's stores | 200, 401, 403 | |
 | GET | `/api/orders/{order_id}` | Get an order and its items as the Buyer or the Seller of the assigned store | 200, 401, 403, 404, 422 | |
-| POST | `/api/orders/{order_id}/complete` | Hand over a `reserved` order as the Seller of the assigned store | 200, 401, 403, 404, 409, 422 | `OrderCompleted` |
+| POST | `/api/orders/{order_id}/complete` | Hand over a `reserved` order as the Seller of the assigned store. A card order must be paid first (`409` otherwise) | 200, 401, 403, 404, 409, 422 | `OrderCompleted` |
 | GET | `/api/orders/{order_id}/receipt` | Read a completed order's receipt as its Buyer or the Seller of the assigned store | 200, 401, 403, 404, 409, 422 | |
 | POST | `/api/orders/{order_id}/cancel` | Cancel a `placed` or `reserved` order as its Buyer or the Seller of the assigned store | 200, 401, 403, 404, 409, 422 | `OrderCancelled` |
+
+**Payments (mock, no real card is charged).** Send `"payment": {"method": "pickup"}` to pay the seller at pickup, or `"payment": {"method": "card", "cardNumber": "4242 4242 4242 4242", "expiry": "12/28", "cvc": "123"}` to pay by card. Invalid card details (number that fails the Luhn check, past expiry, CVC not 3–4 digits) return `400` before the order is saved. The API keeps only the card brand and last four digits. After the stock is reserved, the payment consumer charges the card and publishes `PaymentSucceeded`, or `PaymentFailed` (order status `payment-failed`, stock released). Paid card orders are refunded if they are cancelled or expire.
+
+| Test card | Result |
+|---|---|
+| `4242 4242 4242 4242` | Approved |
+| `4000 0000 0000 0002` | Declined: "Your card was declined" |
+| `4000 0000 0000 9995` | Declined: "Insufficient funds" |
+| Any other valid card number | Approved |
+
+Order responses include `payment`: `method` (`card` or `pickup`), `status` (`pending`, `paid`, `declined`, `refunded`, `cancelled` (never charged) or `pay_at_pickup`), `cardBrand`, `cardLast4` and `failureReason` (`null` for orders placed before payments were recorded). Receipts include `paymentStatus` (`paid`, `paid_at_pickup`, or `unrecorded` for older orders), `paymentMethod`, `cardBrand` and `cardLast4`.
 
 ## 7. Notification and Event APIs
 
@@ -164,3 +175,5 @@ Only an existing Admin may create another Admin through the API. Admin creation 
 |---|---|---|---|---|
 | GET | `/api/cart` | Load the authenticated buyer's saved cart | 200, 401, 403 | |
 | PUT | `/api/cart` | Replace the authenticated buyer's saved cart | 200, 401, 403, 404, 422 | |
+
+The frontend restores the buyer's cart on sign-in and saves additions, quantity changes, and removals. Guest carts are merged on sign-in, keeping the higher quantity for products present in both carts. Checkout submits one order per store. Order creation removes purchased quantities from the saved cart in the same transaction. Unavailable products remain visible for removal.

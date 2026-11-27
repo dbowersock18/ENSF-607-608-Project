@@ -18,6 +18,10 @@ class EventName(StrEnum):
     ORDER_COMPLETED = "OrderCompleted"
     ORDER_CANCELLED = "OrderCancelled"
     ORDER_EXPIRED = "OrderExpired"
+    # Published by the payment consumer after charging a card order whose stock is reserved.
+    # PaymentFailed makes the inventory consumer release the stock again.
+    PAYMENT_SUCCEEDED = "PaymentSucceeded"
+    PAYMENT_FAILED = "PaymentFailed"
     ITEM_REQUEST_CREATED = "ItemRequestCreated"
     ITEM_REQUEST_MATCHED = "ItemRequestMatched"
     # Published by the worker's best-before check when an in-stock product is close to

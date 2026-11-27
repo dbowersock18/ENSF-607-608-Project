@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, reactive } from 'vue'
+import { API_BASE } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 import { storeToRefs } from 'pinia'
 import { useMarketStore } from '@/stores/market'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { RouterLink } from 'vue-router'
 import { money, formatDate } from '@/utils/format'
+import { bestBeforeLabel } from '@/utils/bestBefore'
+import { paymentLabel } from '@/utils/payments'
 
 const authStore = useAuthStore()
 const marketStore = useMarketStore()
@@ -89,7 +92,7 @@ onMounted(async () => {
   ])
 
   const response = await fetch(
-    'http://127.0.0.1:8000/api/stores/mine',
+    `${API_BASE}/api/stores/mine`,
     {
       headers: {
         Accept: 'application/json',
@@ -360,6 +363,7 @@ async function handleDeactivatePromotion(
                 <th>Listing Reference</th>
                 <th>Available</th>
                 <th>Price</th>
+                <th>Expires</th>
                 <th>Status</th>
                 <th>Promotion</th>
               </tr>
@@ -385,8 +389,16 @@ async function handleDeactivatePromotion(
                 </td>
 
                 <td>
+                  <template v-if="product.bestBefore">
+                    <time :datetime="product.bestBefore">{{ formatDate(product.bestBefore) }}</time>
+                    <div>{{ bestBeforeLabel(product.bestBefore) }}</div>
+                  </template>
+                  <span v-else>Not set</span>
+                </td>
+
+                <td>
                   <StatusBadge v-if="product.isPastBestBefore" status="critical"
-                    label="Past best-before" title="Hidden from buyers and can no longer be ordered" />
+                    label="Expired" title="Hidden from buyers and can no longer be ordered" />
                   <StatusBadge v-else :status="Number(product.quantityAvailable) > 0
                       ? 'good'
                       : 'warning'
@@ -451,7 +463,7 @@ async function handleDeactivatePromotion(
               </tr>
 
               <tr v-if="inventory.length === 0">
-                <td colspan="6" class="empty">
+                <td colspan="7" class="empty">
                   No inventory found.
                 </td>
               </tr>
@@ -606,7 +618,7 @@ product,
                           </label>
 
                           <label>
-                            Best before (optional)
+                            Expires (optional)
                             <input v-model="product.bestBefore" type="date" />
                           </label>
 
@@ -922,6 +934,7 @@ product,
                       Number(order.totalAmount)
                     )
                   }}
+                  <div v-if="order.payment" class="payment-note">{{ paymentLabel(order.payment) }}</div>
                 </td>
 
                 <td>
@@ -964,6 +977,13 @@ product,
 
 
 <style scoped>
+.payment-note {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
 .tiles {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-bottom: 16px;

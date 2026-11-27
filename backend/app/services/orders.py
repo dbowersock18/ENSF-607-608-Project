@@ -8,7 +8,10 @@ from app.repositories import billing as billing_repo
 from app.repositories import products as products_repo
 from app.repositories import stores as stores_repo
 from app.repositories import orders as orders_repo
+from app.repositories import shopping_carts as carts_repo
 from app.repositories import deliveries as deliveries_repo
+from app.repositories import payments as payments_repo
+from app.services import payment_gateway
 from app.schemas.orders import OrderCreate
 from app.services.errors import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 
@@ -31,7 +34,15 @@ def add_items(connection, order):
         pickup["status"] = PICKUP_STATUS_BY_ORDER_STATUS[order["status"]]
 
     order["delivery"] = pickup
+    order["payment"] = public_payment(payments_repo.get_payment(connection, order["id"]))
     return order
+
+
+def public_payment(payment):
+    # What buyers, sellers and admins see: never the gateway token.
+    if payment is None:
+        return None
+    return {key: payment[key] for key in ("method", "status", "card_brand", "card_last4", "failure_reason")}
 
 
 def order_payload(order, seller_user_id):
@@ -69,8 +80,17 @@ def order_store_id(connection, data: OrderCreate):
 def place_order(data: OrderCreate, bus: EventBus, user):
     # Record the order as "placed". Stock is not checked here: the inventory consumer
     # handles the OrderPlaced event and decides whether the order can be reserved.
+    # Card payments are only checked here; the payment consumer charges the card once the
+    # stock is reserved (see app/events/handlers/payments.py).
+    payment = data.payment
+    card = None
+    if payment is not None and payment.method == "card":
+        # Fails before anything is saved if the card details are invalid.
+        card = payment_gateway.tokenize(payment.card_number, payment.expiry, payment.cvc)
+
     with engine.begin() as connection:
-        if not orders_repo.buyer_exists(connection, user["id"]):
+        # Cart saves and checkout share this lock so purchased items are removed safely.
+        if not carts_repo.lock_buyer(connection, user["id"]):
             raise NotFoundError("Buyer not found")
 
         store_id = order_store_id(connection, data)
@@ -129,12 +149,23 @@ def place_order(data: OrderCreate, bus: EventBus, user):
                 item["quantity"], item["unit_price"], item["unit"],
             )
 
+        if card is not None:
+            payments_repo.insert_payment(
+                connection, order_id, "card", "pending", card.brand, card.last4, card.token,
+            )
+        else:
+            payments_repo.insert_payment(connection, order_id, "pickup", "pay_at_pickup")
+
+        carts_repo.remove_ordered_items(connection, user["id"], data.items)
         order = orders_repo.get_order(connection, order_id)
         add_items(connection, order)
 
     bus.publish(Event(
         name=EventName.ORDER_PLACED,
-        payload=order_payload(order, store["seller_user_id"]),
+        payload={
+            **order_payload(order, store["seller_user_id"]),
+            "payment_method": "card" if card is not None else "pickup",
+        },
     ))
 
     return order
@@ -179,8 +210,20 @@ def get_receipt(order_id, user):
     if receipt is None:
         raise NotFoundError("Receipt not found")
 
+    payment = order["payment"]
+    if payment is None:
+        payment_details = {"payment_status": "unrecorded"}
+    else:
+        payment_details = {
+            "payment_status": "paid" if payment["method"] == "card" else "paid_at_pickup",
+            "payment_method": payment["method"],
+            "card_brand": payment["card_brand"],
+            "card_last4": payment["card_last4"],
+        }
+
     return {
         **receipt,
+        **payment_details,
         "buyer_name": order["buyer_name"],
         "store_id": order["store_id"],
         "items": order["items"],
@@ -202,6 +245,11 @@ def complete_order(order_id, user, bus: EventBus):
 
         if order["status"] != "reserved":
             raise ConflictError(f"Only reserved orders can be completed; this order is {order['status']}")
+
+        # A card order can only be handed over once the payment consumer has charged it.
+        payment = payments_repo.get_payment(connection, order_id)
+        if payment is not None and payment["method"] == "card" and payment["status"] != "paid":
+            raise ConflictError("The card payment for this order has not gone through yet")
 
         if deliveries_repo.get_pickup(connection, order_id) is None:
             if not deliveries_repo.insert_pickup(connection, order_id, order["store_id"]):

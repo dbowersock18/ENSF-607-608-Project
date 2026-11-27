@@ -66,6 +66,21 @@ class UserOutput(BaseModel):
     role: Literal["buyer", "seller", "admin"]
     is_admin: bool = False
 
+
+# Input model for updating the current user's email.
+class EmailUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr | None = Field(max_length=254)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value):
+        if isinstance(value, str):
+            return value.strip().lower() or None
+
+        return value
+
 # Input model for registering a seller together with their first store.
 class SellerRegisterInput(RegisterInput):
     # Always a seller; sending "role": "seller" is allowed but not required.
@@ -403,6 +418,44 @@ def login(data: LoginInput):
     responses={401: {"description": "Invalid or expired token"}},)
 def me(user: dict = Depends(get_current_user)):
     return user
+
+
+# Update the current user's email address.
+@router.patch("/users/me", response_model=UserOutput,
+    responses={
+        401: {"description": "Invalid or expired token"},
+        409: {"description": "Email is already registered"},
+    },
+)
+def update_email(
+    data: EmailUpdate,
+    user: dict = Depends(get_current_user),
+):
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text("""
+                    UPDATE users
+                    SET email = :email
+                    WHERE id = :user_id
+                """),
+                {
+                    "email": data.email,
+                    "user_id": user["id"],
+                },
+            )
+
+    except IntegrityError as error:
+        conflict = duplicate_account_error(error)
+        if conflict:
+            raise conflict from None
+
+        raise
+
+    return {
+        **user,
+        "email": data.email,
+    }
 
 # Get the current buyer profile from the JWT token in the Authorization header, and return the buyer information.
 @router.get("/buyers/me", response_model=BuyerOutput,

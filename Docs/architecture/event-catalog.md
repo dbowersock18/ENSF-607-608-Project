@@ -18,11 +18,13 @@ Defined in `backend/app/events/definitions.py`. Subscriptions are in `backend/ap
 | ----- | -------- | ------------------------- |
 | ListingCreated | `POST /api/listings` | notifications, item request matching |
 | OrderPlaced | `POST /api/orders` | inventory (reserve), notifications |
-| OrderReserved | inventory consumer | notifications |
-| OrderRejected | inventory consumer | notifications |
+| OrderReserved | inventory consumer | payments (charge card orders), notifications |
+| PaymentSucceeded | payment consumer | notifications |
+| PaymentFailed | payment consumer | inventory (return reserved stock), notifications |
+| OrderRejected | inventory consumer | payments (cancel the uncharged card payment), notifications |
 | OrderCompleted | `POST /api/orders/{id}/complete` | inventory (remove reserved stock), notifications |
-| OrderCancelled | `POST /api/orders/{id}/cancel` | inventory (return reserved stock), notifications |
-| OrderExpired | worker's reservation expiry check (every 30 s) | inventory (return reserved stock), notifications |
+| OrderCancelled | `POST /api/orders/{id}/cancel` | inventory (return reserved stock), payments (refund), notifications |
+| OrderExpired | worker's reservation expiry check (every 30 s) | inventory (return reserved stock), payments (refund), notifications |
 | ItemRequestCreated | `POST /api/item-requests` | notifications |
 | ItemRequestMatched | item request matching consumer | notifications |
 | ProductNearBestBefore | worker's best-before check (every 5 min) | notifications |
@@ -30,9 +32,11 @@ Defined in `backend/app/events/definitions.py`. Subscriptions are in `backend/ap
 
 ## Order payload
 
-All seven order events carry the same fields, built by `order_payload()` in `services/orders.py`:
+All order and payment events carry the same fields, built by `order_payload()` in `services/orders.py`:
 
 `order_id`, `buyer_user_id`, `buyer_name`, `store_id`, `seller_user_id`, `total_amount`
+
+`OrderPlaced`, and the `OrderReserved` and payment events that follow it, also carry `payment_method` (`card` or `pickup`). Card details are never put in an event.
 
 The buyer and seller ids tell the notification consumer who to notify. Consumers read order items and stock from the database.
 
@@ -64,7 +68,27 @@ Stock was available and is now reserved. The order status is `reserved` and `ord
 | - | - |
 | Producer | `events/handlers/inventory.py` → `reserve_stock()` |
 | Payload | order payload |
-| Consumers | **notifications**: buyer ("reserved for pickup") and seller ("ready for pickup") |
+| Consumers | **payments** (`handlers/payments.py` → `charge_reserved_order()`): for card orders, charges the card through the mock gateway and publishes `PaymentSucceeded` or `PaymentFailed`; pay-at-pickup orders are skipped · **notifications**: for pay-at-pickup orders, buyer ("reserved for pickup") and seller ("ready for pickup"). Card orders are confirmed by `PaymentSucceeded` instead |
+
+## PaymentSucceeded
+
+The card for a reserved order was charged. The payment status is `paid`; the order stays `reserved` and can now be completed.
+
+| | |
+| - | - |
+| Producer | `events/handlers/payments.py` → `charge_reserved_order()` |
+| Payload | order payload |
+| Consumers | **notifications**: buyer ("paid and confirmed, pick up within one hour") and seller ("paid and ready for pickup") |
+
+## PaymentFailed
+
+The card for a reserved order was declined. The payment status is `declined` and the order status `payment-failed`.
+
+| | |
+| - | - |
+| Producer | `events/handlers/payments.py` → `charge_reserved_order()` |
+| Payload | order payload + `reason` (e.g. "Your card was declined", "Insufficient funds") |
+| Consumers | **inventory** (`release_unpaid_stock()`): returns the reserved stock to available (the compensating action that undoes the reservation) · **notifications**: buyer ("payment declined, try another card") and seller ("cancelled: payment declined, stock back on sale") |
 
 ## OrderRejected
 
@@ -82,7 +106,7 @@ The seller handed over a reserved order. The order status is `completed`.
 
 | | |
 | - | - |
-| Producer | `services/orders.py` → `complete_order()`, called by `POST /api/orders/{id}/complete` (seller of the store; order must be `reserved`, otherwise `409`) |
+| Producer | `services/orders.py` → `complete_order()`, called by `POST /api/orders/{id}/complete` (seller of the store; order must be `reserved`, and a card order must be paid, otherwise `409`) |
 | Payload | order payload |
 | Consumers | **inventory** (`remove_completed_stock()`): removes the reserved quantities from the inventory and sets `stock_reserved` to `FALSE` · **notifications**: buyer |
 
@@ -94,7 +118,7 @@ The buyer or the seller cancelled an order that was `placed` or `reserved`. The 
 | - | - |
 | Producer | `services/orders.py` → `cancel_order()`, called by `POST /api/orders/{id}/cancel` (the order's buyer or the store's seller; otherwise `409` or `403`) |
 | Payload | order payload, plus `cancelled_by` (`buyer` or `seller`) and `reason` |
-| Consumers | **inventory** (`release_cancelled_stock()`): if the order held reserved stock, moves it back to available · **notifications**: the other party (seller if the buyer cancelled, and vice versa) |
+| Consumers | **inventory** (`release_cancelled_stock()`): if the order held reserved stock, moves it back to available · **payments** (`cancel_payment()`): refunds a paid card payment, or cancels one not charged yet · **notifications**: the other party (seller if the buyer cancelled, and vice versa); the buyer's message says when their card payment will be refunded |
 
 If an order is cancelled while still `placed`, the late `OrderPlaced` is ignored by the inventory consumer, so no stock is ever reserved for it.
 
@@ -106,7 +130,7 @@ A reserved order was not picked up within one hour. The order status is `expired
 | - | - |
 | Producer | the worker's expiry check (`process_expired_reservations()` in `backend/worker/main.py`), which runs every 30 seconds and calls `services/orders.py` → `expire_order()` for each reserved order whose `reservation_expires_at` has passed |
 | Payload | order payload, plus `reason` |
-| Consumers | **inventory** (`release_expired_stock()`): moves the reserved stock back to available · **notifications**: buyer and seller |
+| Consumers | **inventory** (`release_expired_stock()`): moves the reserved stock back to available · **payments** (`cancel_payment()`): refunds a paid card payment · **notifications**: buyer (with a refund note for card orders) and seller |
 
 The deadline is set by the inventory consumer when it reserves stock (`reservation_expires_at` = reservation time + 1 hour, UTC). `expire_order()` re-checks the status and deadline under a row lock, so an order that was completed or cancelled at the last moment is not expired. Each order is expired separately, so one failure does not stop the others.
 
@@ -162,7 +186,9 @@ Who is notified for each event:
 | ----- | ----- | --------- |
 | ListingCreated | | the listing's seller: "listing is live" |
 | OrderPlaced | "order received" | "new order" |
-| OrderReserved | "confirmed, pick up within one hour" | "ready for pickup" |
+| OrderReserved | "confirmed, pick up within one hour" (pay-at-pickup orders only) | "ready for pickup" (pay-at-pickup orders only) |
+| PaymentSucceeded | "paid and confirmed, pick up within one hour" | "paid and ready for pickup" |
+| PaymentFailed | "payment declined, try another card" | "cancelled: payment declined" |
 | OrderRejected | "could not be filled" + reason | "could not be filled" + reason |
 | OrderCompleted | "thanks for buying local" | "you handed over the order" |
 | OrderCancelled | confirmation if they cancelled, alert otherwise | confirmation if they cancelled, alert otherwise (both alerted if an admin cancelled) |
@@ -180,6 +206,8 @@ RabbitMQ may deliver an event more than once, so every consumer is safe to run t
 | Consumer | How duplicates are ignored |
 | -------- | -------------------------- |
 | inventory: reserve | only acts on orders whose status is still `placed` |
+| payments: charge | only charges orders still `reserved` whose card payment is still `pending` |
+| payments: cancel | only refunds payments that are `paid` (marking them `refunded`) and cancels ones still `pending` |
 | inventory: remove / return stock | only acts while `orders.stock_reserved` is `TRUE`, and sets it to `FALSE` in the same transaction. If the inventory holds less reserved stock than the order, it raises and rolls back instead of losing stock silently |
 | expiry check | `expire_order()` only expires orders still `reserved` and past their deadline |
 | best-before check | publishes with a fixed event id per product and date, then records the date in `products.best_before_alert_for` |

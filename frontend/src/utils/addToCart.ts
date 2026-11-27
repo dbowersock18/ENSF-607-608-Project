@@ -8,7 +8,9 @@ export async function addToCartWithFeedback(listingId: number): Promise<AddToCar
   const result = await useMarketStore().addToCart(listingId)
   const toasts = useToastStore()
 
-  if (result.status === 'sold-out') {
+  if (result.status === 'error') {
+    toasts.show('Cart unavailable', result.message, 'warning')
+  } else if (result.status === 'sold-out') {
     toasts.show(
       'No longer available',
       `Sorry, ${result.name} has sold out or is no longer for sale.`,

@@ -27,6 +27,14 @@ export interface Product {
     "quantityReserved": string
 }
 
+export interface OrderPayment {
+  method: 'card' | 'pickup'
+  status: 'pending' | 'paid' | 'declined' | 'refunded' | 'cancelled' | 'pay_at_pickup'
+  cardBrand: string | null
+  cardLast4: string | null
+  failureReason: string | null
+}
+
 export interface Order {
   orderId: number
   buyerName: string
@@ -40,6 +48,8 @@ export interface Order {
   updatedAt: string
   reservedAt: string | null
   reservationExpiresAt: string | null
+  // Missing for orders placed before payments were recorded.
+  payment?: OrderPayment | null
 }
 
 export type ItemRequest = {

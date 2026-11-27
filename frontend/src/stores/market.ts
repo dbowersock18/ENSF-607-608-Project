@@ -1,4 +1,4 @@
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { defineStore } from 'pinia'
 import {
   type Product,
@@ -154,6 +154,7 @@ export type AddToCartResult =
   | { status: 'limit'; name: string; unit: string; available: number }
   // Sold out, removed by the seller, or past its best-before date.
   | { status: 'sold-out'; name: string }
+  | { status: 'error'; message: string }
 
 export type SellerListing = {
   id: number
@@ -203,7 +204,7 @@ export function salePrice(listing: Product): number {
 Fetches the Listing from the database, based on Fast API
 */
 async function fetchListingsFromApi(): Promise<Product[]> {
-  const res = await fetch('http://127.0.0.1:8000/api/products', {
+  const res = await fetch(`${API_BASE}/api/products`, {
     headers: { accept: '*/*' },
   })
 
@@ -240,7 +241,7 @@ export const useMarketStore = defineStore('market', () => {
 
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/promotions',
+        `${API_BASE}/api/promotions`,
         {
           method: 'GET',
           headers: {
@@ -303,7 +304,7 @@ export const useMarketStore = defineStore('market', () => {
 
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/promotions',
+        `${API_BASE}/api/promotions`,
         {
           method: 'POST',
           headers: {
@@ -373,7 +374,7 @@ export const useMarketStore = defineStore('market', () => {
 
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/promotions/${promotionId}`,
+        `${API_BASE}/api/promotions/${promotionId}`,
         {
           method: 'PATCH',
           headers: {
@@ -443,7 +444,7 @@ export const useMarketStore = defineStore('market', () => {
 
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/promotions/${promotionId}`,
+        `${API_BASE}/api/promotions/${promotionId}`,
         {
           method: 'DELETE',
           headers: {
@@ -512,7 +513,7 @@ export const useMarketStore = defineStore('market', () => {
     sellerListingsError.value = null
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/listings/mine',
+        `${API_BASE}/api/listings/mine`,
         {
           method: 'GET',
           headers: {
@@ -573,7 +574,7 @@ export const useMarketStore = defineStore('market', () => {
       console.log('PATCH listing payload:', update)
 
       const response = await fetch(
-        `http://127.0.0.1:8000/api/listings/${listingId}`,
+        `${API_BASE}/api/listings/${listingId}`,
         {
           method: 'PATCH',
           headers: {
@@ -635,7 +636,7 @@ export const useMarketStore = defineStore('market', () => {
     sellerListingsError.value = null
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/listings/${listingId}`,
+        `${API_BASE}/api/listings/${listingId}`,
         {
           method: 'DELETE',
           headers: {
@@ -689,7 +690,7 @@ export const useMarketStore = defineStore('market', () => {
     }
 
     const response = await fetch(
-      `http://127.0.0.1:8000/api/products/${productId}`,
+      `${API_BASE}/api/products/${productId}`,
       {
         method: 'PATCH',
         headers: {
@@ -738,7 +739,7 @@ export const useMarketStore = defineStore('market', () => {
 
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/buyers/me',
+        `${API_BASE}/api/buyers/me`,
         {
           method: 'GET',
           headers: {
@@ -802,7 +803,7 @@ export const useMarketStore = defineStore('market', () => {
 
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/buyers/me',
+        `${API_BASE}/api/buyers/me`,
         {
           method: 'PUT',
           headers: {
@@ -861,7 +862,7 @@ export const useMarketStore = defineStore('market', () => {
     sellerStoreError.value = null
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/stores/mine',
+        `${API_BASE}/api/stores/mine`,
         {
           method: 'GET',
           headers: {
@@ -914,7 +915,7 @@ export const useMarketStore = defineStore('market', () => {
 
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/sellers/me',
+        `${API_BASE}/api/sellers/me`,
         {
           method: 'PUT',
           headers: {
@@ -978,7 +979,7 @@ export const useMarketStore = defineStore('market', () => {
 
   try {
     const response = await fetch(
-      `http://127.0.0.1:8000/api/reviews?storeId=${storeId}`,
+      `${API_BASE}/api/reviews?storeId=${storeId}`,
       {
         method: 'GET',
         headers: {
@@ -1027,7 +1028,7 @@ export const useMarketStore = defineStore('market', () => {
     reviewsError.value = null
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/admin/reviews/${reviewId}`,
+        `${API_BASE}/api/admin/reviews/${reviewId}`,
         {
           method: 'DELETE',
           headers: {
@@ -1083,7 +1084,7 @@ export const useMarketStore = defineStore('market', () => {
     usersError.value = null
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/admin/users',
+        `${API_BASE}/api/admin/users`,
         {
           method: 'GET',
           headers: {
@@ -1125,7 +1126,7 @@ export const useMarketStore = defineStore('market', () => {
     usersError.value = null
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/admin/users/${userId}/status`,
+        `${API_BASE}/api/admin/users/${userId}/status`,
         {
           method: 'PATCH',
           headers: {
@@ -1183,7 +1184,7 @@ export const useMarketStore = defineStore('market', () => {
     eventError.value = null
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/events',
+        `${API_BASE}/api/events`,
         {
           method: 'GET',
           headers: {
@@ -1234,7 +1235,7 @@ export const useMarketStore = defineStore('market', () => {
       return
     }
     const response = await fetch(
-      'http://127.0.0.1:8000/api/orders',
+      `${API_BASE}/api/orders`,
       {
         method: 'GET',
         headers: {
@@ -1267,7 +1268,7 @@ export const useMarketStore = defineStore('market', () => {
     }
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/orders/${orderId}/complete`,
+        `${API_BASE}/api/orders/${orderId}/complete`,
         {
           method: 'POST',
           headers: {
@@ -1312,7 +1313,7 @@ export const useMarketStore = defineStore('market', () => {
     orderError.value = null
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/orders/${orderId}/cancel`,
+        `${API_BASE}/api/orders/${orderId}/cancel`,
         {
           method: 'POST',
           headers: {
@@ -1370,7 +1371,7 @@ async function loadOpenRequests() {
 
   try {
     const response = await fetch(
-      'http://127.0.0.1:8000/api/item-requests',
+      `${API_BASE}/api/item-requests`,
       {
         method: 'GET',
         headers: {
@@ -1439,7 +1440,7 @@ async function loadOpenRequests() {
     requestError.value = null
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/item-requests/mine',
+        `${API_BASE}/api/item-requests/mine`,
         {
           method: 'GET',
           headers: {
@@ -1485,7 +1486,7 @@ async function loadOpenRequests() {
     requestError.value = null
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/item-requests/${requestId}`,
+        `${API_BASE}/api/item-requests/${requestId}`,
         {
           method: 'PATCH',
           headers: {
@@ -1529,7 +1530,7 @@ async function loadOpenRequests() {
       throw new Error('User must be logged in to create a store.')
     }
     const response = await fetch(
-      'http://127.0.0.1:8000/api/stores',
+      `${API_BASE}/api/stores`,
       {
         method: 'POST',
         headers: {
@@ -1568,7 +1569,7 @@ async function loadOpenRequests() {
 
     try {
       const response = await fetch(
-        `http://127.0.0.1:8000/api/item-requests/${requestId}`,
+        `${API_BASE}/api/item-requests/${requestId}`,
         {
           method: 'DELETE',
           headers: {
@@ -1610,8 +1611,117 @@ async function loadOpenRequests() {
       requestLoading.value = false
     }
   }
-  // Cart lives in memory only until orders are sent to the API.
   const cart = ref<{ listingId: number; quantity: number }[]>([])
+
+  const cartAuth = useAuthStore()
+  const cartLoading = ref(false)
+  const cartSaving = ref(false)
+  const cartReady = ref(false)
+  const cartError = ref('')
+  const cartCheckingOut = ref(false)
+  let cartSession = 0
+  let cartWrites = Promise.resolve()
+  let guestCartToMerge: typeof cart.value = []
+
+  type SavedCart = { items: { productId: number; quantity: string | number }[] }
+
+  async function cartRequest(token: string, items?: SavedCart['items']): Promise<SavedCart> {
+    const response = await fetch(`${API_BASE}/api/cart`, {
+      method: items === undefined ? 'GET' : 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      ...(items === undefined ? {} : { body: JSON.stringify({ items }) }),
+    })
+    const body = await response.json()
+    if (!response.ok) {
+      throw new Error(typeof body.detail === 'string' ? body.detail : 'Could not save or load your cart.')
+    }
+    return body
+  }
+
+  async function loadCart(guestItems: typeof cart.value = guestCartToMerge) {
+    const token = cartAuth.token
+    const session = cartSession
+    if (!token || cartAuth.user?.role !== 'buyer') return
+    cartLoading.value = true
+    cartReady.value = false
+    cartError.value = ''
+    try {
+      const saved = await cartRequest(token)
+      const merged = new Map(saved.items.map((item) => [item.productId, Number(item.quantity)]))
+      // Keep the higher quantity when the guest and saved carts contain the same product.
+      for (const item of guestItems) {
+        merged.set(item.listingId, Math.max(merged.get(item.listingId) ?? 0, item.quantity))
+      }
+      const productResponse = await fetch(`${API_BASE}/api/products`)
+      if (!productResponse.ok) throw new Error('Could not load the products in your cart.')
+      const availableProducts: Product[] = await productResponse.json()
+      if (session !== cartSession) return
+      products.value = availableProducts
+      cart.value = [...merged].map(([listingId, quantity]) => ({ listingId, quantity }))
+      cartReady.value = true
+      guestCartToMerge = []
+      if (guestItems.length) saveCart()
+    } catch (cause) {
+      if (session === cartSession) {
+        cartError.value = cause instanceof Error ? cause.message : 'Could not load your saved cart.'
+      }
+    } finally {
+      if (session === cartSession) cartLoading.value = false
+    }
+  }
+
+  function saveCart() {
+    const token = cartAuth.token
+    const session = cartSession
+    if (!token || cartAuth.user?.role !== 'buyer' || !cartReady.value) return
+    const items = cart.value.map((item) => ({ productId: item.listingId, quantity: item.quantity }))
+    cartSaving.value = true
+    const write = cartWrites.then(async () => {
+      if (session !== cartSession) return
+      try {
+        await cartRequest(token, items)
+        if (session === cartSession) cartError.value = ''
+      } catch (cause) {
+        if (session === cartSession) {
+          cartError.value = cause instanceof Error ? cause.message : 'Could not save your cart.'
+        }
+      }
+    })
+    cartWrites = write
+    void write.then(() => {
+      if (session === cartSession && cartWrites === write) cartSaving.value = false
+    })
+  }
+
+  async function finishCartSaves() {
+    await cartWrites
+    if (!cartReady.value || cartError.value) {
+      throw new Error(cartError.value || 'Your cart is still loading.')
+    }
+  }
+
+  // The order API removes these products from the saved cart in its transaction.
+  function removeOrderedItems(productIds: number[]) {
+    cart.value = cart.value.filter((item) => !productIds.includes(item.listingId))
+  }
+
+  watch(() => cartAuth.token, (token, previousToken) => {
+    const guestItems = previousToken ? [] : [...cart.value]
+    guestCartToMerge = guestItems
+    cartSession += 1
+    cartCheckingOut.value = false
+    cartWrites = Promise.resolve()
+    cartSaving.value = false
+    cartLoading.value = false
+    cartError.value = ''
+    cart.value = []
+    cartReady.value = !token || cartAuth.user?.role !== 'buyer'
+    if (token && cartAuth.user?.role === 'buyer') void loadCart(guestItems)
+  }, { immediate: true, flush: 'sync' })
+
+  const unavailableCartItems = computed(() => cart.value.filter((item) =>
+    !products.value.some((product) => product.id === item.listingId),
+  ))
 
   const cartCount = computed(() => cart.value.reduce((n, item) => n + item.quantity, 0))
   const cartTotal = computed(() =>
@@ -1662,14 +1772,21 @@ async function loadOpenRequests() {
 
   /** Adds one unit of a product to the cart, checking the current stock first. */
   async function addToCart(listingId: number): Promise<AddToCartResult> {
+    if (cartCheckingOut.value) return { status: 'error', message: 'Wait for checkout to finish before changing the cart.' }
+    if (!cartReady.value) return { status: 'error', message: 'Load your saved cart before adding products.' }
+    const session = cartSession
     const product = await refreshProduct(listingId)
+    if (session !== cartSession) return { status: 'error', message: 'Your account changed. Please try again.' }
+    if (cart.value.length >= 50 && !cart.value.some((item) => item.listingId === listingId)) {
+      return { status: 'error', message: 'A saved cart can contain up to 50 different products.' }
+    }
     const available = product ? parseFloat(product.quantityAvailable) || 0 : 0
     const inCart = cart.value.find((item) => item.listingId === listingId)?.quantity ?? 0
 
     if (!product || available <= 0) {
       // Nothing left: take it out of the cart too, so checkout does not fail later.
       if (product) setCartQuantity(listingId, 0)
-      else cart.value = cart.value.filter((item) => item.listingId !== listingId)
+      else setCartQuantity(listingId, 0)
       return { status: 'sold-out', name: product?.name ?? 'This product' }
     }
     if (inCart >= available) {
@@ -1683,6 +1800,12 @@ async function loadOpenRequests() {
 
   /** Sets a cart line's quantity, capped at the stock available; 0 removes it. */
   function setCartQuantity(listingId: number, quantity: number) {
+    if (!cartReady.value || cartCheckingOut.value) return
+    if (quantity <= 0) {
+      cart.value = cart.value.filter((item) => item.listingId !== listingId)
+      saveCart()
+      return
+    }
     const listing = products.value.find((l) => l.id === listingId)
     if (!listing) return
     const available = parseFloat(listing.quantityAvailable) || 0
@@ -1699,6 +1822,7 @@ async function loadOpenRequests() {
     } else {
       cart.value.push({ listingId, quantity: capped })
     }
+    saveCart()
   }
 
 
@@ -1825,6 +1949,16 @@ openRequestsLoading,
 openRequestsError,
 loadOpenRequests,
     cart,
+    cartCheckingOut,
+    cartLoading,
+    cartSaving,
+    cartReady,
+    cartError,
+    unavailableCartItems,
+    loadCart,
+    saveCart,
+    finishCartSaves,
+    removeOrderedItems,
     cartCount,
     cartTotal,
     cartItems,
