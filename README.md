@@ -30,7 +30,7 @@ The system is a web application built on an **event-driven architecture**.
 ```
 Vue frontend ──HTTP──▶ FastAPI (producer) ──event──▶ RabbitMQ (broker) ──▶ Worker (consumer) ──▶ action / DB update
                             │                                                     │
-                            └─────────────────────── MySQL ──────────────────────┘
+                            └─────────────────────── MySQL ───────────────-───────┘
 ```
 
 | Role             | Component                                            |
