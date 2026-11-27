@@ -5,6 +5,7 @@ import { RouterLink } from 'vue-router'
 import {useMarketStore, type CheckoutResult } from '@/stores/market'
 import { API_BASE } from '@/api/client'
 import { money } from '@/utils/format'
+import { bestBeforeLabel } from '@/utils/bestBefore'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePreferencesStore } from '@/stores/preferences'
@@ -238,6 +239,10 @@ function tryAgain() {
           <li v-for="item in cartItems" :key="item.listingId" class="item">
             <div class="info">
               <strong>{{ item.listing.name }}</strong>
+              <span v-if="item.listing.bestBefore">
+                {{ bestBeforeLabel(item.listing.bestBefore) }}
+                (<time :datetime="item.listing.bestBefore">{{ item.listing.bestBefore }}</time>)
+              </span>
              <span class="store">
               {{ storeNames[item.listing.listingId] ?? 'Store details unavailable' }}
             </span>
