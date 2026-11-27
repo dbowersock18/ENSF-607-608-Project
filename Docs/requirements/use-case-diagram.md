@@ -1,7 +1,5 @@
 # Use Case Diagram: Virtual Farmers Market
 
-> **Status:** draft prepared with Claude Code from the implemented system, for the team to review and adapt before submission (see the AI section of the root README).
-
 Actors on the outside, use cases (rounded) inside the system boundary. The **Worker** is the system's background process: it consumes events from RabbitMQ and runs timed checks, so it acts on its own rather than for a user. Use case ids (UC-xx) map to the [requirements](requirements.md) and [user stories](user-stories.md).
 
 ```mermaid

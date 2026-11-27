@@ -101,7 +101,7 @@ def get_inventory_utilization(
 
     Admin: Marketplace-wide inventory.
     Seller: Inventory from the seller's own stores.
-    Buyer: Marketplace-wide inventory.
+    Buyer: no inventory data (an empty list).
     """
 
     try:

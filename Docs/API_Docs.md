@@ -17,6 +17,7 @@ See Details on URL: `http://localhost:8000/docs`
 | POST | `/api/auth/register/seller` | Register a Seller and create their first store in one transaction | 201, 409, 422 | |
 | POST | `/api/auth/login` | Log in | 200, 401, 422 | |
 | GET | `/api/users/me` | Get the current account | 200, 401 | |
+| PATCH | `/api/users/me` | Change the current account's email address (`{"email": ...}`; `null` removes it) | 200, 401, 409, 422 | |
 | GET | `/api/buyers/me` | Get own buyer profile | 200, 401, 403, 404 | |
 | PUT | `/api/buyers/me` | Save own buyer address | 200, 401, 403, 404, 422 | |
 | GET | `/api/sellers/me` | Get own seller profile | 200, 401, 403, 404 | |
@@ -32,6 +33,8 @@ See Details on URL: `http://localhost:8000/docs`
 | POST | `/api/stores` | Create a store for the current Seller | 201, 401, 403, 404, 422 | |
 | PATCH | `/api/stores/{store_id}` | Update a store owned by the current Seller | 200, 401, 403, 404, 422 | |
 | DELETE | `/api/stores/{store_id}` | Deactivate a store owned by the current Seller | 204, 401, 403, 404, 422 | |
+
+Stores have a name, optional description and a public pickup `address` with street and city (province and country default to AB and Canada). `POST /api/auth/register/seller` takes the usual account fields, an optional `display_name` (defaults to the store name) and a `store` object, e.g. `{"username": "green_acres", "password": "...", "store": {"name": "Green Acres Farm Stand", "address": {"street": "1 Farm Road", "city": "Calgary"}}}`; if any part fails, nothing is created. Deactivating a store hides its listings and blocks new listings and orders; orders already placed continue to be processed.
 
 ## 3. Listing APIs
 
@@ -57,6 +60,8 @@ Products accept an optional `bestBefore` date (`YYYY-MM-DD`) on creation, includ
 | POST | `/api/products` | Add a product and its initial inventory to an owned listing | 201, 401, 403, 404, 422 | |
 | PATCH | `/api/products/{product_id}` | Update a product owned by the current Seller | 200, 401, 403, 404, 422 | |
 | DELETE | `/api/products/{product_id}` | Deactivate a product owned by the current Seller | 204, 401, 403, 404, 422 | |
+
+Deactivating a product hides it from buyers and blocks new orders for it; orders already placed continue to be processed. `PATCH {"isActive": true}` reactivates it.
 
 ### Catalog parameters (`GET /api/products/catalog`)
 
@@ -87,7 +92,7 @@ All endpoints require a seller token; sellers can manage only promotions for the
 | PATCH | `/api/promotions/{id}` | Update `discountPercent` or `isActive` | 200, 401, 403, 404, 422 |
 | DELETE | `/api/promotions/{id}` | Deactivate an owned promotion | 204, 401, 403, 404, 422 |
 
-Product responses include `price` (original), `discountPercent` (zero without an active promotion), and `salePrice`. The same fields appear inside listings. Orders calculate their totals from `salePrice` and save that unit price; clients cannot set purchase prices. No dates or stacked discounts are supported in this version.
+Product responses include `price` (original), `discountPercent` (zero without an active promotion), and `salePrice`. The same fields appear inside listings. The sale unit price is rounded to cents; orders calculate their line totals from it and save it in `order_items.unit_price`, so later price or promotion changes do not affect existing orders. Clients cannot set purchase prices. No dates or stacked discounts are supported in this version.
 
 ## 6. Order APIs
 
@@ -141,7 +146,7 @@ Create with `storeId`, an integer `rating` from 1 to 5, and an optional `comment
 | GET | `/api/item-requests/mine` | List the current Buyer's requests, including fulfilled and cancelled requests | 200, 401, 403 | |
 | GET | `/api/item-requests/{request_id}` | Get an owned request as a Buyer, or an open request as a Seller | 200, 401, 403, 404, 422 | |
 | POST | `/api/item-requests` | Create a request as a Buyer | 201, 401, 403, 404, 422 | `ItemRequestCreated` |
-| PATCH | `/api/item-requests/{request_id}` | Update an owned request as a Buyer | 200, 401, 403, 404, 422 | |
+| PATCH | `/api/item-requests/{request_id}` | Update an owned request as a Buyer: item, description, quantity, unit, maximum price, or `status` (`fulfilled` or `open`) | 200, 401, 403, 404, 422 | |
 | DELETE | `/api/item-requests/{request_id}` | Cancel an owned request as a Buyer | 204, 401, 403, 404, 422 | |
 
 ## 10. Admin APIs
@@ -163,7 +168,6 @@ Only an existing Admin may create another Admin through the API. Admin creation 
 | GET | `/api/admin/listings` | List listings, including inactive records | 200, 401, 403 | |
 | PATCH | `/api/admin/listings/{listing_id}/status` | Activate or deactivate a listing | 200, 401, 403, 404, 422 | |
 | GET | `/api/admin/item-requests` | List all item requests across all users and statuses | 200, 401, 403 | |
-| PATCH | `/api/admin/listings/{listing_id}/status` | Activate or deactivate any listing | 200, 401, 403, 404, 422 | |
 | DELETE | `/api/admin/reviews/{review_id}` | Delete any review | 204, 401, 403, 404, 422 | |
 | GET | `/api/admin/orders` | List every order, newest first, with items, `storeName` and `sellerUserId`. Optional filters: `status`, `storeId`, `buyerUserId`; pagination: `limit` (1–500, default 100), `offset` | 200, 401, 403, 422 | |
 | GET | `/api/admin/orders/{order_id}` | Get any order | 200, 401, 403, 404, 422 | |
@@ -177,3 +181,14 @@ Only an existing Admin may create another Admin through the API. Admin creation 
 | PUT | `/api/cart` | Replace the authenticated buyer's saved cart | 200, 401, 403, 404, 422 | |
 
 The frontend restores the buyer's cart on sign-in and saves additions, quantity changes, and removals. Guest carts are merged on sign-in, keeping the higher quantity for products present in both carts. Checkout submits one order per store. Order creation removes purchased quantities from the saved cart in the same transaction. Unavailable products remain visible for removal.
+
+## 12. Report APIs
+
+Sustainability reports for SDG 12. Every report requires a buyer, seller or admin token, and the data returned depends on the signed-in user's role: admins see the whole marketplace, sellers see their own stores, and buyers see their own purchases. The role and user always come from the token, never from the request. See [Sustainability_Reports.md](Sustainability_Reports.md) for what each figure measures.
+
+| Method | Endpoint | Description | Status Codes | Event published |
+|---|---|---|---|---|
+| GET | `/api/reports/marketplace-activity` | Listings, orders, order value and quantities | 200, 401, 403 | |
+| GET | `/api/reports/food-recovery` | Quantities sold through completed orders, by product and unit | 200, 401, 403 | |
+| GET | `/api/reports/inventory-utilization` | Available and reserved stock with best-before dates (admins and sellers; buyers get an empty list) | 200, 401, 403 | |
+| GET | `/api/reports/regional-impact` | Completed sales grouped by store region | 200, 401, 403 | |

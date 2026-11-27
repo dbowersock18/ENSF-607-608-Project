@@ -8,7 +8,7 @@ A web marketplace where local farms and bakeries (sellers) list surplus and near
 - **reservations that expire:** food held for an order that is not picked up goes back on sale
 - **sustainability reports:** food recovered, inventory use, regional impact
 
-Related documents: [user stories](user-stories.md), [use case diagram](use-case-diagram.md), [event flows](../architecture/event-flow.md), [event catalogue](../architecture/event-catalog.md), [API reference](../API_Docs.md), [test plan](../TestPlan.md).
+Related documents: [user stories](user-stories.md), [use case diagram](use-case-diagram.md), [event flows](../architecture/event-flow.md), [event catalogue](../architecture/event-catalog.md), [API reference](../API_Docs.md), [test plan](../quality/TestPlan.md).
 
 **Actors:** Buyer, Seller, Admin, and the Worker (the system's background process that consumes events and runs timed checks).
 
@@ -34,6 +34,7 @@ Related documents: [user stories](user-stories.md), [use case diagram](use-case-
 | FR-16 | Admins can manage users, listings, reviews and orders (including cancelling any order) and view the log of every event. | `/api/admin/*`, `GET /api/events` | `OrderCancelled` | `test_admin_orders.py`, `admin.spec.ts` |
 | FR-17 | Every event that passes through the broker is recorded in an audit log, once, even if delivered more than once. | audit consumer | all | `test_order_flow.py`, `test_event_endpoints.py` |
 | FR-18 | Buyers can pay by card or at pickup. Card details are checked when the order is placed, and the card is charged only after the stock is reserved; a declined card cancels the order (`payment-failed`) and releases the stock. Paid card orders are refunded if cancelled or expired, and cannot be handed over until paid. Payments are simulated with test cards; no real card is charged. | `POST /api/orders` (`payment`), payment consumer | `PaymentSucceeded`, `PaymentFailed` | `test_payments.py`, `payments.spec.ts` |
+| FR-19 | Users can update their account details: any user can change their email address, buyers can update their profile and address, and sellers can update their profile. A new email must not already be in use. | `PATCH /api/users/me`, `PUT /api/buyers/me`, `PUT /api/sellers/me` | | `account.cy.ts` (E2E-USER-001) |
 
 ## Non-functional requirements
 
