@@ -19,12 +19,12 @@ As a **seller**, I want to create and edit my stores with a pickup address, so t
 - I can create, rename and deactivate only my own stores.
 - A deactivated store's products are no longer shown to buyers.
 
-**US-21 (FR-01, closest match): Update my profile** · *Should*
+**US-21 (FR-19): Update my profile** · *Should*
 As a **buyer or seller**, I want to update my account details, so that sellers and buyers have the right information to reach me.
 - I can change my email address.
-- As a buyer, I can save my address; as a seller, I can update my store's details.
+- As a buyer, I can save my address; as a seller, I can update my profile.
+- An email address already used by another account is rejected.
 - My changes are still there after I log out and back in.
-- *Note:* [requirements.md](requirements.md) has no requirement for profile updates yet; FR-01 is the closest match.
 
 ## Listing and buying food
 
@@ -51,7 +51,7 @@ As a **buyer**, I want to add products to a cart and see how many of each I have
 **US-06 (FR-06, FR-07): Place an order** · *Must*
 As a **buyer**, I want to place an order and quickly learn whether the food is reserved for me, so that I can go and pick it up.
 - The order is accepted immediately with status `placed`, at the current sale prices.
-- Within a few seconds, without reloading the page, it becomes `reserved` if every item is in stock, or `cancelled` with the reason if not, and I am notified either way.
+- Within a few seconds I am notified, without reloading the page, that it is `reserved` (every item is in stock) or `cancelled` with the reason.
 - The seller is notified of the new order.
 
 **US-07a (FR-08): Hand over an order** · *Must*
@@ -78,10 +78,13 @@ As a **seller**, I want reservations that are not picked up within an hour to ex
 - After one hour, a reserved order becomes `expired` and its stock is available again.
 - The buyer and seller are both notified.
 
-**US-22 (FR-08, FR-14): Follow my store's orders and reviews** · *Must*
-As a **seller**, I want to see the orders and reviews for my store in one place, so that I can prepare orders on time and learn from feedback.
-- My dashboard lists only orders for my store, with their status, and lets me complete them.
-- I can see the reviews buyers have left for my store.
+**US-22 (FR-08): Follow my store's orders** · *Must*
+As a **seller**, I want to see the orders for my store in one place, so that I can prepare them on time.
+- My dashboard lists only orders for my store, with their status and how they are paid, and lets me complete them.
+
+**US-23 (FR-14): See my store's reviews** · *Should*
+As a **seller**, I want to see the reviews buyers have left for my store, so that I can learn from their feedback.
+- My dashboard shows the rating and comment of each review of my store.
 
 ## Reducing food waste (SDG 12)
 
@@ -177,7 +180,7 @@ These were considered (some appear in the project proposal) but are not part of 
 
 ## Traceability
 
-Acceptance tests refer to the IDs in [UATTestResults.md](../UATTestResults.md). "—" means no acceptance test covers the story yet.
+Acceptance tests refer to the IDs in [UATTestResults.md](../quality/test-results/UATTestResults.md). "—" means no acceptance test covers the story yet.
 
 | Story | Title | Requirement | Priority | Acceptance tests |
 |---|---|---|---|---|
@@ -204,5 +207,6 @@ Acceptance tests refer to the IDs in [UATTestResults.md](../UATTestResults.md). 
 | US-18 | Pay by card | FR-18 | Should | — |
 | US-19 | See my orders | FR-06, FR-08 | Must | UAT-BUYER-001, UAT-13 |
 | US-20 | Manage my item requests | FR-12 | Should | UAT-15 |
-| US-21 | Update my profile | FR-01 (closest; no FR yet) | Should | UAT-USER-001 |
-| US-22 | Follow my store's orders and reviews | FR-08, FR-14 | Must | UAT-02 |
+| US-21 | Update my profile | FR-19 | Should | UAT-USER-001 |
+| US-22 | Follow my store's orders | FR-08 | Must | UAT-02 |
+| US-23 | See my store's reviews | FR-14 | Should | UAT-16 |
