@@ -2,13 +2,26 @@
 
 Group 3's term project for ENSF 607 (Software Design and Architecture) and ENSF 608 (Database Systems) at the University of Calgary.
 
-> **Project summary:** _TODO: one or two sentences on what the system does and who uses it._
+> **Virtual Farmers Market** is a web marketplace where local farms and bakeries sell surplus and near-best-before food, and buyers order it for pickup. Its event-driven backend reserves stock, expires unclaimed orders, warns sellers before food passes its best-before date and notifies everyone involved as things happen, so that more food is sold instead of wasted.
+
+**Live demo:** https://market.tanwafx.com (see [Usage](#usage) for demo accounts)
 
 ## UN Sustainable Development Goal
 
 **SDG 12: Responsible Consumption and Production**
 
-_TODO: explain how the system puts SDG 12 into practice, i.e. which features directly support responsible consumption or production and what impact the system measures._
+SDG 12 target 12.3 is to halve food waste. The system works towards it at the point where food is most often wasted: surplus at local producers that does not sell in time.
+
+| Feature | How it reduces food waste | Requirement |
+| --- | --- | --- |
+| **Best-before control** | Products are sellable until the end of their best-before day, then hidden from buyers and refused at checkout, so no one orders food past its date | FR-11 |
+| **Best-before warnings** | The worker warns sellers the day before a product's date and recommends a promotion, so it can still sell | FR-11 |
+| **Promotions** | Sellers discount surplus or near-date food; discounted products stand out in the marketplace and checkout charges the sale price | FR-10 |
+| **Reservations that expire** | Food reserved for an order that is not picked up within an hour goes back on sale instead of sitting in a bag | FR-09 |
+| **Item requests** | Buyers ask for food that is not listed; all sellers are told, and buyers are notified when a matching listing appears, so supply follows real demand | FR-12 |
+| **Sustainability reports** | Buyers, sellers and admins see the food recovered, inventory use and regional impact of the marketplace | FR-15 |
+
+See [Docs/requirements/](Docs/requirements/) for all requirements and [Docs/Sustainability_Reports.md](Docs/Sustainability_Reports.md) for how the reports are measured.
 
 ## Architecture overview
 
@@ -28,7 +41,7 @@ Vue frontend ──HTTP──▶ FastAPI (producer) ──event──▶ RabbitM
 | Event consumers  | Worker process handlers (`backend/app/events/handlers/`) |
 | Data store       | MySQL relational database                            |
 
-See [Docs/architecture/](Docs/architecture/) for the event flow diagram and event catalogue.
+Events include `OrderPlaced`, `OrderReserved`, `OrderCompleted`, `OrderExpired`, `ItemRequestMatched`, `ProductNearBestBefore` and `NotificationCreated`. See [Docs/architecture/event-flow.md](Docs/architecture/event-flow.md) for the flow diagrams (producer → event → broker → consumer → action) and [event-catalog.md](Docs/architecture/event-catalog.md) for every event.
 
 ## Tech stack
 
@@ -36,10 +49,11 @@ See [Docs/architecture/](Docs/architecture/) for the event flow diagram and even
 | --------- | ---------------------------------------------------- |
 | Frontend  | Vue 3, TypeScript, Vite, Pinia, Vue Router           |
 | Backend   | Python 3.13, FastAPI, SQLAlchemy 2                   |
-| Database  | MySQL 8, hosted (separate dev and prod instances)    |
-| Broker    | RabbitMQ, hosted on CloudAMQP (separate dev and prod instances) |
+| Database  | MySQL 8, hosted on Aiven                             |
+| Broker    | RabbitMQ, hosted on CloudAMQP                        |
 | Testing   | pytest (backend), Vitest and Cypress (frontend)      |
 | Tooling   | uv, npm                                              |
+| Hosting   | AWS Lightsail with Caddy (HTTPS); see [deploy/README.md](deploy/README.md) |
 
 ## Repository structure
 
@@ -48,7 +62,8 @@ See [Docs/architecture/](Docs/architecture/) for the event flow diagram and even
 ├── backend/      # FastAPI API, event bus, and worker (see backend/README.md)
 ├── frontend/     # Vue 3 single-page app (see frontend/README.md)
 ├── database/     # schema.sql, seed.sql, and SQL queries (ENSF 608)
-└── docs/         # requirements, architecture, database, and quality artifacts
+├── deploy/       # AWS Lightsail deployment scripts and configuration
+└── Docs/         # requirements, architecture, database, and quality artifacts
 ```
 
 ## Getting started
@@ -60,9 +75,9 @@ MySQL and RabbitMQ are hosted services, so you don't need to install either of t
 | Environment  | MySQL                    | RabbitMQ                 |
 | ------------ | ------------------------ | ------------------------ |
 | Development  | Hosted **dev** instance  | Hosted **dev** instance  |
-| Production   | Hosted **prod** instance | Hosted **prod** instance |
+| Live demo    | Same **dev** instance    | Same **dev** instance    |
 
-The whole team shares the dev instances. Connection details are shared privately within the team and are never committed to the repository.
+The whole team and the live demo share the dev instances, so they all see the same data. Connection details are shared privately within the team and are never committed to the repository.
 
 ### Prerequisites
 
@@ -82,7 +97,7 @@ cd ENSF-607-608-Project
 
 ```bash
 cd backend
-cp ../.env.example .env                  # then fill in the dev connection URLs
+cp .env.example .env                  # then fill in the dev connection URLs
 uv sync
 uv run fastapi dev app/main.py        # API on http://localhost:8000, docs at /docs
 ```
@@ -106,7 +121,40 @@ npm run dev                           # http://localhost:5173
 
 ## Usage
 
-_TODO: describe the main user workflows once implemented, e.g. how to sign in, the main tasks a user can perform, and how to trigger and observe an event flow during the demo._
+Use the live demo at https://market.tanwafx.com, or run it locally as above (http://localhost:5173).
+
+### Demo accounts
+
+From `database/seed.sql` (all use the password `MarketDemo2026!`):
+
+| Role | Usernames |
+| --- | --- |
+| Buyer | `demo_alex`, `demo_jordan`, `demo_sam` |
+| Seller | `demo_garden`, `demo_orchard`, `demo_bakery` |
+| Admin | `demo_admin` |
+
+You can also register new buyer or seller accounts.
+
+### Main workflows
+
+- **Buyer:** browse and search the marketplace (filter by category, sort by expiry, price or discount, or show only products on sale), add products to the cart, check out, and follow orders on the buyer dashboard. Request items that are not listed, review stores, and read notifications in the account menu.
+- **Seller:** create a store and listings with products, prices, stock and best-before dates; add promotions; complete or cancel orders; see open item requests; and view sustainability reports from the seller dashboard.
+- **Admin:** manage users, listings, reviews and orders, and view every event in the event log.
+
+### Seeing an event flow
+
+1. As a seller, create a listing with a product in stock.
+2. As a buyer, add it to the cart and check out. The order shows **placed**, then becomes **reserved** a moment later: the worker's inventory consumer handled `OrderPlaced` and published `OrderReserved`.
+3. Both users get a notification pop-up, pushed live through `NotificationCreated`.
+4. As the seller, complete the order: `OrderCompleted` removes the reserved stock and the buyer is notified.
+
+Other flows to try:
+- **Cancel an order** (`OrderCancelled` returns the stock).
+- **Leave a reservation for an hour** (`OrderExpired`).
+- **Set a product's best-before date to tomorrow** (`ProductNearBestBefore`, within 5 minutes).
+- **Request an item, then list it** (`ItemRequestMatched`).
+
+To watch events move: the worker's terminal logs each event it receives, the admin event log (`GET /api/events`) records every event, and the RabbitMQ management UI (linked from the CloudAMQP console) shows the exchange and queues. Stop the worker to see events wait in their queues until it starts again.
 
 ## Testing
 
@@ -121,17 +169,20 @@ cd frontend && npm run test:unit
 cd frontend && npm run test:e2e
 ```
 
-Test plans and saved results are in [docs/quality/](docs/quality/).
+The [test plan](Docs/TestPlan.md) and [test strategy](Docs/TestStrategy.md) describe the approach. Saved results from the latest full run are in [Docs/quality/test-results/](Docs/quality/test-results/).
 
 ## Documentation
 
 | Artifact                         | Location                                       |
 | -------------------------------- | ---------------------------------------------- |
-| Functional and non-functional requirements, user stories, use case diagram | [docs/requirements/](docs/requirements/) |
-| Event flow diagram and event catalogue | [Docs/architecture/](Docs/architecture/) |
-| ER diagram, normalization, data dictionary | [docs/database/](docs/database/)     |
-| Test plan and test results       | [docs/quality/](docs/quality/)                 |
-| SQL schema, seed data, queries   | [database/](database/)                         |
+| Functional and non-functional requirements, user stories, use case diagram | [Docs/requirements/](Docs/requirements/) |
+| Event flow diagrams and event catalogue | [Docs/architecture/](Docs/architecture/) |
+| ER diagram and database documentation | [Docs/database/](Docs/database/) |
+| Test plan, test strategy and test results | [Docs/TestPlan.md](Docs/TestPlan.md), [Docs/TestStrategy.md](Docs/TestStrategy.md), [Docs/quality/](Docs/quality/) |
+| API reference | [Docs/API_Docs.md](Docs/API_Docs.md) |
+| Sustainability reports | [Docs/Sustainability_Reports.md](Docs/Sustainability_Reports.md) |
+| Deployment | [deploy/README.md](deploy/README.md) |
+| SQL schema, migrations, seed data, queries | [database/](database/) |
 
 ## Team
 
@@ -139,7 +190,7 @@ Test plans and saved results are in [docs/quality/](docs/quality/).
 | --------------------- | ----------- | ------------------------ |
 | Dylan Bowersock       | 10106164    | Project Manager          |
 | Zainulabdeen Jelani   | 30090642    | Software Architect       |
-| Xingxu Liu            | 30321312    | Xingxu Liu               |
+| Xingxu Liu            | 30321312    | Backend & Database Developer |
 | Moshood Awari-Yusuf   | 30305178    | Database & FrontEnd Engineer   |
 | Oluwatosin Okuwobi    | 30324874    | Testing Engineer         |
 | Zohara Kamal          | 30302367    | FrontEnd Designer        |
@@ -152,5 +203,11 @@ Test plans and saved results are in [docs/quality/](docs/quality/).
 
 ## Use of generative AI
 
+As required by the course's academic integrity policy, this section lists the generative AI tools used, what they were used for, and how the output was reviewed. Team members remain responsible for all submitted code and can explain it.
 
-_TODO: list the AI tools used, what they were used for, and how the team reviewed and adapted the output, as required by the course's academic integrity policy._
+| Tool | Used by | Used for | How the output was reviewed and adapted |
+| --- | --- | --- | --- |
+| Claude Code (Anthropic) | Moshood Awari-Yusuf | Event-driven backend (event bus, RabbitMQ consumers, worker timers); notifications with live push; best-before rules and alerts; marketplace catalog and admin order endpoints; add-to-cart feedback and session expiry in the frontend; AWS Lightsail deployment; reviews of teammates' pull requests; drafts of the requirements, user stories, use case diagram and architecture documents | Every change was reviewed, tested (automated tests added for each feature), discussed in pull requests and adapted before merging. Documentation drafts were reviewed and edited by the team |
+| _Each team member: add a row for any AI tools you used_ | | | |
+
+Commits and pull requests made with AI assistance are marked with a `Co-Authored-By` line or an "AI use" note in the pull request description.
