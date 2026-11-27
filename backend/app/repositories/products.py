@@ -1,6 +1,8 @@
 # Product database queries
 from sqlalchemy import bindparam, text
 
+from app.core.dates import market_today
+
 
 # Price after the product's active promotion, if it has one. Used for display and by
 # place_order(), so buyers are charged exactly the price they were shown.
@@ -18,6 +20,10 @@ PRODUCT_COLUMNS = f"""
     s.is_active AS store_active
 """
 
+# Buyers never see products past their best-before date (the date itself is still fine).
+# Queries using this need a :today parameter: the market's local date (market_today()).
+NOT_PAST_BEST_BEFORE = "(p.best_before IS NULL OR p.best_before >= :today)"
+
 # Each product has at most one promotion (promotions.product_id is unique).
 PRODUCT_FROM = """
     FROM products p
@@ -31,8 +37,10 @@ def list_products(connection, seller_user_id=None, include_inactive=False):
     conditions = []
     parameters = {}
     if not include_inactive:
-        # Only include active products, listings, and stores
-        conditions.extend(["p.is_active = TRUE", "l.is_active = TRUE", "s.is_active = TRUE"])
+        # Only include active products, listings, and stores, not past their best-before date.
+        conditions.extend(["p.is_active = TRUE", "l.is_active = TRUE", "s.is_active = TRUE",
+                           NOT_PAST_BEST_BEFORE])
+        parameters["today"] = market_today()
     if seller_user_id is not None:
         conditions.append("s.seller_user_id = :seller_user_id")
         parameters["seller_user_id"] = seller_user_id
@@ -82,13 +90,15 @@ def update_product(connection, product_id, product):
 # list_listing_products retrieves all products associated with a specific listing_id.
 def list_listing_products(connection, listing_id, include_inactive=False):
     sql = f"SELECT {PRODUCT_COLUMNS} " + PRODUCT_FROM + " WHERE p.listing_id = :listing_id"
+    parameters = {"listing_id": listing_id}
 
-    # Allow seller to see inactive products.
+    # Allow seller to see inactive and past-best-before products; buyers see neither.
     if not include_inactive:
-        sql += " AND p.is_active = TRUE"
+        sql += f" AND p.is_active = TRUE AND {NOT_PAST_BEST_BEFORE}"
+        parameters["today"] = market_today()
 
     sql += " ORDER BY p.id"
-    rows = connection.execute(text(sql), {"listing_id": listing_id}).mappings().all()
+    rows = connection.execute(text(sql), parameters).mappings().all()
 
     return [dict(row) for row in rows]
 
@@ -141,9 +151,9 @@ def search_catalog(connection, q=None, categories=None, store_id=None, seller_us
     # Only products that are active, in an active listing and store, and in stock.
     conditions = [
         "p.is_active = TRUE", "l.is_active = TRUE", "s.is_active = TRUE",
-        "i.quantity_available > 0",
+        "i.quantity_available > 0", NOT_PAST_BEST_BEFORE,
     ]
-    params = {"limit": limit, "offset": offset}
+    params = {"limit": limit, "offset": offset, "today": market_today()}
 
     if q:
         # Search the product, its listing and its store.
@@ -187,3 +197,37 @@ def search_catalog(connection, q=None, categories=None, store_id=None, seller_us
         + f" ORDER BY {CATALOG_SORTS[sort]} LIMIT :limit OFFSET :offset"
     ).mappings().all()
     return [dict(row) for row in rows], total
+
+
+# ---------------------------------------------------------------------------
+# Best-before alerts: the worker warns sellers about products close to their date.
+# ---------------------------------------------------------------------------
+
+def list_products_nearing_best_before(connection, today, last_day):
+    # Products buyers can still order whose best-before date is between today and last_day,
+    # and whose seller has not been warned about that date yet. Checking the date itself
+    # (not just "warned or not") means a seller who changes the date is warned again.
+    rows = connection.execute(
+        text("""
+            SELECT p.id, p.best_before, l.store_id, s.seller_user_id
+            FROM products p
+            JOIN listings l ON l.id = p.listing_id
+            JOIN stores s ON s.id = l.store_id
+            JOIN inventory i ON i.product_id = p.id
+            WHERE p.is_active = TRUE AND l.is_active = TRUE AND s.is_active = TRUE
+              AND i.quantity_available > 0
+              AND p.best_before BETWEEN :today AND :last_day
+              AND (p.best_before_alert_for IS NULL OR p.best_before_alert_for <> p.best_before)
+            ORDER BY p.best_before, p.id
+        """),
+        {"today": today, "last_day": last_day},
+    ).mappings().all()
+    return [dict(row) for row in rows]
+
+
+def mark_best_before_alert_sent(connection, product_id, best_before):
+    # Remember which best-before date the seller was warned about.
+    connection.execute(
+        text("UPDATE products SET best_before_alert_for = :best_before WHERE id = :id"),
+        {"id": product_id, "best_before": best_before},
+    )

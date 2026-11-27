@@ -1,5 +1,6 @@
 # Order business logic
 from decimal import Decimal, ROUND_HALF_UP
+from app.core.dates import is_past_best_before
 from app.core.db import engine
 from app.events.bus import EventBus
 from app.events.definitions import Event, EventName
@@ -95,6 +96,11 @@ def place_order(data: OrderCreate, bus: EventBus, user):
             # Checked again under the lock, in case the product moved since order_store_id().
             if product["store_id"] != store_id:
                 raise BadRequestError(f"Product {item.product_id} does not belong to store {store_id}")
+            # Also catches products that passed their date while sitting in a buyer's cart.
+            if is_past_best_before(product["best_before"]):
+                raise BadRequestError(
+                    f"{product['name']} is past its best-before date and can no longer be ordered"
+                )
 
             # Calculate the line total and round to 2 decimal places using ROUND_HALF_UP.
             line_total = (product["sale_price"] * item.quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -284,24 +290,3 @@ def expire_order(order_id, bus: EventBus) -> bool:
         payload={**order_payload(order, store["seller_user_id"]), "reason": reason},
     ))
     return True
-
-def get_food_recovery_report(user: dict) -> list[dict]:
-    """
-    Retrieve Food Recovery data for the authenticated user.
-
-    Admin: Marketplace-wide completed sales.
-    Seller: Completed sales from the seller's own stores.
-    Buyer: The buyer's own completed purchases.
-    """
-
-    user_id = user["id"]
-    role = user["role"]
-
-    with engine.connect() as connection:
-        report = reports_repo.get_food_recovery(
-            connection=connection,
-            user_id=user_id,
-            role=role,
-        )
-
-    return report

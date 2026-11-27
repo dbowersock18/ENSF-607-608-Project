@@ -25,6 +25,7 @@ Defined in `backend/app/events/definitions.py`. Subscriptions are in `backend/ap
 | OrderExpired | worker's reservation expiry check (every 30 s) | inventory (return reserved stock), notifications |
 | ItemRequestCreated | `POST /api/item-requests` | notifications |
 | ItemRequestMatched | item request matching consumer | notifications |
+| ProductNearBestBefore | worker's best-before check (every 5 min) | notifications |
 | NotificationCreated | notification consumer, once per notification it saves | API live push (Server-Sent Events) |
 
 ## Order payload
@@ -131,6 +132,20 @@ A new listing contains a product that may satisfy an open item request: the name
 
 The event id is derived from the listing and request ids, so if `ListingCreated` is delivered twice the same `ItemRequestMatched` is produced and consumers ignore the duplicate.
 
+## ProductNearBestBefore
+
+An in-stock product is close to its best-before date: today, or within `BEST_BEFORE_ALERT_DAYS` days (default 1). The seller should promote it so it sells instead of going to waste (SDG 12).
+
+| | |
+| - | - |
+| Producer | the worker's best-before check (`process_best_before_alerts()` in `backend/worker/main.py`), every 5 minutes. It calls `services/products.py` → `alert_best_before()` for each active, in-stock product whose `best_before` is in the window and whose seller has not been warned about that date yet |
+| Payload | `product_id`, `store_id`, `seller_user_id`, `best_before`, `days_left` |
+| Consumers | **notifications**: the seller, recommending a promotion (or a bigger discount if the product already has one), linking to the seller dashboard |
+
+`products.best_before_alert_for` records which best-before date the seller was warned about, so each date is warned about once; if the seller changes the date, they are warned again. "Today" is the market's local date (`MARKET_TIMEZONE`, default `America/Edmonton`). The notification consumer checks the product again when it handles the event, and sends nothing if it has sold out, been removed, or passed its date in the meantime.
+
+Products past their best-before date (from the day after the date) are not events: they are simply hidden from buyers and rejected by `POST /api/orders`.
+
 ## NotificationCreated
 
 The notification consumer saved a notification for one user. The API pushes it to that user's open browser tabs straight away.
@@ -154,6 +169,7 @@ Who is notified for each event:
 | OrderExpired | "reservation expired" | "not picked up in time" |
 | ItemRequestCreated | "shared with N sellers" | **every active seller**: "a buyer is looking for…" |
 | ItemRequestMatched | "a new listing may match your request" | |
+| ProductNearBestBefore | | the product's seller: "best before tomorrow, create a promotion" |
 
 Messages are personalised: they greet the recipient by name (seller display name, or username) and name the store, the items ordered and the total. The consumer reads these from the database, not the event payload.
 
@@ -166,6 +182,7 @@ RabbitMQ may deliver an event more than once, so every consumer is safe to run t
 | inventory: reserve | only acts on orders whose status is still `placed` |
 | inventory: remove / return stock | only acts while `orders.stock_reserved` is `TRUE`, and sets it to `FALSE` in the same transaction. If the inventory holds less reserved stock than the order, it raises and rolls back instead of losing stock silently |
 | expiry check | `expire_order()` only expires orders still `reserved` and past their deadline |
+| best-before check | publishes with a fixed event id per product and date, then records the date in `products.best_before_alert_for` |
 | notifications | `(event_id, user_id)` is unique in `notifications` |
 | audit | `event_id` is the primary key of `event_log` |
 | item request matching | publishes match events with a fixed id per listing and request |

@@ -10,6 +10,11 @@ const props = defineProps<{
   product: Product
   preview?: boolean
   buyingDisabled?: boolean
+  // Set by the marketplace while the stock is checked, then briefly after a unit was added.
+  adding?: boolean
+  justAdded?: boolean
+  // How many units of this product are already in the buyer's cart (0 = none).
+  inCart?: number
 }>()
 defineEmits<{ add: [id: number] }>()
 
@@ -51,14 +56,38 @@ const bestBeforeLabel = computed(() =>
       <span>{{ parseFloat(product.quantityAvailable) }} {{ product.unit }} available</span>
     </div>
     <p v-if="product.bestBefore">{{ bestBeforeLabel }} ({{ product.bestBefore }})</p>
-    <button type="button" class="btn btn-primary" :disabled="preview ||
-      buyingDisabled ||
-      parseFloat(product.quantityAvailable) <= 0
-      " @click="$emit('add', product.id)">
-      {{
-        buyingDisabled
-          ? 'Buying disabled'
-          : !preview && parseFloat(product.quantityAvailable) <= 0 ? 'Sold out' : 'Add to cart' }} </button>
+    <div class="add-wrap">
+      <button type="button" class="btn btn-primary add-button" :class="{ added: justAdded }" :disabled="preview ||
+        buyingDisabled ||
+        adding ||
+        parseFloat(product.quantityAvailable) <= 0
+        " @click="$emit('add', product.id)">
+        <template v-if="buyingDisabled">Buying disabled</template>
+        <template v-else-if="!preview && parseFloat(product.quantityAvailable) <= 0">Sold out</template>
+        <template v-else-if="adding">Adding…</template>
+        <template v-else-if="justAdded">
+          <svg class="check" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"
+              stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
+          Added to cart
+        </template>
+        <template v-else>Add to cart</template>
+        <span v-if="inCart && !buyingDisabled" class="visually-hidden">
+          ({{ inCart }} {{ product.unit }} in your cart)
+        </span>
+      </button>
+      <!-- Keyed on the count so it pops again whenever the number changes. -->
+      <span
+        v-if="inCart && !buyingDisabled"
+        :key="inCart"
+        class="in-cart"
+        :title="`${inCart} ${product.unit} in your cart`"
+        aria-hidden="true"
+      >
+        {{ inCart }}
+      </span>
+    </div>
   </article>
 </template>
 
@@ -177,5 +206,73 @@ h2 {
 .btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* Success: the button turns a deeper green, pops, and shows a tick for a moment. */
+.add-button {
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.add-button.added {
+  /* Dark enough for the light button text to stay readable. */
+  background: var(--delta-good);
+  border-color: var(--delta-good);
+  animation: added-pop 0.35s ease-out;
+}
+
+.check {
+  width: 18px;
+  height: 18px;
+  stroke-dasharray: 24;
+  animation: draw-check 0.35s ease-out;
+}
+
+@keyframes added-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.07); }
+  100% { transform: scale(1); }
+}
+
+@keyframes draw-check {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* Number already in the cart: a bubble on the button's corner, like the cart counter. */
+.add-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.in-cart {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border: 2px solid var(--surface);
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  pointer-events: none;
+  animation: added-pop 0.35s ease-out;
+}
+
+/* No movement for users who have asked their system to reduce motion; the colour and
+   tick still show that the item was added. */
+@media (prefers-reduced-motion: reduce) {
+  .add-button,
+  .add-button.added,
+  .check,
+  .in-cart {
+    animation: none;
+    transition: none;
+  }
 }
 </style>

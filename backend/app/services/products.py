@@ -1,5 +1,12 @@
 # Product business logic
+from datetime import timedelta
+from uuid import NAMESPACE_URL, uuid5
+
+from app.core.config import settings
+from app.core.dates import is_past_best_before, market_today
 from app.core.db import engine
+from app.events.bus import EventBus
+from app.events.definitions import Event, EventName
 from app.repositories import products as products_repo
 from app.repositories import stores as stores_repo
 from app.schemas.products import ProductCreate, ProductUpdate
@@ -24,7 +31,8 @@ def get_product(product_id):
     if (product is None 
         or not product["is_active"] 
         or not product["listing_active"]
-        or not product["store_active"]):
+        or not product["store_active"]
+        or is_past_best_before(product["best_before"])):
         raise NotFoundError("Product not found")
     return product
 
@@ -112,3 +120,38 @@ def catalog_product(row):
         "seller": {"user_id": row["seller_user_id"], "name": row["seller_name"]},
         "rating": {"average": row["rating_average"], "count": row["rating_count"]},
     }
+
+
+# ---------------------------------------------------------------------------
+# Best-before alerts (run by the worker every few minutes)
+# ---------------------------------------------------------------------------
+
+def list_products_nearing_best_before():
+    # In-stock products whose best-before date is today or within
+    # settings.best_before_alert_days, and whose seller has not been warned yet.
+    today = market_today()
+    last_day = today + timedelta(days=settings.best_before_alert_days)
+    with engine.connect() as connection:
+        return products_repo.list_products_nearing_best_before(connection, today, last_day)
+
+
+def alert_best_before(product, bus: EventBus):
+    # Event producer: publish ProductNearBestBefore for one product, then remember that its
+    # seller was warned about this best-before date. The notification consumer turns the
+    # event into a message recommending a promotion.
+    today = market_today()
+    bus.publish(Event(
+        # A fixed id per product and date: if marking below fails and the product is
+        # alerted again, consumers recognise the repeat and the seller is told only once.
+        event_id=uuid5(NAMESPACE_URL, f"ProductNearBestBefore/{product['id']}/{product['best_before']}"),
+        name=EventName.PRODUCT_NEAR_BEST_BEFORE,
+        payload={
+            "product_id": product["id"],
+            "store_id": product["store_id"],
+            "seller_user_id": product["seller_user_id"],
+            "best_before": product["best_before"].isoformat(),
+            "days_left": (product["best_before"] - today).days,
+        },
+    ))
+    with engine.begin() as connection:
+        products_repo.mark_best_before_alert_sent(connection, product["id"], product["best_before"])

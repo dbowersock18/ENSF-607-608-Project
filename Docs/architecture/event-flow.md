@@ -9,8 +9,8 @@ RabbitMQ (hosted on CloudAMQP) is the **event channel / broker** between them.
 
 | Element | In this system |
 | ------- | -------------- |
-| Producers | Services in `backend/app/services/` (listings, orders, item requests); the worker's reservation expiry check (`OrderExpired`, every 30 s); and two consumers that publish follow-up events: inventory (`OrderReserved` / `OrderRejected`) and item request matching (`ItemRequestMatched`) |
-| Events | 10 events, defined in `backend/app/events/definitions.py`; see the [event catalogue](event-catalog.md) |
+| Producers | Services in `backend/app/services/` (listings, orders, item requests); the worker's timed checks (`OrderExpired` every 30 s, `ProductNearBestBefore` every 5 min); and two consumers that publish follow-up events: inventory (`OrderReserved` / `OrderRejected`) and item request matching (`ItemRequestMatched`) |
+| Events | 11 events, defined in `backend/app/events/definitions.py`; see the [event catalogue](event-catalog.md) |
 | Channel / broker | RabbitMQ topic exchange `marketplace.events`, with one durable queue per consumer |
 | Consumers | Handlers in `backend/app/events/handlers/`, run by the worker |
 | Subscriptions | `backend/app/events/subscriptions.py`: which consumer listens to which event |
@@ -27,6 +27,7 @@ flowchart LR
     end
 
     EXP["worker: expiry check<br/>every 30 s<br/>expire_order()"]
+    BBC["worker: best-before check<br/>every 5 min<br/>alert_best_before()"]
 
     subgraph Broker["RabbitMQ (channel)"]
         EX{{"exchange<br/>marketplace.events<br/>(topic)"}}
@@ -49,9 +50,10 @@ flowchart LR
     OS -- "OrderPlaced<br/>OrderCompleted<br/>OrderCancelled" --> EX
     RS -- "ItemRequestCreated" --> EX
     EXP -- "OrderExpired" --> EX
+    BBC -- "ProductNearBestBefore" --> EX
     EX -- "OrderPlaced, OrderCompleted,<br/>OrderCancelled, OrderExpired" --> QI
     EX -- "ListingCreated" --> QM
-    EX -- "all 9 events" --> QN
+    EX -- "all 10 events" --> QN
     EX -- "# (all events)" --> QA
     QI --> CI
     QM --> CM
@@ -152,6 +154,29 @@ sequenceDiagram
     Inv->>DB: inventory: reserved → available<br/>order: stock_reserved = FALSE
     MQ->>Notif: OrderExpired
     Notif->>DB: notify buyer and seller
+```
+
+## Flow 2c: a product nears its best-before date
+
+Food that is close to its best-before date should be sold at a discount rather than thrown away (SDG 12). The worker warns the seller in time to create a promotion, and once the date has passed, buyers can no longer see or order the product.
+
+```mermaid
+sequenceDiagram
+    participant Timer as Worker<br/>best-before check (every 5 min)
+    participant DB as MySQL
+    participant MQ as RabbitMQ<br/>marketplace.events
+    participant Notif as Worker<br/>notification consumer
+    actor Seller
+
+    Timer->>DB: in-stock products best before today or tomorrow,<br/>not yet warned about that date
+    loop each product
+        Timer->>MQ: publish ProductNearBestBefore
+        Timer->>DB: best_before_alert_for = best_before
+    end
+    MQ->>Notif: ProductNearBestBefore
+    Notif->>DB: re-check product, notify seller:<br/>"best before tomorrow, create a promotion"
+    Seller->>DB: POST /api/promotions (discount)
+    Note over DB: After the date: hidden from buyers,<br/>POST /api/orders returns 400
 ```
 
 ## Flow 3: matching buyer requests with new listings

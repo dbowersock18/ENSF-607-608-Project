@@ -74,6 +74,14 @@ export const useNotificationStore = defineStore('notifications', () => {
     if (!res.ok) unread.forEach((n) => (n.isRead = false))
   }
 
+  // Only well-formed notifications are shown: anything else (e.g. a string, or one with no
+  // text) would otherwise appear as an empty pop-up.
+  function isNotification(value: unknown): value is Notification {
+    if (typeof value !== 'object' || value === null) return false
+    const n = value as Partial<Notification>
+    return typeof n.notificationId === 'number' && Boolean(n.title || n.message)
+  }
+
   function receive(notification: Notification) {
     if (items.value.some((n) => n.notificationId === notification.notificationId)) return
     items.value.unshift(notification)
@@ -110,7 +118,14 @@ export const useNotificationStore = defineStore('notifications', () => {
           if (line.startsWith('event:')) event = line.slice(6).trim()
           else if (line.startsWith('data:')) data.push(line.slice(5).trimStart())
         }
-        if (event === 'notification' && data.length) receive(JSON.parse(data.join('\n')))
+        if (event !== 'notification' || !data.length) continue
+        try {
+          const parsed: unknown = JSON.parse(data.join('\n'))
+          if (isNotification(parsed)) receive(parsed)
+          else console.warn('Ignored a malformed live notification:', parsed)
+        } catch {
+          console.warn('Ignored a live notification that is not valid JSON')
+        }
       }
     }
   }

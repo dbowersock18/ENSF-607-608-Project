@@ -20,6 +20,7 @@ SUBSCRIPTIONS = [
     Subscription(EventName.ORDER_EXPIRED, notifications.create_notification),
     Subscription(EventName.ITEM_REQUEST_CREATED, notifications.create_notification),
     Subscription(EventName.ITEM_REQUEST_MATCHED, notifications.create_notification),
+    Subscription(EventName.PRODUCT_NEAR_BEST_BEFORE, notifications.create_notification),
 
     Subscription(EventName.ORDER_PLACED, inventory.reserve_stock),
     Subscription(EventName.ORDER_COMPLETED, inventory.remove_completed_stock),

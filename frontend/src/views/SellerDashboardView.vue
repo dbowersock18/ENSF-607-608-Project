@@ -12,7 +12,6 @@ const authStore = useAuthStore()
 const marketStore = useMarketStore()
 
 const {
-  products,
   orders,
   openRequests,
   openRequestsLoading,
@@ -39,17 +38,13 @@ const sellerStore = ref<{
   sellerUserId: number
 } | null>(null)
 
-const inventory = computed(() => {
-  if (!sellerStore.value) {
-    return []
-  }
-
-  return products.value.filter(
-    (product) =>
-      product.sellerUserId ===
-      sellerStore.value?.sellerUserId
-  )
-})
+// The seller's own active products, from GET /api/listings/mine. Unlike the public product
+// list, this includes products past their best-before date, which buyers no longer see.
+const inventory = computed(() =>
+  sellerListings.value.flatMap((listing) =>
+    listing.isActive ? listing.products.filter((product) => product.isActive) : [],
+  ),
+)
 
 const promotionDrafts = reactive<
   Record<number, number>
@@ -391,7 +386,9 @@ async function handleDeactivatePromotion(
                 </td>
 
                 <td>
-                  <StatusBadge :status="Number(product.quantityAvailable) > 0
+                  <StatusBadge v-if="product.isPastBestBefore" status="critical"
+                    label="Past best-before" title="Hidden from buyers and can no longer be ordered" />
+                  <StatusBadge v-else :status="Number(product.quantityAvailable) > 0
                       ? 'good'
                       : 'warning'
                     " :label="Number(product.quantityAvailable) > 0

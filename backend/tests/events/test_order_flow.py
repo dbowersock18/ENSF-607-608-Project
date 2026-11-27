@@ -240,8 +240,8 @@ def test_consumers_notify_buyer_and_seller(db, bus):
         "We're checking your stock now."
     )
     assert rows[2].message == (
-        "Hi test_buyer, your 2 kg Tomatoes are reserved at Test Farm Store. "
-        "Please pick them up within one hour."
+        "Hi test_buyer, your order (2 kg Tomatoes) is reserved at Test Farm Store. "
+        "Please pick it up within one hour."
     )
 
 

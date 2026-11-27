@@ -9,10 +9,23 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePreferencesStore } from '@/stores/preferences'
 import { API_BASE } from '@/api/client'
+import { addToCartWithFeedback } from '@/utils/addToCart'
 
 const store = useMarketStore()
 const auth = useAuthStore()
 const { cartItems } = storeToRefs(store)
+
+// "+" checks the current stock with the server, and explains with a toast when no more
+// can be added (another buyer may have bought the rest since the page loaded).
+const increasingId = ref<number | null>(null)
+async function increase(listingId: number) {
+  increasingId.value = listingId
+  try {
+    await addToCartWithFeedback(listingId)
+  } finally {
+    increasingId.value = null
+  }
+}
 
 onMounted(async () => {
   const response = await fetch(
@@ -163,7 +176,10 @@ async function placeOrder() {
 
   } catch (error) {
     console.error(error)
-    alert('Failed to place order')
+    // Show the server's reason, e.g. "Old Lettuce is past its best-before date and can no
+    // longer be ordered", so the buyer knows which item to remove.
+    const reason = error instanceof Error && error.message ? `: ${error.message}` : ''
+    alert(`Failed to place order${reason}`)
   }
 }
 
@@ -270,8 +286,8 @@ function tryAgain() {
               <button
                 type="button"
                 aria-label="Increase"
-                :disabled="item.quantity >= parseFloat(item.listing.quantityAvailable)"
-                @click="store.setCartQuantity(item.listingId, item.quantity + 1)"
+                :disabled="increasingId === item.listingId"
+                @click="increase(item.listingId)"
               >
                 +
               </button>

@@ -1,6 +1,6 @@
 # Notification consumer
 # Turns events into personal messages for the users each event concerns, e.g.
-#   "Hi Priya, your 2 kg Carrots are reserved at Prairie Garden Stand. ..."
+#   "Hi Priya, your order (2 kg Carrots) is reserved at Prairie Garden Stand. ..."
 # Every order event notifies both the buyer and the seller. Item requests notify every
 # active seller. Each saved notification is then announced with a NotificationCreated
 # event, which the API pushes straight to the recipient's open browser tab (app/events/push.py).
@@ -10,11 +10,13 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
+from app.core.dates import market_today
 from app.core.db import engine
 from app.events.bus import EventBus
 from app.events.definitions import Event, EventName
 from app.repositories import notifications as notifications_repo
 from app.repositories import orders as orders_repo
+from app.repositories import products as products_repo
 from app.repositories import stores as stores_repo
 
 # Frontend pages each kind of user is sent to.
@@ -31,6 +33,17 @@ class Message:
     message: str
     severity: str = "neutral"  # matches the frontend's Severity type
     link: str | None = None
+
+
+# Column sizes in the notifications table. MySQL rejects longer text, which would roll back
+# every notification for the event, so text is shortened to fit instead.
+TITLE_MAX = 120
+MESSAGE_MAX = 500
+
+
+def fit(text: str, limit: int) -> str:
+    # Shorten text to the column size, ending in "…" when cut.
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
 def amount(value) -> str:
@@ -96,8 +109,8 @@ def order_messages(event: Event, connection) -> list[Message]:
     if event.name == EventName.ORDER_RESERVED:
         return [
             to_buyer(f"Order {number} confirmed",
-                     f"Hi {buyer}, your {items} are reserved at {shop}. "
-                     f"Please pick them up within one hour.", "good"),
+                     f"Hi {buyer}, your order ({items}) is reserved at {shop}. "
+                     f"Please pick it up within one hour.", "good"),
             to_seller(f"Order {number} ready for pickup",
                       f"Hi {seller}, stock for {customer}'s order ({items}) is reserved. "
                       f"Hand it over within one hour."),
@@ -221,6 +234,51 @@ def item_request_matched_messages(event: Event, connection) -> list[Message]:
     ]
 
 
+def product_near_best_before_messages(event: Event, connection) -> list[Message]:
+    # Warn the seller that a product will soon pass its best-before date, and recommend a
+    # promotion so it sells instead of going to waste. Checked again now, in case the event
+    # waited in the queue: nothing is sent if the product sold out, was removed, or passed
+    # its date in the meantime.
+    p = event.payload
+    product = products_repo.get_product(connection, p["product_id"])
+    if (product is None or not product["is_active"] or not product["listing_active"]
+            or not product["store_active"] or product["quantity_available"] <= 0
+            or product["best_before"] is None):
+        return []
+    days_left = (product["best_before"] - market_today()).days
+    if days_left < 0:
+        return []
+
+    store = stores_repo.get_store(connection, product["store_id"])
+    seller_id = product["seller_user_id"]
+    seller = notifications_repo.display_names(connection, [seller_id]).get(seller_id, "there")
+    shop = store["name"] if store else "your store"
+    when = relative_day(days_left)
+    day = f"{product['best_before']:%b} {product['best_before'].day}"  # e.g. "Nov 27"
+    stock = f"{amount(product['quantity_available'])} {product['unit']} of {product['name']}"
+
+    if product["discount_percent"] > 0:
+        advice = (f"It already has a {amount(product['discount_percent'])}% promotion; "
+                  f"a bigger discount could help it sell in time.")
+    else:
+        advice = "Create a promotion so it sells before it goes to waste."
+
+    return [
+        Message(seller_id, f"{product['name']} is best before {when}",
+                f"Hi {seller}, {stock} at {shop} is best before {when} ({day}). {advice}",
+                "warning", SELLER_DASHBOARD),
+    ]
+
+
+def relative_day(days_left: int) -> str:
+    # 0 -> "today", 1 -> "tomorrow", 3 -> "in 3 days"
+    if days_left == 0:
+        return "today"
+    if days_left == 1:
+        return "tomorrow"
+    return f"in {days_left} days"
+
+
 ORDER_EVENTS = {
     EventName.ORDER_PLACED, EventName.ORDER_RESERVED, EventName.ORDER_REJECTED,
     EventName.ORDER_COMPLETED, EventName.ORDER_CANCELLED, EventName.ORDER_EXPIRED,
@@ -236,6 +294,8 @@ def build_notifications(event: Event, connection) -> list[Message]:
         return item_request_created_messages(event, connection)
     if event.name == EventName.ITEM_REQUEST_MATCHED:
         return item_request_matched_messages(event, connection)
+    if event.name == EventName.PRODUCT_NEAR_BEST_BEFORE:
+        return product_near_best_before_messages(event, connection)
     raise ValueError(f"No notification message for {event.name}")
 
 
@@ -244,7 +304,8 @@ def create_notification(event: Event, bus: EventBus) -> None:
     with engine.begin() as connection:
         for m in build_notifications(event, connection):
             notification_id = notifications_repo.insert_notification(
-                connection, event.event_id, m.user_id, event.name, m.title, m.message, m.severity, m.link
+                connection, event.event_id, m.user_id, event.name,
+                fit(m.title, TITLE_MAX), fit(m.message, MESSAGE_MAX), m.severity, m.link,
             )
             # None means this user was already notified about this event (a redelivery).
             if notification_id is not None:
