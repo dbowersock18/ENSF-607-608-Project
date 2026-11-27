@@ -24,7 +24,11 @@ export interface Product {
     "unit": string,
     "quantityAvailable": string,
     "bestBefore"?: string | null,
-    "quantityReserved": string
+    "quantityReserved": string,
+    // Where the product is picked up (included in product lists).
+    "storeName"?: string | null,
+    "storeCity"?: string | null,
+    "storeProvince"?: string | null
 }
 
 export interface OrderPayment {
