@@ -42,3 +42,13 @@ def replace_items(connection, buyer_id, items):
             """),
             [{"buyer_id": buyer_id, **item} for item in items],
         )
+
+def ensure_cart(connection, buyer_id):
+    connection.execute(
+        text("""
+            INSERT INTO shopping_carts (buyer_user_id)
+            VALUES (:buyer_id)
+            ON DUPLICATE KEY UPDATE buyer_user_id = :buyer_id
+        """),
+        {"buyer_id": buyer_id},
+    )
