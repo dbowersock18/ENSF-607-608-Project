@@ -8,6 +8,7 @@ from app.repositories import billing as billing_repo
 from app.repositories import products as products_repo
 from app.repositories import stores as stores_repo
 from app.repositories import orders as orders_repo
+from app.repositories import shopping_carts as carts_repo
 from app.repositories import deliveries as deliveries_repo
 from app.schemas.orders import OrderCreate
 from app.services.errors import BadRequestError, ConflictError, ForbiddenError, NotFoundError
@@ -70,7 +71,8 @@ def place_order(data: OrderCreate, bus: EventBus, user):
     # Record the order as "placed". Stock is not checked here: the inventory consumer
     # handles the OrderPlaced event and decides whether the order can be reserved.
     with engine.begin() as connection:
-        if not orders_repo.buyer_exists(connection, user["id"]):
+        # Cart saves and checkout share this lock so purchased items are removed safely.
+        if not carts_repo.lock_buyer(connection, user["id"]):
             raise NotFoundError("Buyer not found")
 
         store_id = order_store_id(connection, data)
@@ -129,6 +131,7 @@ def place_order(data: OrderCreate, bus: EventBus, user):
                 item["quantity"], item["unit_price"], item["unit"],
             )
 
+        carts_repo.remove_ordered_items(connection, user["id"], data.items)
         order = orders_repo.get_order(connection, order_id)
         add_items(connection, order)
 

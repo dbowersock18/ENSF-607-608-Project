@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, reactive, ref, onMounted } from 'vue'
-import { API_BASE } from '@/api/client'
+import { computed, reactive, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
 import {useMarketStore, type CheckoutResult } from '@/stores/market'
+import { API_BASE } from '@/api/client'
 import { money } from '@/utils/format'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -26,24 +26,20 @@ async function increase(listingId: number) {
   }
 }
 
-onMounted(async () => {
-  const response = await fetch(
-    `${API_BASE}/api/stores`
-  )
-
-  const stores = await response.json()
-
-  console.log(stores)
-
-  storeNames.value = Object.fromEntries(
-    stores.map((s: any) => [
-      s.sellerUserId,
-      s.name,
-    ])
-  )
-})
-
 const storeNames = ref<Record<number, string>>({})
+watch(() => cartItems.value.map((item) => item.listing.listingId).join(','), async () => {
+  const listingIds = new Set(cartItems.value.map((item) => item.listing.listingId))
+  for (const id of listingIds) {
+    if (storeNames.value[id]) continue
+    try {
+      const response = await fetch(`${API_BASE}/api/listings/${id}`)
+      if (response.ok) storeNames.value[id] = (await response.json()).storeName
+    } catch {
+      // Product details and checkout remain available when the store name cannot load.
+    }
+  }
+}, { immediate: true })
+
 const form = reactive({
   buyerName: auth.user?.username ?? '',
   delivery: usePreferencesStore().prefs.defaultDelivery,
@@ -58,8 +54,8 @@ const form = reactive({
 const submitted = ref(false)
 const result = ref<CheckoutResult | null>(null)
 const successMessage = ref('')
+const submitting = ref(false)
 
-const stores = computed(() => new Set(cartItems.value.map((i) => i.listing.name)))
 const subtotal = computed(() =>
   cartItems.value.reduce((sum, i) => sum + parseFloat(i.listing.price) * i.quantity, 0),
 )
@@ -84,11 +80,6 @@ const errors = computed(() => {
 })
 
 function resetCheckout() {
-  // Clear cart
-  cartItems.value.forEach(item => {
-    store.setCartQuantity(item.listingId, 0)
-  })
-
   // Reset form
   Object.assign(form, {
     buyerName: auth.user?.username ?? '',
@@ -108,77 +99,59 @@ function resetCheckout() {
 }
 
 async function placeOrder() {
+  if (submitting.value) return
   submitted.value = true
-
   if (Object.keys(errors.value).length > 0) return
-
+  const token = auth.token
+  if (!token || auth.user?.role !== 'buyer') return
+  submitting.value = true
+  store.cartCheckingOut = true
+  successMessage.value = ''
+  const accepted: number[] = []
   try {
+    await store.finishCartSaves()
+    if (store.unavailableCartItems.length) throw new Error('Remove unavailable products before checkout.')
+    const grouped = new Map<number, { productId: number; quantity: number }[]>()
+    const listingStores = new Map<number, number>()
     for (const item of cartItems.value) {
-      // Find seller's store
-      const storeResponse = await fetch(
-        `${API_BASE}/api/stores?sellerUserId=${item.listing.sellerUserId}`,
-        {
-          headers: {
-            Authorization: `Bearer ${auth.token}`,
-          },
-        }
-      )
-
-      const stores = await storeResponse.json()
-
-      if (!stores.length) {
-        throw new Error(
-          `No store found for seller ${item.listing.sellerUserId}`
-        )
+      let storeId = listingStores.get(item.listing.listingId)
+      if (storeId === undefined) {
+        const response = await fetch(`${API_BASE}/api/listings/${item.listing.listingId}`)
+        if (!response.ok) throw new Error(`${item.listing.name} is no longer available.`)
+        const listing = await response.json()
+        storeId = Number(listing.storeId)
+        listingStores.set(item.listing.listingId, storeId)
       }
-
-      const payload = {
-        storeId: stores[0].id,
-        items: [
-          {
-            productId: item.listing.id,
-            quantity: item.quantity,
-          },
-        ],
-      }
-
-      const response = await fetch(
-        `${API_BASE}/api/orders`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${auth.token}`,
-          },
-          body: JSON.stringify(payload),
-        }
-      )
-
-      if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.detail)
-      }
-
-      const order = await response.json()
-
-      console.log('Created order:', order)
+      const items = grouped.get(storeId) ?? []
+      items.push({ productId: item.listing.id, quantity: item.quantity })
+      grouped.set(storeId, items)
     }
-
-    successMessage.value = '✅ Order placed successfully!'
-
-    setTimeout(() => {
-      successMessage.value = ''
-    }, 5000)
-
-    // Clear cart if desired
+    for (const [storeId, items] of grouped) {
+      if (auth.token !== token) throw new Error('Your account changed during checkout.')
+      const response = await fetch(`${API_BASE}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ storeId, items }),
+      })
+      const order = await response.json()
+      if (!response.ok) throw new Error(typeof order.detail === 'string' ? order.detail : 'Could not place order.')
+      if (auth.token !== token) throw new Error('Your account changed during checkout.')
+      accepted.push(order.orderId)
+      store.removeOrderedItems(items.map((item) => item.productId))
+    }
+    successMessage.value = `Orders ${accepted.map((id) => '#' + id).join(', ')} submitted successfully.`
     resetCheckout()
-
-  } catch (error) {
-    console.error(error)
-    // Show the server's reason, e.g. "Old Lettuce is past its best-before date and can no
-    // longer be ordered", so the buyer knows which item to remove.
-    const reason = error instanceof Error && error.message ? `: ${error.message}` : ''
-    alert(`Failed to place order${reason}`)
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message : 'Could not place order.'
+    if (auth.token === token) {
+      // Reconcile with the server even when the order response was lost.
+      await store.loadCart()
+      const placed = accepted.length ? `Orders ${accepted.join(', ')} were already submitted. ` : ''
+      alert(`${placed}${reason} Check your orders before retrying.`)
+    }
+  } finally {
+    submitting.value = false
+    if (auth.token === token) store.cartCheckingOut = false
   }
 }
 
@@ -199,6 +172,19 @@ function tryAgain() {
       </div>
       <RouterLink to="/" class="btn">Continue shopping</RouterLink>
     </header>
+    <p v-if="store.cartLoading" role="status">Loading your saved cart…</p>
+    <p v-else-if="store.cartSaving" role="status">Saving your cart…</p>
+    <div v-if="store.cartError" role="alert">
+      <p>{{ store.cartError }}</p>
+      <button type="button" class="btn" :disabled="store.cartLoading || store.cartSaving || submitting" @click="store.cartReady ? store.saveCart() : store.loadCart()">Retry</button>
+    </div>
+    <section v-if="store.unavailableCartItems.length && !store.cartLoading" class="card">
+      <h2>Unavailable products</h2>
+      <p v-for="item in store.unavailableCartItems" :key="item.listingId">
+        Product #{{ item.listingId }} is no longer available.
+        <button type="button" :disabled="submitting" @click="store.setCartQuantity(item.listingId, 0)">Remove</button>
+      </p>
+    </section>
     <div v-if="successMessage" class="success-banner">
       {{ successMessage }}
     </div>
@@ -236,24 +222,24 @@ function tryAgain() {
       </div>
     </section>
 
-    <section v-else-if="cartItems.length === 0" class="card empty">
+    <section v-else-if="cartItems.length === 0 && !store.cartLoading && !store.cartError" class="card empty">
       <h2>Your cart is empty</h2>
       <p>Browse the Marketplace and add some produce.</p>
       <RouterLink to="/" class="btn btn-primary">Go to Marketplace</RouterLink>
     </section>
 
-    <div v-else class="layout">
+    <div v-else-if="cartItems.length" class="layout">
       <section class="card">
         <h2 class="card-title">Your cart</h2>
-        <p v-if="stores.size > 1" class="split-note">
-          Items from {{ stores.size }} farms will be placed as {{ stores.size }} separate orders.
+        <p v-if="cartItems.length > 1" class="split-note">
+          Products from different stores will be submitted as separate orders.
         </p>
         <ul class="items">
           <li v-for="item in cartItems" :key="item.listingId" class="item">
             <div class="info">
               <strong>{{ item.listing.name }}</strong>
              <span class="store">
-              {{ storeNames[item.listing.sellerUserId] ?? 'Loading store...' }}
+              {{ storeNames[item.listing.listingId] ?? 'Store details unavailable' }}
             </span>
               <span class="unit-price">
                 {{ money(item.unitPrice) }} / {{ item.listing.unit }}
@@ -264,6 +250,7 @@ function tryAgain() {
               <button
                 type="button"
                 aria-label="Decrease"
+                :disabled="submitting || !store.cartReady"
                 @click="store.setCartQuantity(item.listingId, item.quantity - 1)"
               >
                 −
@@ -272,14 +259,14 @@ function tryAgain() {
               <button
                 type="button"
                 aria-label="Increase"
-                :disabled="increasingId === item.listingId"
+                :disabled="increasingId === item.listingId || submitting || !store.cartReady"
                 @click="increase(item.listingId)"
               >
                 +
               </button>
             </div>
             <strong class="line-total">{{ money(item.lineTotal) }}</strong>
-            <button type="button" class="remove" @click="store.setCartQuantity(item.listingId, 0)">
+            <button type="button" class="remove" :disabled="submitting || !store.cartReady" @click="store.setCartQuantity(item.listingId, 0)">
               Remove
             </button>
           </li>
@@ -386,9 +373,10 @@ function tryAgain() {
           Demo: simulate a failed payment
         </label> -->
 
-        <button v-if="auth.isLoggedIn" type="submit" class="btn btn-primary place">
-          Place order
+        <button v-if="auth.user?.role === 'buyer'" type="submit" class="btn btn-primary place" :disabled="submitting || store.cartLoading || store.cartSaving || !store.cartReady || !!store.cartError || !!store.unavailableCartItems.length">
+          {{ submitting ? 'Submitting…' : 'Place order' }}
         </button>
+        <p v-else-if="auth.isLoggedIn">Use a buyer account to place orders.</p>
         <RouterLink
           v-else
           class="btn btn-primary place"
