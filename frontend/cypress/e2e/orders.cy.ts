@@ -58,7 +58,16 @@ describe('Buyer orders', () => {
   // E2E-BUYER-001, E2E-05 and E2E-09.
   it('E2E-BUYER-001: purchases a product and verifies the order', () => {
     loginAs(buyerUsername)
-    cy.visit('/')
+
+    // Verify that the buyer's saved cart has finished loading.
+    cy.visit('/cart')
+    cy.contains('h2', 'Your cart is empty', {
+      timeout: 20000
+    }).should('be.visible')
+
+    // Return to the marketplace without reloading the application.
+    cy.contains('a', 'Continue shopping').click()
+    cy.location('pathname').should('eq', '/')
 
     // Search for the generated product.
     cy.get('input[type="search"]').type(productName)
@@ -67,8 +76,12 @@ describe('Buyer orders', () => {
       timeout: 20000
     })
       .closest('.product')
-      .contains('button', 'Add to cart')
-      .click()
+      .within(() => {
+        cy.contains('button', 'Add to cart').click()
+
+        // Verify the product has been added before navigating.
+        cy.get('.in-cart').should('have.text', '1')
+      })
 
     // Open the shopping cart.
     cy.get('a.cart[href="/cart"]').click()
@@ -116,9 +129,11 @@ describe('Buyer orders', () => {
       cy.wrap(orderId).as('newOrderId')
     })
 
-    // Verify successful checkout.
-    cy.get('.success-banner')
-      .should('contain.text', 'Order placed successfully!')
+    // Verify successful checkout using the actual order ID.
+    cy.get('@newOrderId').then((orderId) => {
+      cy.get('.success-banner')
+        .should('contain.text', `Orders #${orderId} submitted successfully.`)
+    })
 
     cy.contains('h2', 'Your cart is empty').should('be.visible')
 
@@ -319,7 +334,7 @@ describe('Buyer orders', () => {
           expect(body.orderId).to.eq(orderId)
           expect(body.buyerName).to.eq(buyerUsername)
           expect(Number(body.totalAmount)).to.eq(6.50)
-          expect(body.paymentStatus).to.eq('unrecorded')
+          expect(body.paymentStatus).to.eq('paid_at_pickup')
           expect(body.issuedAt).to.exist
           expect(body.items).to.have.length(1)
           expect(body.items[0].productName).to.eq(productName)

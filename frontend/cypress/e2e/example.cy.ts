@@ -1,76 +1,70 @@
-// https://on.cypress.io/api
+import { createSeller, loginAs } from '../support/commands'
 
 describe('Farmers market', () => {
+  beforeEach(() => {
+    cy.viewport(1440, 900)
+
+    // Prevent requests outside the isolated E2E backend.
+    cy.intercept(
+      { pathname: '/api/**', middleware: true },
+      (req) => {
+        if (new URL(req.url).origin !== 'http://127.0.0.1:8001') {
+          req.destroy()
+          throw new Error(`Unsafe API request blocked: ${req.url}`)
+        }
+      }
+    )
+  })
+
   it('visits the app root url', () => {
     cy.visit('/')
     cy.contains('h1', 'Marketplace').should('be.visible')
   })
 
+  // E2E-16: Access analytics reports as an authenticated seller.
   it('logs in and navigates to the reports page', () => {
-    // Mock successful seller login
-    cy.intercept('POST', '**/api/auth/login', {
-      statusCode: 200,
-      body: {
-        access_token: 'test-token',
-        user: {
-          id: 3,
-          username: 'test_seller',
-          email: null,
-          role: 'seller',
-        },
-      },
-    }).as('login')
-
-    // Mock report API responses
-    cy.intercept('GET', '**/api/reports/marketplace-activity', {
-      statusCode: 200,
-      body: {
-        total_listings: 5,
-        active_listings: 4,
-        total_orders: 3,
-        completed_orders: 2,
-        cancelled_orders: 1,
-        completed_order_value: 50,
-        quantity_sold: 10,
-      },
+    // Create and authenticate a real seller.
+    createSeller().then((seller) => {
+      loginAs(seller.username)
     })
 
-    cy.intercept('GET', '**/api/reports/food-recovery', {
-      statusCode: 200,
-      body: [],
-    })
+    // Monitor actual report API requests.
+    cy.intercept('GET', '**/api/reports/marketplace-activity')
+      .as('marketplaceActivity')
 
-    cy.intercept('GET', '**/api/reports/inventory-utilization', {
-      statusCode: 200,
-      body: [],
-    })
+    cy.intercept('GET', '**/api/reports/food-recovery')
+      .as('foodRecovery')
 
-    cy.intercept('GET', '**/api/reports/regional-impact', {
-      statusCode: 200,
-      body: [],
-    })
+    cy.intercept('GET', '**/api/reports/inventory-utilization')
+      .as('inventoryUtilization')
 
-    cy.intercept('GET', '**/api/orders', {
-      statusCode: 200,
-      body: [],
-    })
+    cy.intercept('GET', '**/api/reports/regional-impact')
+      .as('regionalImpact')
 
-    // Visit login page
-    cy.visit('/login')
+    // Navigate to Reports.
+    cy.contains('nav a', 'Reports', {
+      timeout: 20000
+    }).click()
 
-    // Enter login details
-    cy.get('input[autocomplete="username"]').type('test_seller')
-    cy.get('input[autocomplete="current-password"]').type('test-password')
-    cy.contains('button', 'Log in').click()
+    cy.location('pathname').should('eq', '/reports')
 
-    cy.wait('@login')
+    // Verify successful report API responses.
+    cy.wait('@marketplaceActivity')
+      .its('response.statusCode').should('eq', 200)
 
-    // Navigate to Reports
-    cy.contains('nav a', 'Reports').click()
+    cy.wait('@foodRecovery')
+      .its('response.statusCode').should('eq', 200)
 
-    // Verify Reports page
+    cy.wait('@inventoryUtilization')
+      .its('response.statusCode').should('eq', 200)
+
+    cy.wait('@regionalImpact')
+      .its('response.statusCode').should('eq', 200)
+
+    // Verify the Reports page and report sections.
     cy.contains('h1', 'App SD12 Metrics').should('be.visible')
-    cy.contains('Food Recovery').should('be.visible')
-    cy.contains('Regional Impact').should('be.visible')
+    cy.contains('h2', 'Food Recovery').should('be.visible')
+    cy.contains('h2', 'Inventory Utilization').should('be.visible')
+    cy.contains('h2', 'Regional Impact').should('be.visible')
   })
 })

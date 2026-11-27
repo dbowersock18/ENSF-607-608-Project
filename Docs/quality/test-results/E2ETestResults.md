@@ -1,17 +1,19 @@
 # E2E Test Results and Execution Guide
 
-**Virtual Farmers Market | Cypress | November 26, 2026**
+**Virtual Farmers Market | Cypress | November 27, 2026**
 
 ## Results
 
-All 16 E2E test scenarios were successfully verified within the implemented scope using 12 automated Cypress test functions. Two consecutive full-suite executions passed all 14 tests across 9 specs, with no failures, pending or skipped tests. The second run passed after unsetting both Cypress password environment variables.
+All 17 documented E2E test scenarios were successfully verified within the implemented scope using 13 project-specific Cypress test functions. An additional marketplace smoke test also passed.
+
+The initial regression identified four failing tests. Following updates to outdated assertions, cart initialization synchronization and reports authentication, the final full-suite regression passed all 14 tests across 9 specs.
 
 | Execution | Passed | Failed | Duration |
 |---|---:|---:|---:|
-| First successful full suite | 14/14 | 0 | 1m 39s |
-| Repeat without password variables | 14/14 | 0 | 1m 40s |
+| Initial regression | 10/14 | 4 | 2m 01s |
+| Final regression | 14/14 | 0 | 1m 53s |
 
-The 12 project-specific tests cover 16 implemented scenarios (some with adapted scope); the two existing example tests also passed, including a mocked reports test. The 100% pass rate applies to the executed suite.
+The final execution achieved a 100% pass rate with no failed, pending or skipped tests. The pass rate applies to the executed suite and verified scenario scope.
 
 | Test ID | Verified outcome | Test file |
 |---|---|---|
@@ -22,23 +24,25 @@ The 12 project-specific tests cover 16 implemented scenarios (some with adapted 
 | E2E-04 | Product search and product-card details | `frontend/cypress/e2e/marketplace.cy.ts` |
 | E2E-07, E2E-08 | Promotion activation, discounted price and deactivation | `frontend/cypress/e2e/promotions.cy.ts` |
 | E2E-10 | Order privacy: non-owner receives 403; owner receives 200 | `frontend/cypress/e2e/order-privacy.cy.ts` |
-| E2E-12, E2E-15, E2E-17 | Order completion, receipt API, review and notification persistence | `frontend/cypress/e2e/orders.cy.ts` |
+| E2E-12 | Order completion, receipt details and payment status `paid_at_pickup` | `frontend/cypress/e2e/orders.cy.ts` |
 | E2E-14 | Item request creation and persistence | `frontend/cypress/e2e/interactions.cy.ts` |
+| E2E-15, E2E-17 | Review and notification persistence | `frontend/cypress/e2e/orders.cy.ts` |
+| E2E-16 | Authenticated seller access to analytics reports, successful responses from all four report APIs and report section visibility | `frontend/cypress/e2e/example.cy.ts` |
 
 ## Final spec results
 
 | Spec (under `frontend/cypress/e2e/`) | Passed | Duration |
 |---|---:|---:|
-| `account.cy.ts` | 1/1 | 8s |
-| `example.cy.ts` | 2/2 | 1s |
-| `interactions.cy.ts` | 1/1 | 5s |
+| `account.cy.ts` | 1/1 | 7s |
+| `example.cy.ts` | 2/2 | 4s |
+| `interactions.cy.ts` | 1/1 | 6s |
 | `listings.cy.ts` | 1/1 | 12s |
-| `marketplace.cy.ts` | 1/1 | 3s |
-| `order-privacy.cy.ts` | 1/1 | 12s |
-| `orders.cy.ts` | 4/4 | 38s |
+| `marketplace.cy.ts` | 1/1 | 4s |
+| `order-privacy.cy.ts` | 1/1 | 14s |
+| `orders.cy.ts` | 4/4 | 43s |
 | `promotions.cy.ts` | 1/1 | 13s |
-| `shopping-cart.cy.ts` | 2/2 | 5s |
-| **Total** | **14/14** | **1m 40s** |
+| `shopping-cart.cy.ts` | 2/2 | 6s |
+| **Total** | **14/14** | **1m 53s** |
 
 ## Run the tests
 
@@ -77,7 +81,8 @@ npm run dev -- --port 4173 --strictPort
 
 ```bash
 cd frontend
-npx cypress run --e2e
+set -o pipefail
+npx cypress run --e2e 2>&1 | tee ../Docs/quality/test-results/cypress-results.log
 ```
 
 Confirm Cypress base URL is `http://localhost:4173` and API requests target port 8001. Expected result: 14 passing tests across 9 specs.
@@ -86,6 +91,17 @@ Confirm Cypress base URL is `http://localhost:4173` and API requests target port
 
 The tests create their own accounts, stores, products and orders as needed. Shared helpers in `frontend/cypress/support/commands.ts` use the real test API and wait for inventory reservation. No manual account passwords, product fixtures, order IDs or test execution order are required. Generated records accumulate in the isolated test database; no database reset is required between runs.
 
-The existing mocked example is unchanged. Receipt verification checks the receipt API with payment status `unrecorded`; cart stock validation checks the UI quantity limit. The Electron deprecation warning did not prevent execution.
+The reports test uses real seller authentication and verifies successful responses from all four analytics APIs and report section visibility. Receipt verification checks the receipt API with payment status `paid_at_pickup`. Cart stock validation verifies that attempts to exceed available stock display a warning and leave the quantity unchanged.
 
-Save the Cypress output as evidence and stop local processes when finished.
+Authenticated cart workflows wait for saved cart initialization before adding products. Checkout verification uses the actual order ID in the success message.
+
+Card payment approval, decline and simulated refunds are covered by backend tests. No real financial transactions are processed.
+
+The Electron deprecation warning did not prevent execution.
+
+## Execution evidence
+
+- Initial regression: `Docs/quality/test-results/cypress-regression-initial.log`
+- Final regression: `Docs/quality/test-results/cypress-results.log`
+
+Both execution logs are retained for regression traceability. Stop local test processes when finished.

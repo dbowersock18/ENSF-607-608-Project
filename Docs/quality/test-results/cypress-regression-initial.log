@@ -1,0 +1,357 @@
+
+===============================================================
+
+  (Run Starting)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Cypress:        16.1.1                                                                         │
+  │ Browser:        Electron 146 (headless) (deprecated)                                           │
+  │ Node Version:   v24.17.0 (/usr/local/bin/node)                                                 │
+  │ Specs:          9 found (account.cy.ts, example.cy.ts, interactions.cy.ts, listings.cy.ts, mar │
+  │                 ketplace.cy.ts, order-privacy.cy.ts, orders.cy.ts, promotions.cy.ts, shopping- │
+  │                 cart.cy.ts)                                                                    │
+  │ Searched:       cypress/e2e/**/*.{cy,spec}.{js,jsx,ts,tsx}                                     │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+Warning: The Electron browser is deprecated as a test browser and will be removed in a future version of Cypress.
+
+Switch to Chrome or another installed browser to avoid a breaking change when you upgrade.
+
+Read more about supported browsers: https://on.cypress.io/launching-browsers
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+  Running:  account.cy.ts                                                                   (1 of 9)
+
+
+  Account access
+    ✓ E2E-USER-001: registers, logs in and updates buyer profile (8747ms)
+
+
+  1 passing (9s)
+
+
+  (Results)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Tests:        1                                                                                │
+  │ Passing:      1                                                                                │
+  │ Failing:      0                                                                                │
+  │ Pending:      0                                                                                │
+  │ Skipped:      0                                                                                │
+  │ Screenshots:  0                                                                                │
+  │ Video:        false                                                                            │
+  │ Duration:     8 seconds                                                                        │
+  │ Spec Ran:     account.cy.ts                                                                    │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+  Running:  example.cy.ts                                                                   (2 of 9)
+
+
+  Farmers market
+    ✓ visits the app root url (418ms)
+    1) logs in and navigates to the reports page
+
+
+  1 passing (5s)
+  1 failing
+
+  1) Farmers market
+       logs in and navigates to the reports page:
+     AssertionError: Timed out retrying after 4000ms: Expected to find content: 'Reports' within the selector: 'nav a' but never did.
+      at Context.eval (webpack://frontend/./cypress/e2e/example.cy.ts:69:7)
+
+
+
+
+  (Results)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Tests:        2                                                                                │
+  │ Passing:      1                                                                                │
+  │ Failing:      1                                                                                │
+  │ Pending:      0                                                                                │
+  │ Skipped:      0                                                                                │
+  │ Screenshots:  1                                                                                │
+  │ Video:        false                                                                            │
+  │ Duration:     5 seconds                                                                        │
+  │ Spec Ran:     example.cy.ts                                                                    │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+  (Screenshots)
+
+  -  /Users/oluwatosinokuwobi/Documents/UofC/All Semester/Fall semester/ENSF-607-608-    (2560x1440)
+     Project/frontend/cypress/screenshots/example.cy.ts/Farmers market -- logs in and               
+      navigates to the reports page (failed).png                                                    
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+  Running:  interactions.cy.ts                                                              (3 of 9)
+
+
+  Buyer interactions
+    ✓ E2E-14: creates an item request and verifies persistence (7064ms)
+
+
+  1 passing (7s)
+
+
+  (Results)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Tests:        1                                                                                │
+  │ Passing:      1                                                                                │
+  │ Failing:      0                                                                                │
+  │ Pending:      0                                                                                │
+  │ Skipped:      0                                                                                │
+  │ Screenshots:  0                                                                                │
+  │ Video:        false                                                                            │
+  │ Duration:     7 seconds                                                                        │
+  │ Spec Ran:     interactions.cy.ts                                                               │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+  Running:  listings.cy.ts                                                                  (4 of 9)
+
+
+  Seller listings
+    1) E2E-SELLER-001 and E2E-03: publishes, edits and browses a listing
+
+
+  0 passing (16s)
+  1 failing
+
+  1) Seller listings
+       E2E-SELLER-001 and E2E-03: publishes, edits and browses a listing:
+     AssertionError: Timed out retrying after 4000ms: Expected to find content: 'E2E Carrots 1795773658402' within the selector: '.item' but never did.
+      at Context.eval (webpack://frontend/./cypress/e2e/listings.cy.ts:149:38)
+
+
+
+
+  (Results)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Tests:        1                                                                                │
+  │ Passing:      0                                                                                │
+  │ Failing:      1                                                                                │
+  │ Pending:      0                                                                                │
+  │ Skipped:      0                                                                                │
+  │ Screenshots:  1                                                                                │
+  │ Video:        false                                                                            │
+  │ Duration:     16 seconds                                                                       │
+  │ Spec Ran:     listings.cy.ts                                                                   │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+  (Screenshots)
+
+  -  /Users/oluwatosinokuwobi/Documents/UofC/All Semester/Fall semester/ENSF-607-608-    (2560x1440)
+     Project/frontend/cypress/screenshots/listings.cy.ts/Seller listings -- E2E-SELLE               
+     R-001 and E2E-03 publishes, edits and browses a listing (failed).png                           
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+  Running:  marketplace.cy.ts                                                               (5 of 9)
+
+
+  Marketplace
+    ✓ E2E-04: searches products and verifies product details (3949ms)
+
+
+  1 passing (4s)
+
+
+  (Results)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Tests:        1                                                                                │
+  │ Passing:      1                                                                                │
+  │ Failing:      0                                                                                │
+  │ Pending:      0                                                                                │
+  │ Skipped:      0                                                                                │
+  │ Screenshots:  0                                                                                │
+  │ Video:        false                                                                            │
+  │ Duration:     3 seconds                                                                        │
+  │ Spec Ran:     marketplace.cy.ts                                                                │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+  Running:  order-privacy.cy.ts                                                             (6 of 9)
+
+
+  Order privacy
+    ✓ E2E-10: prevents buyers from accessing another buyers order (13605ms)
+
+
+  1 passing (14s)
+
+
+  (Results)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Tests:        1                                                                                │
+  │ Passing:      1                                                                                │
+  │ Failing:      0                                                                                │
+  │ Pending:      0                                                                                │
+  │ Skipped:      0                                                                                │
+  │ Screenshots:  0                                                                                │
+  │ Video:        false                                                                            │
+  │ Duration:     13 seconds                                                                       │
+  │ Spec Ran:     order-privacy.cy.ts                                                              │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+  Running:  orders.cy.ts                                                                    (7 of 9)
+
+
+  Buyer orders
+    1) E2E-BUYER-001: purchases a product and verifies the order
+    ✓ E2E-12: completes an order and verifies the receipt (12417ms)
+    ✓ E2E-15: submits a review and verifies persistence (11435ms)
+    ✓ E2E-17: verifies order notifications and persistence (8587ms)
+
+
+  3 passing (43s)
+  1 failing
+
+  1) Buyer orders
+       E2E-BUYER-001: purchases a product and verifies the order:
+     AssertionError: Timed out retrying after 4000ms: Expected to find content: 'Tomatoes 1795773698021_xovdn' within the selector: '.item' but never did.
+      at Context.eval (webpack://frontend/./cypress/e2e/orders.cy.ts:78:38)
+
+
+
+
+  (Results)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Tests:        4                                                                                │
+  │ Passing:      3                                                                                │
+  │ Failing:      1                                                                                │
+  │ Pending:      0                                                                                │
+  │ Skipped:      0                                                                                │
+  │ Screenshots:  1                                                                                │
+  │ Video:        false                                                                            │
+  │ Duration:     42 seconds                                                                       │
+  │ Spec Ran:     orders.cy.ts                                                                     │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+  (Screenshots)
+
+  -  /Users/oluwatosinokuwobi/Documents/UofC/All Semester/Fall semester/ENSF-607-608-    (2560x1440)
+     Project/frontend/cypress/screenshots/orders.cy.ts/Buyer orders -- E2E-BUYER-001                
+     purchases a product and verifies the order (failed).png                                        
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+  Running:  promotions.cy.ts                                                                (8 of 9)
+
+
+  Product promotions
+    ✓ E2E-07 and E2E-08: applies and deactivates a product promotion (13071ms)
+
+
+  1 passing (13s)
+
+
+  (Results)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Tests:        1                                                                                │
+  │ Passing:      1                                                                                │
+  │ Failing:      0                                                                                │
+  │ Pending:      0                                                                                │
+  │ Skipped:      0                                                                                │
+  │ Screenshots:  0                                                                                │
+  │ Video:        false                                                                            │
+  │ Duration:     13 seconds                                                                       │
+  │ Spec Ran:     promotions.cy.ts                                                                 │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+  Running:  shopping-cart.cy.ts                                                             (9 of 9)
+
+
+  Shopping cart
+    ✓ E2E-11: updates cart quantities and calculates totals correctly (3144ms)
+    1) E2E-01: prevents cart quantity from exceeding available stock
+
+
+  1 passing (11s)
+  1 failing
+
+  1) Shopping cart
+       E2E-01: prevents cart quantity from exceeding available stock:
+     AssertionError: Timed out retrying after 4000ms: expected '<button>' to be 'disabled'
+      at Context.eval (webpack://frontend/./cypress/e2e/shopping-cart.cy.ts:112:44)
+
+
+
+
+  (Results)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Tests:        2                                                                                │
+  │ Passing:      1                                                                                │
+  │ Failing:      1                                                                                │
+  │ Pending:      0                                                                                │
+  │ Skipped:      0                                                                                │
+  │ Screenshots:  1                                                                                │
+  │ Video:        false                                                                            │
+  │ Duration:     11 seconds                                                                       │
+  │ Spec Ran:     shopping-cart.cy.ts                                                              │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+  (Screenshots)
+
+  -  /Users/oluwatosinokuwobi/Documents/UofC/All Semester/Fall semester/ENSF-607-608-    (2560x1440)
+     Project/frontend/cypress/screenshots/shopping-cart.cy.ts/Shopping cart -- E2E-01               
+      prevents cart quantity from exceeding available stock (failed).png                            
+
+
+===============================================================
+
+  (Run Finished)
+
+
+       Spec                                              Tests  Passing  Failing  Pending  Skipped  
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ ✔  account.cy.ts                            00:08        1        1        -        -        - │
+  ├────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ ✖  example.cy.ts                            00:05        2        1        1        -        - │
+  ├────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ ✔  interactions.cy.ts                       00:07        1        1        -        -        - │
+  ├────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ ✖  listings.cy.ts                           00:16        1        -        1        -        - │
+  ├────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ ✔  marketplace.cy.ts                        00:03        1        1        -        -        - │
+  ├────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ ✔  order-privacy.cy.ts                      00:13        1        1        -        -        - │
+  ├────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ ✖  orders.cy.ts                             00:42        4        3        1        -        - │
+  ├────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ ✔  promotions.cy.ts                         00:13        1        1        -        -        - │
+  ├────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ ✖  shopping-cart.cy.ts                      00:11        2        1        1        -        - │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+    ✖  4 of 9 failed (44%)                      02:01       14       10        4        -        -  
+
