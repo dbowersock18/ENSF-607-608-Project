@@ -8,7 +8,7 @@
 
 The database uses **MySQL 8** with the **InnoDB** storage engine and `utf8mb4` character encoding.
 
-The schema contains 20 tables:
+The schema contains 23 tables:
 
 | Table | Purpose |
 |---|---|
@@ -21,7 +21,8 @@ The schema contains 20 tables:
 | `listings` | Stores storefront listings with a title and description. |
 | `products` | Stores products associated with individual listings, including price and unit. |
 | `inventory` | Tracks available and reserved quantities for products. |
-| `shopping_cart_items` | Stores each buyer's saved cart. |
+| `shopping_carts` | One saved cart per buyer (the cart header). |
+| `shopping_cart_items` | Stores the products in each buyer's saved cart. |
 | `promotions` | Stores a percentage discount for a product. |
 | `item_requests` | Stores buyer requests for items that may not yet be available. |
 | `orders` | Stores buyer orders associated with a store. |
@@ -31,6 +32,8 @@ The schema contains 20 tables:
 | `deliveries` | Stores the pickup location for each order. |
 | `reviews` | Stores buyers' ratings and comments for stores. |
 | `notifications` | Stores personal notifications for each user. |
+| `reports` | Stored report snapshots (defined for future use; reports are currently calculated on request). |
+| `report_orders` | Links a stored report to the orders it covers (defined for future use). |
 | `event_log` | Stores event records for audit and event-processing traceability. |
 
 ### 1.1 Database conventions
@@ -40,7 +43,7 @@ The schema contains 20 tables:
 - `AUTO_INCREMENT` generates numeric identifiers for most entities.
 - `DATETIME` columns record creation and update timestamps.
 - `DECIMAL` is used for monetary values and fractional quantities.
-- `order_items` and `shopping_cart_items` use composite primary keys; `billing`, `payments` and `deliveries` have one row per order.
+- `order_items`, `shopping_cart_items` and `report_orders` use composite primary keys; `billing`, `payments` and `deliveries` have one row per order.
 - Tables use `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`.
 - The `event_log` table uses `DATETIME(6)` for microsecond timestamp precision.
 
@@ -66,7 +69,8 @@ erDiagram
     LISTINGS ||--o{ PRODUCTS : "contains"
     PRODUCTS ||--o| INVENTORY : "has"
     PRODUCTS ||--o| PROMOTIONS : "discounted by"
-    BUYERS ||--o{ SHOPPING_CART_ITEMS : "saves"
+    BUYERS ||--o| SHOPPING_CARTS : "has"
+    SHOPPING_CARTS ||--o{ SHOPPING_CART_ITEMS : "contains"
     PRODUCTS ||--o{ SHOPPING_CART_ITEMS : "in cart"
 
     BUYERS ||--o{ ITEM_REQUESTS : "creates"
@@ -79,6 +83,9 @@ erDiagram
     ORDERS ||--o| DELIVERIES : "picked up at"
     BUYERS ||--o{ REVIEWS : "writes"
     STORES ||--o{ REVIEWS : "receives"
+    USERS ||--o{ REPORTS : "generates"
+    REPORTS ||--o{ REPORT_ORDERS : "covers"
+    ORDERS ||--o{ REPORT_ORDERS : "included in"
     PRODUCTS ||--o{ ORDER_ITEMS : "included in"
 
     USERS {
@@ -221,6 +228,12 @@ erDiagram
         DATETIME created_at
     }
 
+    SHOPPING_CARTS {
+        INT id PK
+        INT buyer_user_id FK, UK
+        DATETIME created_at
+    }
+
     SHOPPING_CART_ITEMS {
         INT buyer_user_id PK, FK
         INT product_id PK, FK
@@ -260,6 +273,19 @@ erDiagram
         DATETIME updated_at
     }
 
+    REPORTS {
+        INT id PK
+        VARCHAR report_type
+        INT generated_by_user_id FK
+        DATETIME generated_at
+        JSON report_data
+    }
+
+    REPORT_ORDERS {
+        INT report_id PK, FK
+        INT order_id PK, FK
+    }
+
     EVENT_LOG {
         CHAR event_id PK
         VARCHAR name
@@ -282,6 +308,8 @@ erDiagram
 - `order_items` uses a composite primary key (`order_id`, `product_id`), preventing the same product from appearing more than once in an order.
 - Each order has at most one receipt (`billing`, created when it is completed), one payment and one pickup record (`deliveries`).
 - A buyer can review many stores, but each store only once.
+- A buyer has at most one saved cart (`shopping_carts`); its products are the buyer's `shopping_cart_items` rows.
+- `reports` and `report_orders` model stored report snapshots. The current app calculates reports on request and does not write to them yet.
 - Each notification belongs to one user. `event_log` has no foreign keys; it records events, not entities.
 
 ## 3. Table Definitions and Data Dictionary
@@ -560,11 +588,11 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 
 | Column | Data type | Null? | Key / default | Description |
 |---|---|---:|---|---|
-| `buyer_user_id` | `INT` | No | PK, FK → `buyers.user_id` | The buyer whose cart it is. |
+| `buyer_user_id` | `INT` | No | PK, FK → `buyers.user_id` and `shopping_carts.buyer_user_id` | The buyer whose cart it is. |
 | `product_id` | `INT` | No | PK, FK → `products.id` | The product in the cart. |
 | `quantity` | `DECIMAL(10,3)` | No | CHECK `> 0` | Quantity in the cart. |
 
-**Design note:** The composite primary key allows each product once per cart. Placing an order removes the ordered products from the cart in the same transaction.
+**Design note:** The composite primary key allows each product once per cart. `fk_cart_items_cart` requires the buyer's `shopping_carts` row to exist; saving a cart creates it first. Placing an order removes the ordered products from the cart in the same transaction.
 
 ### 3.17 `promotions`
 
@@ -623,6 +651,43 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 
 **Design note:** `uq_reviews_buyer_store` allows one review per buyer per store. The database does not check that the buyer has bought from the store.
 
+### 3.21 `shopping_carts`
+
+**Purpose:** The cart header: one saved cart per buyer.
+
+| Column | Data type | Null? | Key / default | Description |
+|---|---|---:|---|---|
+| `id` | `INT` | No | PK, AUTO_INCREMENT | Unique cart identifier. |
+| `buyer_user_id` | `INT` | No | FK → `buyers.user_id`, UNIQUE | The buyer who owns the cart. |
+| `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | When the cart was first saved. |
+
+**Design note:** Saving a cart (`PUT /api/cart`) creates this row if it does not exist yet (`INSERT … ON DUPLICATE KEY UPDATE`), then replaces the buyer's `shopping_cart_items`. Added by migration `007_cart_and_report_tables.sql`, which also creates a cart row for every buyer who already had cart items.
+
+### 3.22 `reports`
+
+**Purpose:** A stored snapshot of a generated report.
+
+| Column | Data type | Null? | Key / default | Description |
+|---|---|---:|---|---|
+| `id` | `INT` | No | PK, AUTO_INCREMENT | Unique report identifier. |
+| `report_type` | `VARCHAR(40)` | No | — | Which report, e.g. food recovery. |
+| `generated_by_user_id` | `INT` | No | FK → `users.id` | The user the report was generated for. |
+| `generated_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | When it was generated. |
+| `report_data` | `JSON` | No | — | The report's results. |
+
+**Design note:** Defined in the schema for storing report history, but not used yet: the four sustainability reports are calculated from orders and inventory on each request (`backend/app/repositories/reports.py`), so this table stays empty.
+
+### 3.23 `report_orders`
+
+**Purpose:** Links a stored report to the orders it covers.
+
+| Column | Data type | Null? | Key / default | Description |
+|---|---|---:|---|---|
+| `report_id` | `INT` | No | PK, FK → `reports.id` | The report. |
+| `order_id` | `INT` | No | PK, FK → `orders.id` | An order included in the report. |
+
+**Design note:** A many-to-many link between `reports` and `orders`. Like `reports`, it is not used by the app yet.
+
 ## 4. Relationships and Cardinality
 
 | Parent table | Child table | Relationship | Explanation |
@@ -648,10 +713,15 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `users` | `admins` | 1 to 0..1 | A user may be an admin. |
 | `users` | `notifications` | 1 to many | Each notification belongs to one user. |
 | `products` | `promotions` | 1 to 0..1 | A product has at most one promotion. |
+| `buyers` | `shopping_carts` | 1 to 0..1 | A buyer has at most one saved cart. |
+| `shopping_carts` | `shopping_cart_items` | 1 to many | A cart contains many products. |
 | `buyers` | `shopping_cart_items` | 1 to many | A buyer's cart has many products. |
 | `products` | `shopping_cart_items` | 1 to many | A product can be in many carts. |
 | `buyers` | `reviews` | 1 to many | A buyer can review many stores. |
 | `stores` | `reviews` | 1 to many | A store can have many reviews, one per buyer. |
+| `users` | `reports` | 1 to many | A user can have many stored reports. |
+| `reports` | `report_orders` | 1 to many | A report covers many orders. |
+| `orders` | `report_orders` | 1 to many | An order can appear in many reports. |
 
 `event_log` has no declared foreign keys to the other tables.
 
@@ -679,6 +749,9 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `billing` | `order_id` |
 | `deliveries` | `id` |
 | `reviews` | `id` |
+| `shopping_carts` | `id` |
+| `reports` | `id` |
+| `report_orders` | (`report_id`, `order_id`) |
 | `notifications` | `id` |
 | `event_log` | `event_id` |
 
@@ -711,6 +784,11 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `fk_reviews_buyer` | `reviews.buyer_user_id` | `buyers.user_id` |
 | `fk_reviews_store` | `reviews.store_id` | `stores.id` |
 | `fk_notifications_user` | `notifications.user_id` | `users.id` |
+| `fk_shopping_carts_buyer` | `shopping_carts.buyer_user_id` | `buyers.user_id` |
+| `fk_cart_items_cart` | `shopping_cart_items.buyer_user_id` | `shopping_carts.buyer_user_id` |
+| `fk_reports_user` | `reports.generated_by_user_id` | `users.id` |
+| `fk_report_orders_report` | `report_orders.report_id` | `reports.id` |
+| `fk_report_orders_order` | `report_orders.order_id` | `orders.id` |
 
 ### 5.3 Check, unique, and enum constraints
 
@@ -745,6 +823,8 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `deliveries` | `order_id` | Must be unique; one pickup record per order. |
 | `reviews` | `uq_reviews_buyer_store` | One review per buyer per store. |
 | `reviews` | `chk_reviews_rating` | Rating must be between 1 and 5. |
+| `shopping_carts` | `buyer_user_id` | Must be unique; one cart per buyer. |
+| `report_orders` | Composite primary key | An order appears at most once in each report. |
 | `event_log` | `event_id` | Must be unique because it is the primary key. |
 
 ## 6. Event-Driven Database Behaviour
