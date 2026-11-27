@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { ApiUnavailableError, apiPost, type ApiResponse } from '@/api/client'
+import { ApiUnavailableError, apiPost, type ApiResponse, API_BASE } from '@/api/client'
 
 export type Role = 'buyer' | 'seller' | 'admin'
 
@@ -101,7 +101,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function register(input: RegisterInput) {
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/auth/register',
+        `${API_BASE}/api/auth/register`,
         {
           method: 'POST',
           headers: {
@@ -186,7 +186,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     try {
       const response = await fetch(
-        'http://127.0.0.1:8000/api/users/me',
+        `${API_BASE}/api/users/me`,
         {
           method: 'PATCH',
           headers: {

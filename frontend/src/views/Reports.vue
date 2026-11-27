@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
-import { apiGet, ApiUnavailableError } from '@/api/client'
+import { apiGet, ApiUnavailableError, API_BASE } from '@/api/client'
 
 interface AdminMarketplaceActivity {
   total_listings: number
@@ -339,7 +339,7 @@ async function loadSalesReport() {
   // 2. Keep loading orders for the existing detail tables
   try {
     const response = await fetch(
-      'http://127.0.0.1:8000/api/orders',
+      `${API_BASE}/api/orders`,
       {
         headers: {
           Accept: 'application/json',
