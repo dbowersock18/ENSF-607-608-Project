@@ -284,7 +284,8 @@ def get_inventory_utilization(connection, user_id: int, role: str) -> list[dict]
                 p.name AS product_name,
                 i.quantity_available,
                 i.quantity_reserved,
-                p.unit
+                p.unit,
+                p.best_before
             FROM inventory i
             JOIN products p ON p.id = i.product_id
             JOIN listings l ON l.id = p.listing_id

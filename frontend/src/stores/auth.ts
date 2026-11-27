@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { ApiUnavailableError, apiPost, type ApiResponse, API_BASE } from '@/api/client'
+import { API_BASE, ApiUnavailableError, apiPost, type ApiResponse } from '@/api/client'
 
 export type Role = 'buyer' | 'seller' | 'admin'
 

@@ -5,6 +5,7 @@ import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
 import {useMarketStore, type CheckoutResult } from '@/stores/market'
 import { money } from '@/utils/format'
+import { getBestBeforeLabel, hasBestBeforeWarning } from '@/utils/bestBefore'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePreferencesStore } from '@/stores/preferences'
@@ -252,12 +253,25 @@ function tryAgain() {
           <li v-for="item in cartItems" :key="item.listingId" class="item">
             <div class="info">
               <strong>{{ item.listing.name }}</strong>
-             <span class="store">
-              {{ storeNames[item.listing.sellerUserId] ?? 'Loading store...' }}
-            </span>
+              <span class="store">
+                {{ storeNames[item.listing.sellerUserId] ?? 'Loading store...' }}
+              </span>
               <span class="unit-price">
                 {{ money(item.unitPrice) }} / {{ item.listing.unit }}
                 <s v-if="item.savings > 0">{{ money(parseFloat(item.listing.price)) }}</s>
+              </span>
+
+              <!-- Display the product's best-before date -->
+              <span v-if="item.listing.bestBefore" class="best-before">
+                Best before: {{ item.listing.bestBefore }}
+              </span>
+
+              <!-- Warn buyers about near-date and past-date products -->
+              <span
+                v-if="hasBestBeforeWarning(item.listing.bestBefore)"
+                class="best-before-warning"
+              >
+                ⚠ {{ getBestBeforeLabel(item.listing.bestBefore) }}
               </span>
             </div>
             <div class="qty" role="group" :aria-label="`Quantity of ${item.listing.name}`">
@@ -692,5 +706,17 @@ legend {
   .item {
     grid-template-columns: minmax(0, 1fr) auto;
   }
+}
+/* Best-before information */
+.best-before {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+/* Warning for near-date and past-date products */
+.best-before-warning {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #b45309;
 }
 </style>

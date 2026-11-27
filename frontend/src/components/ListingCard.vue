@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { Product } from '@/data/Data'
 import { salePrice } from '@/stores/market'
 import { money } from '@/utils/format'
+import { getBestBeforeLabel } from '@/utils/bestBefore'
 
 // Props: listing from backend
 const props = defineProps<{
@@ -22,19 +23,9 @@ const discount = computed(() => parseFloat(props.product.discountPercent) || 0)
 const onSale = computed(() => discount.value > 0)
 const savings = computed(() => parseFloat(props.product.price) - salePrice(props.product))
 
-const bestBeforeLabel = computed(() => {
-  const date = props.product.bestBefore
-  if (!date) return ''
-
-  // Compare calendar dates without daylight-saving time changing the day count.
-  const now = new Date()
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
-  const days = (Date.parse(date) - today) / 86_400_000
-  if (days < 0) return 'Past best-before date'
-  if (days === 0) return 'Best before today'
-  if (days === 1) return 'Best before in 1 day'
-  return `Best before in ${days} days`
-})
+const bestBeforeLabel = computed(() =>
+  getBestBeforeLabel(props.product.bestBefore),
+)
 </script>
 
 
