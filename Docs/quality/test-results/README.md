@@ -23,4 +23,10 @@ cd frontend
 npx vitest run --reporter=default --reporter=junit --outputFile=../Docs/quality/test-results/frontend-junit.xml
 ```
 
-End-to-end (Cypress) and user acceptance results are recorded separately in the test documents in [Docs/](../../).
+Manual and end-to-end results are recorded in this folder:
+
+- [E2ETestResults.md](E2ETestResults.md): Cypress end-to-end tests
+- [IntegrationTestResults.md](IntegrationTestResults.md): integration tests
+- [UATTestResults.md](UATTestResults.md): user acceptance tests
+
+The [test plan](../TestPlan.md) and [test strategy](../TestStrategy.md) describe the approach.
