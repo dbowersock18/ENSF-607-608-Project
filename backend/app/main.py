@@ -41,13 +41,10 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Virtual Market Place", lifespan=lifespan)
 
-# Allow the Vite dev server to call the API
+# Allow the frontend to call the API from another address (CORS_ORIGINS in .env).
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-    "http://localhost:5173",
-    "http://localhost:4173",
-    ],
+    allow_origins=settings.cors_origin_list,
     allow_methods=["*"],
     allow_headers=["*"],
 )

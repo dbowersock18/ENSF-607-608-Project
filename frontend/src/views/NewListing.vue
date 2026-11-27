@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
+import { API_BASE } from '@/api/client'
 import { RouterLink } from 'vue-router'
 import { useMarketStore} from '@/stores/market'
 import { useAuthStore } from '@/stores/auth'

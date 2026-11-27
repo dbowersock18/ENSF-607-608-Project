@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, reactive } from 'vue'
+import { API_BASE } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 import { storeToRefs } from 'pinia'
 import { useMarketStore } from '@/stores/market'

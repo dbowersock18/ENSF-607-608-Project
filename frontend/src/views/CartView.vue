@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, onMounted } from 'vue'
+import { API_BASE } from '@/api/client'
 import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
 import {useMarketStore, type CheckoutResult } from '@/stores/market'
