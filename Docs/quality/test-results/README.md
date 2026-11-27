@@ -1,0 +1,26 @@
+# Test results
+
+Saved results from the latest full run of the automated test suites, in JUnit XML format (readable by most CI tools and IDEs).
+
+| Suite | Tool | Result | File |
+| --- | --- | --- | --- |
+| Backend (API, services, repositories, events, database) | pytest | **170 passed**, 0 failed | [backend-junit.xml](backend-junit.xml) |
+| Frontend unit and component tests | Vitest (jsdom) | **38 passed**, 0 failed | [frontend-junit.xml](frontend-junit.xml) |
+
+**Run on:** 2026-11-26, branch `fix/frontend-tests` (based on `main` at `2fe2445`), Python 3.13, Node 25.
+
+The backend tests run against the hosted `app_test` MySQL database, which is rebuilt from `database/schema.sql`. Event tests use the in-memory event bus, plus the RabbitMQ bus where a broker URL is configured.
+
+## How to reproduce
+
+```bash
+# Backend
+cd backend
+uv run pytest --junitxml=../Docs/quality/test-results/backend-junit.xml
+
+# Frontend
+cd frontend
+npx vitest run --reporter=default --reporter=junit --outputFile=../Docs/quality/test-results/frontend-junit.xml
+```
+
+End-to-end (Cypress) and user acceptance results are recorded separately in the test documents in [Docs/](../../).
