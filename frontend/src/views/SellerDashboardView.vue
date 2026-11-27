@@ -542,7 +542,7 @@ async function handleDeactivatePromotion(
 
                   <td>
                     <div class="listing-actions">
-                      <button type="button" class="btn btn-small" :disabled="!listing.isActive" @click="
+                      <button v-if="listing.isActive" type="button" class="btn btn-small" @click="
                         startEditingListing(listing)
                         ">
                         Edit
