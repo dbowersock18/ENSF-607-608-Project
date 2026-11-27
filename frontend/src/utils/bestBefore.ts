@@ -1,15 +1,23 @@
+// Best-before dates use the market's calendar date (America/Edmonton), matching the
+// backend, so a product is labelled with the same day the backend allows it to be sold.
+const marketDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Edmonton',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
 // Calculate days remaining using calendar dates.
 export function getDaysRemaining(
   bestBefore?: string | null,
+  now = new Date(),
 ): number | null {
   if (!bestBefore) return null
 
-  const now = new Date()
-  const today = Date.UTC(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-  )
+  const parts = marketDate.formatToParts(now)
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value)
+  // Comparing calendar days avoids daylight-saving time changing the day count.
+  const today = Date.UTC(part('year'), part('month') - 1, part('day'))
 
   const days = (Date.parse(bestBefore) - today) / 86_400_000
 

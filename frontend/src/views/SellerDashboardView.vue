@@ -7,7 +7,6 @@ import { useMarketStore } from '@/stores/market'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { RouterLink } from 'vue-router'
 import { money, formatDate } from '@/utils/format'
-import { API_BASE } from '@/api/client'
 
 const authStore = useAuthStore()
 const marketStore = useMarketStore()

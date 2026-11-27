@@ -9,7 +9,6 @@ import { getBestBeforeLabel, hasBestBeforeWarning } from '@/utils/bestBefore'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePreferencesStore } from '@/stores/preferences'
-import { API_BASE } from '@/api/client'
 import { addToCartWithFeedback } from '@/utils/addToCart'
 
 const store = useMarketStore()

@@ -10,7 +10,8 @@ describe('Best-before utility', () => {
   beforeEach(() => {
     // Use a fixed date so tests remain consistent.
     vi.useFakeTimers()
-    vi.setSystemTime(new Date(2026, 10, 26, 12))
+    // Noon on Nov 26 in Edmonton (the market time zone), whatever the machine time zone.
+    vi.setSystemTime(new Date(Date.UTC(2026, 10, 26, 19)))
   })
 
   afterEach(() => {
@@ -56,5 +57,13 @@ describe('Best-before utility', () => {
     expect(getBestBeforeLabel(null)).toBe('')
     expect(hasBestBeforeWarning(null)).toBe(false)
     expect(hasBestBeforeWarning('invalid-date')).toBe(false)
+  })
+})
+describe('Best-before market date', () => {
+  it("counts days from the market's date (Edmonton), not the browser's", () => {
+    // 05:30 UTC on Nov 27 is still Nov 26 in Edmonton.
+    const now = new Date(Date.UTC(2026, 10, 27, 5, 30))
+    expect(getDaysRemaining('2026-11-26', now)).toBe(0)
+    expect(getDaysRemaining('2026-11-27', now)).toBe(1)
   })
 })
