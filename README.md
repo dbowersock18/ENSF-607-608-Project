@@ -137,7 +137,7 @@ The seed has 8 farms and bakeries in 7 Alberta towns, about 50 products (some di
 
 ### Main workflows
 
-- **Buyer:** browse and search the marketplace (filter by category, sort by expiry, price or discount, or show only products on sale), add products to the cart, check out, and follow orders on the buyer dashboard. Request items that are not listed, review stores, and read notifications in the account menu.
+- **Buyer:** browse and search the marketplace (filter by category, sort by expiry, price or discount, or show only products on sale), add products to the cart, check out, and follow orders on the buyer dashboard. Request items that are not listed, review completed orders, and read notifications in the account menu.
 - **Seller:** create a store and listings with products, prices, stock and best-before dates; add promotions; complete or cancel orders; see open item requests; and view sustainability reports from the seller dashboard.
 - **Admin:** manage users, listings, reviews and orders, and view every event in the event log.
 

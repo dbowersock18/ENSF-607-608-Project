@@ -3,8 +3,10 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useMarketStore } from '@/stores/market'
 import { useAuthStore } from '@/stores/auth'
 
+// A review of order 41, placed with store 2.
 const REVIEW = {
   id: 9,
+  orderId: 41,
   buyerUserId: 5,
   storeId: 2,
   rating: 4,
@@ -47,60 +49,67 @@ describe('buyer reviews', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it("finds the buyer's own review in each store's list", async () => {
-    mockResponses(
-      { status: 200, body: [{ ...REVIEW, id: 1, buyerUserId: 99 }, REVIEW] },
-      { status: 200, body: [{ ...REVIEW, id: 3, buyerUserId: 99, storeId: 3 }] },
-    )
+  it("loads the buyer's reviews, keyed by order", async () => {
+    const fetchMock = mockResponses({ status: 200, body: [REVIEW, { ...REVIEW, id: 10, orderId: 42 }] })
     const store = useMarketStore()
-    await store.loadMyReviews([2, 3, 2])
-    expect(store.myReviews[2]?.id).toBe(9)
-    expect(store.myReviews[3]).toBeUndefined()
+    await store.loadMyReviews()
+    expect(sent(fetchMock).url).toContain('/api/reviews/mine')
+    expect(store.myReviews[41]?.id).toBe(9)
+    expect(store.myReviews[42]?.id).toBe(10)
   })
 
-  it('posts a new review with the store id, rating and comment', async () => {
+  it('posts a new review with the order id, rating and comment', async () => {
     const fetchMock = mockResponses({ status: 201, body: REVIEW })
     const store = useMarketStore()
-    const result = await store.saveReview(2, 4, '  Fresh carrots  ')
+    const result = await store.saveReview(41, 4, '  Fresh carrots  ')
     expect(result).toEqual({ ok: true })
     expect(sent(fetchMock)).toMatchObject({
       method: 'POST',
-      body: { storeId: 2, rating: 4, comment: 'Fresh carrots' },
+      body: { orderId: 41, rating: 4, comment: 'Fresh carrots' },
     })
-    expect(store.myReviews[2]?.id).toBe(9)
+    expect(store.myReviews[41]?.id).toBe(9)
   })
 
   it('updates the existing review instead of creating a second one', async () => {
     const fetchMock = mockResponses({ status: 200, body: { ...REVIEW, rating: 2, comment: null } })
     const store = useMarketStore()
-    store.myReviews = { 2: REVIEW }
-    await store.saveReview(2, 2, '')
+    store.myReviews = { 41: REVIEW }
+    await store.saveReview(41, 2, '')
     expect(sent(fetchMock)).toMatchObject({ method: 'PATCH', body: { rating: 2, comment: null } })
     expect(sent(fetchMock).url).toContain('/api/reviews/9')
-    expect(store.myReviews[2]?.rating).toBe(2)
+    expect(store.myReviews[41]?.rating).toBe(2)
   })
 
-  it('loads the existing review when the store was already reviewed (400)', async () => {
+  it('reviews each order separately, even from the same store', async () => {
+    mockResponses({ status: 201, body: { ...REVIEW, id: 11, orderId: 43 } })
+    const store = useMarketStore()
+    store.myReviews = { 41: REVIEW }
+    await store.saveReview(43, 5, '')
+    expect(store.myReviews[41]?.id).toBe(9)
+    expect(store.myReviews[43]?.id).toBe(11)
+  })
+
+  it('loads the existing review when the order was already reviewed (409)', async () => {
     mockResponses(
       {
-        status: 400,
-        body: { detail: 'You already reviewed this store; update your review instead' },
+        status: 409,
+        body: { detail: 'You already reviewed this order; update your review instead' },
       },
       { status: 200, body: [REVIEW] },
     )
     const store = useMarketStore()
-    const result = await store.saveReview(2, 5, '')
+    const result = await store.saveReview(41, 5, '')
     expect(result).toEqual({
       ok: false,
-      error: 'You already reviewed this store; update your review instead',
+      error: 'You already reviewed this order; update your review instead',
     })
-    expect(store.myReviews[2]?.id).toBe(9)
+    expect(store.myReviews[41]?.id).toBe(9)
   })
 
   it('logs out when the session has expired (401)', async () => {
     mockResponses({ status: 401, body: { detail: 'Invalid token' } })
     const store = useMarketStore()
-    const result = await store.saveReview(2, 5, '')
+    const result = await store.saveReview(41, 5, '')
     expect(result.ok).toBe(false)
     expect(useAuthStore().isLoggedIn).toBe(false)
   })

@@ -82,7 +82,7 @@ As a **seller**, I want to see the orders for my store in one place, so that I c
 
 **US-23 (FR-14): See my store's reviews** · *Should*
 As a **seller**, I want to see the reviews buyers have left for my store, so that I can learn from their feedback.
-- My dashboard shows the rating and comment of each review of my store.
+- My dashboard shows the order, rating and comment of each review of my store.
 
 ## Reducing food waste (SDG 12)
 
@@ -124,12 +124,13 @@ As a **user**, I want to receive personalised notifications as things happen, so
 - New notifications pop up live without reloading, and an unread count is shown.
 - I can open the related page from a notification and mark notifications as read.
 
-**US-15 (FR-14): Review a store** · *Should*
-As a **buyer**, I want to review a store from one of my completed orders, so that other buyers can choose trustworthy sellers.
-- I can leave a rating of 1 to 5 stars and an optional comment.
-- I can leave one review per store; reviewing the same store again edits my existing review.
+**US-15 (FR-14): Review an order** · *Should*
+As a **buyer**, I want to review each of my completed orders, so that other buyers can choose trustworthy sellers.
+- I can leave a rating of 1 to 5 stars and an optional comment on a completed order.
+- I can review each order once; reviewing it again edits my existing review. If I order from the same store again, I can review that order too.
+- I cannot review an order that is not mine, or one that is not completed.
 - I can delete my review. *(Available through the API; not yet shown in the UI.)*
-- *Note:* the UI only offers a review from a completed order, but the API does not yet check that the buyer bought from the store.
+- My review counts towards the store's rating.
 
 ## Administration
 
@@ -197,7 +198,7 @@ Acceptance tests refer to the IDs in [UATTestResults.md](../quality/test-results
 | US-12 | Ask for food that is not listed | FR-12 | Should | UAT-15 |
 | US-13 | See the impact | FR-15 | Should | UAT-21 |
 | US-14 | Stay informed | FR-13 | Should | UAT-18 |
-| US-15 | Review a store | FR-14 | Should | UAT-16 |
+| US-15 | Review an order | FR-14 | Should | UAT-16 |
 | US-16a | Manage accounts | FR-16 | Should | — |
 | US-16b | Moderate listings and reviews | FR-16 | Should | — |
 | US-16c | Oversee orders and events | FR-16, FR-17 | Should | UAT-20 |

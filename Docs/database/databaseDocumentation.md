@@ -30,7 +30,7 @@ The schema contains 23 tables:
 | `billing` | Stores the receipt for each completed order. |
 | `payments` | Records how each order is paid (mock card payment or pay at pickup). |
 | `deliveries` | Stores the pickup location for each order. |
-| `reviews` | Stores buyers' ratings and comments for stores. |
+| `reviews` | Stores buyers' ratings and comments for their completed orders. |
 | `notifications` | Stores personal notifications for each user. |
 | `reports` | Stored report snapshots (defined for future use; reports are currently calculated on request). |
 | `report_orders` | Links a stored report to the orders it covers (defined for future use). |
@@ -81,8 +81,7 @@ erDiagram
     ORDERS ||--o| PAYMENTS : "paid by"
     ORDERS ||--o| BILLING : "receipt"
     ORDERS ||--o| DELIVERIES : "picked up at"
-    BUYERS ||--o{ REVIEWS : "writes"
-    STORES ||--o{ REVIEWS : "receives"
+    ORDERS ||--o| REVIEWS : "reviewed in"
     USERS ||--o{ REPORTS : "generates"
     REPORTS ||--o{ REPORT_ORDERS : "covers"
     ORDERS ||--o{ REPORT_ORDERS : "included in"
@@ -265,8 +264,7 @@ erDiagram
 
     REVIEWS {
         INT id PK
-        INT buyer_user_id FK
-        INT store_id FK
+        INT order_id FK, UK
         INT rating
         TEXT comment
         DATETIME created_at
@@ -307,7 +305,7 @@ erDiagram
 - An order contains one or more order items. Each order item references a product.
 - `order_items` uses a composite primary key (`order_id`, `product_id`), preventing the same product from appearing more than once in an order.
 - Each order has at most one receipt (`billing`, created when it is completed), one payment and one pickup record (`deliveries`).
-- A buyer can review many stores, but each store only once.
+- Each completed order can have one review. The reviewer and the reviewed store are the order's buyer and store, so a buyer who ordered twice from a store can review both orders.
 - A buyer has at most one saved cart (`shopping_carts`); its products are the buyer's `shopping_cart_items` rows.
 - `reports` and `report_orders` model stored report snapshots. The current app calculates reports on request and does not write to them yet.
 - Each notification belongs to one user. `event_log` has no foreign keys; it records events, not entities.
@@ -637,19 +635,18 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 
 ### 3.20 `reviews`
 
-**Purpose:** Stores buyers' ratings and comments for stores.
+**Purpose:** Stores a buyer's rating and comment for one of their completed orders.
 
 | Column | Data type | Null? | Key / default | Description |
 |---|---|---:|---|---|
 | `id` | `INT` | No | PK, AUTO_INCREMENT | Unique review identifier. |
-| `buyer_user_id` | `INT` | No | FK → `buyers.user_id` | The reviewer. |
-| `store_id` | `INT` | No | FK → `stores.id` | The reviewed store. |
+| `order_id` | `INT` | No | FK → `orders.id`, UNIQUE | The reviewed order; the reviewer is its buyer and the reviewed store is its store. |
 | `rating` | `INT` | No | CHECK `BETWEEN 1 AND 5` | Star rating. |
 | `comment` | `TEXT` | Yes | — | Optional comment. |
 | `created_at` | `DATETIME` | No | DEFAULT `CURRENT_TIMESTAMP` | When the review was written. |
 | `updated_at` | `DATETIME` | No | DEFAULT and ON UPDATE `CURRENT_TIMESTAMP` | When it was last edited. |
 
-**Design note:** `uq_reviews_buyer_store` allows one review per buyer per store. The database does not check that the buyer has bought from the store.
+**Design note:** `uq_reviews_order` allows one review per order. The buyer and store are not stored again, so they always match the order; a store's reviews and rating come from the reviews of its orders. The API only accepts reviews of completed orders, from the order's buyer. Migration `008_reviews_by_order.sql` moved existing reviews (previously one per buyer per store) onto the buyer's latest completed order at that store.
 
 ### 3.21 `shopping_carts`
 
@@ -717,8 +714,7 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `shopping_carts` | `shopping_cart_items` | 1 to many | A cart contains many products. |
 | `buyers` | `shopping_cart_items` | 1 to many | A buyer's cart has many products. |
 | `products` | `shopping_cart_items` | 1 to many | A product can be in many carts. |
-| `buyers` | `reviews` | 1 to many | A buyer can review many stores. |
-| `stores` | `reviews` | 1 to many | A store can have many reviews, one per buyer. |
+| `orders` | `reviews` | 1 to 0..1 | A completed order can have one review. |
 | `users` | `reports` | 1 to many | A user can have many stored reports. |
 | `reports` | `report_orders` | 1 to many | A report covers many orders. |
 | `orders` | `report_orders` | 1 to many | An order can appear in many reports. |
@@ -781,8 +777,7 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `fk_promotions_product` | `promotions.product_id` | `products.id` |
 | `fk_billing_order` | `billing.order_id` | `orders.id` |
 | `fk_deliveries_order` | `deliveries.order_id` | `orders.id` |
-| `fk_reviews_buyer` | `reviews.buyer_user_id` | `buyers.user_id` |
-| `fk_reviews_store` | `reviews.store_id` | `stores.id` |
+| `fk_reviews_order` | `reviews.order_id` | `orders.id` |
 | `fk_notifications_user` | `notifications.user_id` | `users.id` |
 | `fk_shopping_carts_buyer` | `shopping_carts.buyer_user_id` | `buyers.user_id` |
 | `fk_cart_items_cart` | `shopping_cart_items.buyer_user_id` | `shopping_carts.buyer_user_id` |
@@ -821,7 +816,7 @@ This section describes the columns in each table. `PK` means primary key, `FK` m
 | `promotions` | `chk_promotions_discount` | Discount must be greater than 0 and less than 100. |
 | `billing` | `chk_billing_total` | Total must be greater than or equal to zero. |
 | `deliveries` | `order_id` | Must be unique; one pickup record per order. |
-| `reviews` | `uq_reviews_buyer_store` | One review per buyer per store. |
+| `reviews` | `uq_reviews_order` | One review per order. |
 | `reviews` | `chk_reviews_rating` | Rating must be between 1 and 5. |
 | `shopping_carts` | `buyer_user_id` | Must be unique; one cart per buyer. |
 | `report_orders` | Composite primary key | An order appears at most once in each report. |
@@ -857,7 +852,7 @@ The following points distinguish constraints enforced by the database from rules
 | Order items | Each order and product must exist; quantity must be positive and unit price cannot be negative. | Verify that each product belongs to the store receiving the order and that the order total matches its items. |
 | Notifications | Each notification belongs to an existing user; one per event per user. | Choose the right recipients for each event. |
 | Payments | One payment per order; card payments have a token and last four digits. | Never store the card number or CVC; only charge reserved orders once. |
-| Promotions and reviews | One promotion per product (discount between 0 and 100); one review per buyer per store, rated 1–5. | Check that the seller owns the product; reviews are not checked against purchases. |
+| Promotions and reviews | One promotion per product (discount between 0 and 100); one review per order, rated 1–5. | Check that the seller owns the product; only the order's buyer may review it, and only once it is completed. |
 | Event logging | Event ID is unique; event occurrence time is indexed. | Ensure consumers handle duplicate deliveries, retries, and failures appropriately. |
 
 **Referential actions:** The foreign-key declarations do not specify explicit `ON DELETE` or `ON UPDATE` actions. Review the database's InnoDB behaviour and the application's deletion/update requirements before relying on a particular cascade behaviour.

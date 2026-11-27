@@ -24,7 +24,7 @@
 -- Inserting orders here does not publish RabbitMQ events, and notifications and the event
 -- log are left empty for the real consumers; place an order in the app to see the flow.
 -- backend/tests/integration/test_seed.py loads this file into the test database and checks
--- that it is consistent (order totals, stock, receipts, payments, reviews).
+-- that it is consistent (order totals, stock, receipts, payments, reviews of completed orders).
 
 START TRANSACTION;
 
@@ -540,24 +540,27 @@ SELECT 1 AS order_id, 1 AS store_id, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 985 HOUR
 JOIN stores s ON s.id = d.store_id
 JOIN addresses a ON a.id = s.address_id;
 
--- Each review is by a buyer who completed an order at that store; one per buyer per store.
-INSERT INTO reviews (id, buyer_user_id, store_id, rating, comment, created_at) VALUES
-(1, 1, 1, 5, 'Carrots were sweet and the stand was easy to find. Love that this produce would otherwise go to waste.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 960 HOUR)),
-(2, 2, 4, 5, 'The greenhouse tomatoes taste like summer, even in November.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 912 HOUR)),
-(3, 4, 3, 4, 'Day-old bread was perfect for toast. Pickup was quick.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 864 HOUR)),
-(4, 6, 2, 5, 'Imperfect apples, perfect pie.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 792 HOUR)),
-(5, 7, 5, 4, 'Great storage potatoes; a few were a bit small.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 744 HOUR)),
-(6, 8, 6, 5, 'Best sourdough in Edmonton, and half price the next day.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 696 HOUR)),
-(7, 9, 4, 4, 'Lettuce stayed fresh for a week thanks to the roots.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 672 HOUR)),
-(8, 3, 7, 5, 'The wildflower honey is fantastic.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 624 HOUR)),
-(9, 10, 8, 5, 'Saskatoons made the best pie I''ve had in years.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 600 HOUR)),
-(10, 11, 3, 3, 'Muffins were a little dry, but fine for the price.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 552 HOUR)),
-(11, 5, 1, 4, NULL, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 816 HOUR)),
-(12, 5, 4, 5, 'Cucumbers were crisp and the staff were friendly.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 312 HOUR)),
-(13, 1, 4, 4, 'Cherry tomatoes were great; peppers a little soft.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 528 HOUR)),
-(14, 9, 7, 5, 'Pickles have just the right crunch.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 336 HOUR)),
-(15, 4, 1, 4, 'Misshapen carrots are a great deal for soup.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 456 HOUR)),
-(16, 2, 1, 5, NULL, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 96 HOUR));
+-- Each review is for one completed order (one review per order). Its buyer and store are
+-- the order's; buyers 7 and 8 reviewed two orders from the same store.
+INSERT INTO reviews (id, order_id, rating, comment, created_at) VALUES
+(1, 1, 5, 'Carrots were sweet and the stand was easy to find. Love that this produce would otherwise go to waste.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 960 HOUR)),
+(2, 2, 5, 'The greenhouse tomatoes taste like summer, even in November.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 912 HOUR)),
+(3, 3, 4, 'Day-old bread was perfect for toast. Pickup was quick.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 864 HOUR)),
+(4, 5, 5, 'Imperfect apples, perfect pie.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 792 HOUR)),
+(5, 6, 4, 'Great storage potatoes; a few were a bit small.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 744 HOUR)),
+(6, 7, 5, 'Best sourdough in Edmonton, and half price the next day.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 696 HOUR)),
+(7, 8, 4, 'Lettuce stayed fresh for a week thanks to the roots.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 672 HOUR)),
+(8, 9, 5, 'The wildflower honey is fantastic.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 624 HOUR)),
+(9, 10, 5, 'Saskatoons made the best pie I''ve had in years.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 600 HOUR)),
+(10, 11, 3, 'Muffins were a little dry, but fine for the price.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 552 HOUR)),
+(11, 4, 4, NULL, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 816 HOUR)),
+(12, 18, 5, 'Cucumbers were crisp and the staff were friendly.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 312 HOUR)),
+(13, 12, 4, 'Cherry tomatoes were great; peppers a little soft.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 528 HOUR)),
+(14, 17, 5, 'Pickles have just the right crunch.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 336 HOUR)),
+(15, 14, 4, 'Misshapen carrots are a great deal for soup.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 456 HOUR)),
+(16, 24, 5, NULL, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 96 HOUR)),
+(17, 15, 5, 'Second order from the farm: the squash kept for weeks.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 408 HOUR)),
+(18, 16, 4, 'Croissants were a day old but still flaky.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 384 HOUR));
 
 INSERT INTO item_requests (id, buyer_user_id, item_name, description, quantity, unit, max_unit_price, status, created_at) VALUES
 (1, 1, 'Roma Tomatoes', 'For canning a big batch of sauce.', 10.000, 'kg', 3.50, 'open', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 72 HOUR)),

@@ -192,13 +192,23 @@ def test_payments_match_the_order_status(seeded):
     assert scalar(seeded, "SELECT MAX(LENGTH(card_last4)) FROM payments") == 4
 
 
-def test_reviews_are_by_buyers_who_bought_from_the_store(seeded):
-    for review in rows(seeded, "SELECT buyer_user_id, store_id, rating FROM reviews"):
+def test_reviews_are_for_completed_orders(seeded):
+    reviews = rows(seeded, """
+        SELECT r.order_id, r.rating, r.created_at, o.status, o.created_at AS ordered_at
+        FROM reviews r JOIN orders o ON o.id = r.order_id
+    """)
+    assert len(reviews) == scalar(seeded, "SELECT COUNT(*) FROM reviews")
+    for review in reviews:
         assert 1 <= review["rating"] <= 5
-        assert scalar(seeded, """
-            SELECT COUNT(*) FROM orders
-            WHERE buyer_user_id = :buyer AND store_id = :store AND status = 'completed'
-        """, buyer=review["buyer_user_id"], store=review["store_id"]) > 0
+        assert review["status"] == "completed", review["order_id"]
+        assert review["created_at"] > review["ordered_at"], review["order_id"]
+    # Some buyers reviewed more than one order from the same store.
+    assert scalar(seeded, """
+        SELECT COUNT(*) FROM (
+            SELECT o.buyer_user_id, o.store_id FROM reviews r JOIN orders o ON o.id = r.order_id
+            GROUP BY o.buyer_user_id, o.store_id HAVING COUNT(*) > 1
+        ) repeat_reviewers
+    """) >= 1
 
 
 def test_best_before_dates_are_relative_to_today(seeded):

@@ -63,6 +63,8 @@ export type SiteUser = {
 
 export type Review = {
   id: number
+  // The completed order the review is for; the buyer and store are the order's.
+  orderId: number
   buyerUserId: number
   storeId: number
   rating: number
@@ -1828,9 +1830,9 @@ async function loadOpenRequests() {
 
 
   // BUYER REVIEWS
-  // A review belongs to a store (one per buyer per store, enforced by the API), and
-  // buyers write it from a completed order. myReviews holds the logged-in buyer's own
-  // review for each store, keyed by store id.
+  // A review belongs to one completed order (one per order, enforced by the API); its
+  // store is the order's store. myReviews holds the logged-in buyer's own reviews, keyed
+  // by order id.
   const myReviews = ref<Record<number, Review>>({})
   const storeNames = ref<Record<number, string>>({})
   const reviewSaving = ref(false)
@@ -1848,45 +1850,32 @@ async function loadOpenRequests() {
     }
   }
 
-  // The API lists reviews per store, so look up the buyer's review in each store's list.
-  async function loadMyReviews(storeIds: number[]) {
-    const buyerId = useAuthStore().user?.id
-    if (!buyerId) return
-
-    const found = await Promise.all(
-      [...new Set(storeIds)].map(async (storeId) => {
-        try {
-          const response = await fetch(`${API_BASE}/api/reviews?storeId=${storeId}`, {
-            headers: { Accept: 'application/json' },
-          })
-          if (!response.ok) return null
-          const list: Review[] = await response.json()
-          return { storeId, review: list.find((r) => r.buyerUserId === buyerId) ?? null }
-        } catch {
-          return null
-        }
-      }),
-    )
-
-    const next = { ...myReviews.value }
-    for (const result of found) {
-      if (!result) continue
-      if (result.review) next[result.storeId] = result.review
-      else delete next[result.storeId]
+  // The signed-in buyer's reviews, one per reviewed order.
+  async function loadMyReviews() {
+    const auth = useAuthStore()
+    if (!auth.token || auth.user?.role !== 'buyer') return
+    try {
+      const response = await fetch(`${API_BASE}/api/reviews/mine`, {
+        headers: { Accept: 'application/json', Authorization: `Bearer ${auth.token}` },
+      })
+      if (!response.ok) return
+      const list: Review[] = await response.json()
+      myReviews.value = Object.fromEntries(list.map((review) => [review.orderId, review]))
+    } catch (error) {
+      console.error('Failed to load your reviews:', error)
     }
-    myReviews.value = next
   }
 
-  /** Posts a new review for the store, or updates the buyer's existing one. */
+  /** Posts a new review for the order, or updates the buyer's existing one. */
   async function saveReview(
-    storeId: number,
+    orderId: number,
     rating: number,
     comment: string,
   ): Promise<{ ok: true } | { ok: false; error: string }> {
     const auth = useAuthStore()
     if (!auth.token) return { ok: false, error: 'Please log in to leave a review.' }
 
-    const existing = myReviews.value[storeId]
+    const existing = myReviews.value[orderId]
     const text = comment.trim() || null
     reviewSaving.value = true
 
@@ -1901,7 +1890,7 @@ async function loadOpenRequests() {
             Authorization: `Bearer ${auth.token}`,
           },
           body: JSON.stringify(
-            existing ? { rating, comment: text } : { storeId, rating, comment: text },
+            existing ? { rating, comment: text } : { orderId, rating, comment: text },
           ),
         },
       )
@@ -1911,9 +1900,9 @@ async function loadOpenRequests() {
           auth.logout()
           return { ok: false, error: 'Your session expired. Please log in again.' }
         }
-        // 400 on create means a review for this store already exists (for example from
-        // another tab): load it so the next save updates it instead.
-        if (response.status === 400 && !existing) await loadMyReviews([storeId])
+        // 409 on create means this order was already reviewed (for example from another
+        // tab): load the buyer's reviews so the next save updates it instead.
+        if (response.status === 409 && !existing) await loadMyReviews()
         const body = await response.json().catch(() => null)
         const detail = body?.detail
         const message = Array.isArray(detail) ? detail[0]?.msg : detail
@@ -1924,7 +1913,7 @@ async function loadOpenRequests() {
       }
 
       const review: Review = await response.json()
-      myReviews.value = { ...myReviews.value, [storeId]: review }
+      myReviews.value = { ...myReviews.value, [orderId]: review }
       return { ok: true }
     } catch (error) {
       console.error('Failed to save review:', error)

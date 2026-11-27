@@ -110,12 +110,8 @@ onMounted(async () => {
     marketStore.loadStoreNames(),
   ])
 
-  // Find the buyer's existing reviews for stores they completed orders with.
-  await marketStore.loadMyReviews(
-    buyerOrders.value
-      .filter((order) => order.status === 'completed')
-      .map((order) => order.storeId),
-  )
+  // The buyer's existing reviews, one per reviewed order.
+  await marketStore.loadMyReviews()
 })
 
 onUnmounted(() => {
@@ -275,8 +271,8 @@ async function handleCancelOrder(orderId: number) {
 /*
  * Reviews
  *
- * Buyers review the store from a completed order. The API keeps one review per buyer
- * per store, so a second completed order from the same store edits that review.
+ * Buyers review each completed order. The API keeps one review per order, so reviewing the
+ * same order again edits the existing review; another order from the same store gets its own.
  */
 const REVIEW_MAX_LENGTH = 2000
 
@@ -300,7 +296,7 @@ function stars(rating: number) {
 }
 
 function openReview(order: Order) {
-  const existing = myReviews.value[order.storeId]
+  const existing = myReviews.value[order.orderId]
   reviewingOrderId.value = order.orderId
   reviewStoreId.value = order.storeId
   reviewForm.rating = existing?.rating ?? 0
@@ -315,15 +311,16 @@ function closeReview() {
 }
 
 async function submitReview() {
-  if (reviewStoreId.value === null) return
+  if (reviewingOrderId.value === null || reviewStoreId.value === null) return
   if (reviewForm.rating < 1) {
     reviewError.value = 'Choose a rating from 1 to 5 stars.'
     return
   }
 
+  const orderId = reviewingOrderId.value
   const storeId = reviewStoreId.value
-  const wasEdit = Boolean(myReviews.value[storeId])
-  const result = await marketStore.saveReview(storeId, reviewForm.rating, reviewForm.comment)
+  const wasEdit = Boolean(myReviews.value[orderId])
+  const result = await marketStore.saveReview(orderId, reviewForm.rating, reviewForm.comment)
 
   if (!result.ok) {
     reviewError.value = result.error
@@ -332,8 +329,8 @@ async function submitReview() {
 
   closeReview()
   reviewSuccess.value = wasEdit
-    ? `Your review of ${storeName(storeId)} was updated.`
-    : `Thanks! Your review of ${storeName(storeId)} was posted.`
+    ? `Your review of order #${orderId} from ${storeName(storeId)} was updated.`
+    : `Thanks! Your review of order #${orderId} from ${storeName(storeId)} was posted.`
   clearTimeout(reviewSuccessTimer)
   reviewSuccessTimer = setTimeout(() => {
     reviewSuccess.value = ''
@@ -441,11 +438,11 @@ async function submitReview() {
                   </button>
                   <template v-if="order.status === 'completed'">
                     <span
-                      v-if="myReviews[order.storeId]"
+                      v-if="myReviews[order.orderId]"
                       class="review-stars"
-                      :aria-label="`You rated this store ${myReviews[order.storeId]?.rating} out of 5`"
+                      :aria-label="`You rated order #${order.orderId} ${myReviews[order.orderId]?.rating} out of 5`"
                     >
-                      {{ stars(myReviews[order.storeId]?.rating ?? 0) }}
+                      {{ stars(myReviews[order.orderId]?.rating ?? 0) }}
                     </span>
                     <button
                       type="button"
@@ -453,7 +450,7 @@ async function submitReview() {
                       :aria-expanded="reviewingOrderId === order.orderId"
                       @click="openReview(order)"
                     >
-                      {{ myReviews[order.storeId] ? 'Edit review' : 'Leave a review' }}
+                      {{ myReviews[order.orderId] ? 'Edit review' : 'Leave a review' }}
                     </button>
                   </template>
                 </div>
@@ -466,11 +463,11 @@ async function submitReview() {
                 <form class="review-form" novalidate @submit.prevent="submitReview">
                   <div class="review-head">
                     <strong>
-                      {{ myReviews[order.storeId] ? 'Edit your review of' : 'Review' }}
-                      {{ storeName(order.storeId) }}
+                      {{ myReviews[order.orderId] ? 'Edit your review of order' : 'Review order' }}
+                      #{{ order.orderId }} from {{ storeName(order.storeId) }}
                     </strong>
                     <span class="review-note">
-                      One review per store. It's shown to the seller and other buyers.
+                      One review per order. It's shown to the seller and other buyers.
                     </span>
                   </div>
 
@@ -517,7 +514,7 @@ async function submitReview() {
                       {{
                         reviewSaving
                           ? 'Saving…'
-                          : myReviews[order.storeId]
+                          : myReviews[order.orderId]
                             ? 'Update review'
                             : 'Post review'
                       }}

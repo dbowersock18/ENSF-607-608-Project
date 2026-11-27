@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from app.core.security import get_current_buyer
 from app.schemas.reviews import Review, ReviewCreate, ReviewUpdate
 from app.services import reviews as reviews_service
-from app.services.errors import BadRequestError, ForbiddenError, NotFoundError
+from app.services.errors import ConflictError, ForbiddenError, NotFoundError
 
 
 router = APIRouter(prefix="/api/reviews", tags=["Reviews"])
@@ -18,6 +18,12 @@ def list_reviews(store_id: int = Query(alias="storeId", gt=0)):
         raise HTTPException(status_code=404, detail=str(error)) from None
 
 
+@router.get("/mine", response_model=list[Review])
+def list_my_reviews(user: dict = Depends(get_current_buyer)):
+    # The signed-in buyer's reviews, one per reviewed order.
+    return reviews_service.list_my_reviews(user["id"])
+
+
 @router.get("/{review_id}", response_model=Review)
 def get_review(review_id: int):
     try:
@@ -28,12 +34,15 @@ def get_review(review_id: int):
 
 @router.post("", response_model=Review, status_code=201)
 def create_review(data: ReviewCreate, user: dict = Depends(get_current_buyer)):
+    # Review one of your completed orders, once.
     try:
         return reviews_service.create_review(data, user["id"])
     except NotFoundError as error:
         raise HTTPException(status_code=404, detail=str(error)) from None
-    except BadRequestError as error:
-        raise HTTPException(status_code=400, detail=str(error)) from None
+    except ForbiddenError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from None
+    except ConflictError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
 
 
 @router.patch("/{review_id}", response_model=Review)

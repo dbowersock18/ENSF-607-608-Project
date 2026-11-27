@@ -393,8 +393,11 @@ describe('Buyer orders', () => {
           .contains('button', 'Post review')
           .click()
 
-        cy.wait('@submitReview').then(({ response }) => {
+        cy.wait('@submitReview').then(({ request, response }) => {
+          // Reviews belong to the order, not the store.
+          expect(request.body.orderId).to.eq(orderId)
           expect(response?.statusCode).to.be.oneOf([200, 201])
+          expect(response?.body.orderId).to.eq(orderId)
         })
 
         cy.get('.review-success')
