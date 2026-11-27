@@ -1,7 +1,5 @@
 # Requirements: Virtual Farmers Market
 
-> **Status:** draft prepared with Claude Code from the implemented system, for the team to review and adapt before submission (see the AI section of the root README).
-
 A web marketplace where local farms and bakeries (sellers) list surplus and near-expiry food and buyers order it for pickup. It puts **UN SDG 12 (Responsible Consumption and Production)** into practice by helping food get sold before it goes to waste:
 
 - **best-before control:** products are hidden once past their date, and sellers are warned in time to discount them
