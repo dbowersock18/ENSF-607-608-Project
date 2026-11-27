@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { salePrice, useMarketStore } from '@/stores/market'
 import type { Product } from '@/data/Data'
@@ -44,17 +44,22 @@ describe('market store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
   })
+  afterEach(() => vi.unstubAllGlobals())
 
   it('calculates the sale price after a promotion', () => {
     expect(salePrice(testProducts[1]!)).toBeCloseTo(6.5 * 0.75)
   })
 
-  it('adds items to the cart and totals them at the sale price', () => {
+  it('adds items to the cart and totals them at the sale price', async () => {
+    // addToCart checks the current stock with the server (GET /api/products/{id}) first.
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      Response.json(testProducts.find((p) => url.endsWith(`/api/products/${p.id}`))),
+    ))
     const store = useMarketStore()
     store.products = testProducts
 
-    store.addToCart(2)
-    store.addToCart(2)
+    await store.addToCart(2)
+    await store.addToCart(2)
 
     expect(store.cartCount).toBe(2)
     expect(store.cartTotal).toBeCloseTo(17.00)
