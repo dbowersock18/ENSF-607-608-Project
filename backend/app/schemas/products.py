@@ -99,7 +99,7 @@ class CatalogSeller(ApiModel):
 
 
 class CatalogRating(ApiModel):
-    # Average review rating of the store (1-5), or null if it has no reviews yet.
+    # Average rating (1-5) of the reviews of the store's orders, or null if it has none yet.
     average: Decimal | None
     count: int
 

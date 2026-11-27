@@ -196,11 +196,10 @@ DELIVERIES(<u>ID</u>, ORDER_ID#, METHOD, PICKUP_STORE_NAME, PICKUP_ADDRESS, PICK
 
 ### 2.18 REVIEWS
 
-REVIEWS(<u>ID</u>, BUYER_USER_ID#, STORE_ID#, RATING, COMMENT, CREATED_AT, UPDATED_AT)
+REVIEWS(<u>ID</u>, ORDER_ID#, RATING, COMMENT, CREATED_AT, UPDATED_AT)
 
 - ID → INT, primary key.
-- BUYER_USER_ID# → INT, refers to BUYERS.USER_ID.
-- STORE_ID# → INT, refers to STORES.ID.
+- ORDER_ID# → INT, UNIQUE; refers to ORDERS.ID. The reviewer and the reviewed store are the order's buyer and store.
 - RATING → INT, must be between 1 and 5.
 - COMMENT → TEXT, nullable.
 - CREATED_AT → DATETIME, default current timestamp.
@@ -277,4 +276,5 @@ PAYMENTS(<u>ORDER_ID#</u>, METHOD, STATUS, CARD_BRAND, CARD_LAST4, GATEWAY_TOKEN
 - A Buyer has zero or one saved current Cart. Each saved Cart belongs to one Buyer.
 - Reports are currently calculated on request; REPORTS and REPORT_ORDERS are defined for storing report snapshots but are not yet written by the application.
 - Each Payment belongs to exactly one Order.
+- A Review belongs to exactly one completed Order, and an Order has at most one Review; only the Order's Buyer may write it.
 

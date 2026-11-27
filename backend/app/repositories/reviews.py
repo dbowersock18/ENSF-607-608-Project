@@ -1,39 +1,44 @@
 # Review database queries
+# Each review belongs to one order; the buyer and the store come from that order.
 from sqlalchemy import text
 
 
-REVIEW_COLUMNS = "id, buyer_user_id, store_id, rating, comment, created_at, updated_at"
+REVIEW_COLUMNS = """
+    r.id, r.order_id, o.buyer_user_id, o.store_id, r.rating, r.comment,
+    r.created_at, r.updated_at
+"""
+REVIEW_FROM = " FROM reviews r JOIN orders o ON o.id = r.order_id"
 
 
 def list_reviews(connection, store_id):
+    # A store's reviews: the reviews of its orders, newest first.
     rows = connection.execute(
-        text(f"SELECT {REVIEW_COLUMNS} FROM reviews WHERE store_id = :store_id ORDER BY id DESC"),
+        text(f"SELECT {REVIEW_COLUMNS}{REVIEW_FROM} WHERE o.store_id = :store_id ORDER BY r.id DESC"),
         {"store_id": store_id},
     ).mappings().all()
     return [dict(row) for row in rows]
 
 
+def list_buyer_reviews(connection, buyer_user_id):
+    rows = connection.execute(
+        text(f"SELECT {REVIEW_COLUMNS}{REVIEW_FROM} WHERE o.buyer_user_id = :buyer ORDER BY r.id DESC"),
+        {"buyer": buyer_user_id},
+    ).mappings().all()
+    return [dict(row) for row in rows]
+
+
 def get_review(connection, review_id, lock=False):
-    sql = f"SELECT {REVIEW_COLUMNS} FROM reviews WHERE id = :id"
+    sql = f"SELECT {REVIEW_COLUMNS}{REVIEW_FROM} WHERE r.id = :id"
     if lock:
-        sql += " FOR UPDATE"
+        sql += " FOR UPDATE OF r"
     row = connection.execute(text(sql), {"id": review_id}).mappings().first()
     return dict(row) if row else None
 
 
-def buyer_exists(connection, user_id):
-    return connection.execute(
-        text("SELECT user_id FROM buyers WHERE user_id = :id"), {"id": user_id}
-    ).first() is not None
-
-
-def insert_review(connection, user_id, data):
+def insert_review(connection, order_id, rating, comment):
     result = connection.execute(
-        text("""
-            INSERT INTO reviews (buyer_user_id, store_id, rating, comment)
-            VALUES (:buyer_user_id, :store_id, :rating, :comment)
-        """),
-        {"buyer_user_id": user_id, **data},
+        text("INSERT INTO reviews (order_id, rating, comment) VALUES (:order_id, :rating, :comment)"),
+        {"order_id": order_id, "rating": rating, "comment": comment},
     )
     return result.lastrowid
 

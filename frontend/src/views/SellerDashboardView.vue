@@ -816,6 +816,7 @@ product,
             <thead>
               <tr>
                 <th>Review</th>
+                <th>Order</th>
                 <th>Buyer</th>
                 <th>Rating</th>
                 <th>Comment</th>
@@ -828,6 +829,10 @@ product,
               <tr v-for="review in reviews" :key="review.id">
                 <td>
                   #{{ review.id }}
+                </td>
+
+                <td>
+                  #{{ review.orderId }}
                 </td>
 
                 <td>
@@ -854,7 +859,7 @@ product,
               </tr>
 
               <tr v-if="reviews.length === 0">
-                <td colspan="6" class="empty">
+                <td colspan="7" class="empty">
                   No reviews have been submitted for this store.
                 </td>
               </tr>

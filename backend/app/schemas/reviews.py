@@ -7,7 +7,8 @@ from app.schemas.base import ApiModel
 
 
 class ReviewCreate(ApiModel):
-    store_id: int = Field(gt=0)
+    # The completed order being reviewed; the store is the order's store.
+    order_id: int = Field(gt=0)
     rating: int = Field(ge=1, le=5)
     comment: str | None = Field(default=None, max_length=2000)
 
@@ -27,6 +28,8 @@ class ReviewUpdate(ApiModel):
 
 class Review(ApiModel):
     id: int
+    order_id: int
+    # Read from the order.
     buyer_user_id: int
     store_id: int
     rating: int

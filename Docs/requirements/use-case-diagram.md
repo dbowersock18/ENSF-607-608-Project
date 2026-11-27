@@ -26,7 +26,7 @@ flowchart LR
         UC13(["UC-13 Request an item"])
         UC14(["UC-14 Match requests to new listings"])
         UC15(["UC-15 Receive notifications"])
-        UC16(["UC-16 Review a store"])
+        UC16(["UC-16 Review an order"])
         UC17(["UC-17 View sustainability reports"])
         UC18(["UC-18 Moderate users, listings, reviews, orders"])
         UC19(["UC-19 View event log"])
@@ -91,7 +91,7 @@ flowchart LR
 | UC-13 | Request an item | Buyer | FR-12 | `ItemRequestCreated` |
 | UC-14 | Match requests to new listings | Worker (matching consumer) | FR-12 | `ItemRequestMatched` |
 | UC-15 | Receive notifications | Buyer, Seller | FR-13 | `NotificationCreated` |
-| UC-16 | Review a store | Buyer | FR-14 | |
+| UC-16 | Review an order | Buyer | FR-14 | |
 | UC-17 | View sustainability reports | Buyer, Seller, Admin | FR-15 | |
 | UC-18 | Moderate users, listings, reviews, orders | Admin | FR-16 | |
 | UC-19 | View event log | Admin | FR-16, FR-17 | |
@@ -132,7 +132,7 @@ rectangle "Virtual Farmers Market" {
   usecase "Request an item" as UC13
   usecase "Match requests to new listings" as UC14
   usecase "Receive notifications" as UC15
-  usecase "Review a store" as UC16
+  usecase "Review an order" as UC16
   usecase "View sustainability reports" as UC17
   usecase "Moderate users, listings,\nreviews, orders" as UC18
   usecase "View event log" as UC19

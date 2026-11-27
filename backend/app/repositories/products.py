@@ -136,9 +136,10 @@ CATALOG_FROM = PRODUCT_FROM + """
     JOIN users u ON u.id = s.seller_user_id
     LEFT JOIN sellers se ON se.user_id = s.seller_user_id
     LEFT JOIN (
-        SELECT store_id, ROUND(AVG(rating), 1) AS rating_average, COUNT(*) AS rating_count
-        FROM reviews
-        GROUP BY store_id
+        SELECT o.store_id, ROUND(AVG(rv.rating), 1) AS rating_average, COUNT(*) AS rating_count
+        FROM reviews rv
+        JOIN orders o ON o.id = rv.order_id
+        GROUP BY o.store_id
     ) r ON r.store_id = s.id
 """
 

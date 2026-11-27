@@ -131,13 +131,14 @@ Order responses include `payment`: `method` (`card` or `pickup`), `status` (`pen
 
 | Method | Endpoint | Description | Status Codes | Event published |
 |---|---|---|---|---|
-| GET | `/api/reviews?storeId=1` | List a store's reviews, newest first | 200, 404, 422 | |
+| GET | `/api/reviews?storeId=1` | List a store's reviews (the reviews of its orders), newest first | 200, 404, 422 | |
+| GET | `/api/reviews/mine` | Buyer JWT; the signed-in buyer's reviews | 200, 401, 403 | |
 | GET | `/api/reviews/{review_id}` | Get a review | 200, 404, 422 | |
-| POST | `/api/reviews` | Buyer JWT; create one review per buyer per store | 201, 400, 401, 403, 404, 422 | |
+| POST | `/api/reviews` | Buyer JWT; review one of your completed orders (one review per order) | 201, 401, 403, 404, 409, 422 | |
 | PATCH | `/api/reviews/{review_id}` | Buyer JWT; update an owned review | 200, 401, 403, 404, 422 | |
 | DELETE | `/api/reviews/{review_id}` | Buyer JWT; delete an owned review | 204, 401, 403, 404, 422 | |
 
-Create with `storeId`, an integer `rating` from 1 to 5, and an optional `comment` (up to 2000 characters). PATCH accepts `rating` and/or `comment`; `comment: null` clears the comment. Only active stores accept new reviews. Existing reviews remain readable and manageable after store deactivation. Purchase verification is not included.
+Reviews belong to orders. Create with `orderId`, an integer `rating` from 1 to 5, and an optional `comment` (up to 2000 characters). Only the order's buyer can review it (`403` otherwise), only once it is `completed` (`409`), and only once (`409` for a second review; update the existing one instead). A buyer who ordered from a store more than once can review each order. Responses include `orderId`, plus `buyerUserId` and `storeId` read from the order. PATCH accepts `rating` and/or `comment`; `comment: null` clears the comment. A store's catalog rating is the average of the reviews of its orders.
 ## 9. Item Request APIs
 
 | Method | Endpoint | Description | Status Codes | Event published |

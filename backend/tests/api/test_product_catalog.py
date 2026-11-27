@@ -56,8 +56,12 @@ def market(client, buyer_client, db):
         # An inactive product is never listed.
         connection.execute(text("UPDATE products SET is_active = FALSE WHERE id = :id"),
                            {"id": ids["Old Kale"]})
-        # The orchard has a 5-star review; the farm store has none.
-        connection.execute(text("INSERT INTO reviews (buyer_user_id, store_id, rating) VALUES (2, 2, 5)"))
+        # The orchard has a 5-star review (of a completed order); the farm store has none.
+        connection.execute(text("""
+            INSERT INTO orders (id, buyer_user_id, store_id, buyer_name, total_amount, status)
+            VALUES (900, 2, 2, 'test_buyer', 4.00, 'completed')
+        """))
+        connection.execute(text("INSERT INTO reviews (order_id, rating) VALUES (900, 5)"))
     return ids
 
 
