@@ -4,6 +4,7 @@ import type { Product } from '@/data/Data'
 import { salePrice } from '@/stores/market'
 import { money } from '@/utils/format'
 import { bestBeforeLabel } from '@/utils/bestBefore'
+import { locationLabel } from '@/utils/location'
 
 // Props: listing from backend
 const props = defineProps<{
@@ -22,6 +23,10 @@ defineEmits<{ add: [id: number] }>()
 const discount = computed(() => parseFloat(props.product.discountPercent) || 0)
 const onSale = computed(() => discount.value > 0)
 const savings = computed(() => parseFloat(props.product.price) - salePrice(props.product))
+// Where the product is picked up, e.g. "Prairie Garden · Calgary, AB".
+const place = computed(() =>
+  locationLabel({ city: props.product.storeCity, province: props.product.storeProvince }),
+)
 
 </script>
 
@@ -30,6 +35,12 @@ const savings = computed(() => parseFloat(props.product.price) - salePrice(props
   <article class="card product" :class="{ 'on-sale': onSale }">
     <span v-if="onSale" class="sale-badge">{{ Math.round(discount) }}% off</span>
     <h2>{{ product.name }}</h2>
+    <p v-if="product.storeName || place" class="pickup">
+      <span class="visually-hidden">Pickup at </span>
+      <!-- The dot stays with the store name, so a wrapped line starts with the city. -->
+      <span v-if="product.storeName">{{ product.storeName }}<span v-if="place" aria-hidden="true">&nbsp;·</span></span>
+      {{ ' ' }}<span v-if="place" class="place">{{ place }}</span>
+    </p>
 
     <div class="category">
       <strong> {{ product.category }} </strong>
@@ -159,6 +170,16 @@ const savings = computed(() => parseFloat(props.product.price) - salePrice(props
 h2 {
   font-size: 1.05rem;
   font-weight: 620;
+}
+
+.pickup {
+  margin: -4px 0 0;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.pickup .place {
+  white-space: nowrap;
 }
 
 .store {

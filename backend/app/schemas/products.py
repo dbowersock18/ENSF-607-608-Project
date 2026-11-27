@@ -58,6 +58,11 @@ class Product(ApiModel):
     quantity_available: Decimal
     quantity_reserved: Decimal
     best_before: date | None
+    # Where the product is picked up. Included in product lists (GET /api/products and
+    # /api/products/mine); None in other responses.
+    store_name: str | None = None
+    store_city: str | None = None
+    store_province: str | None = None
 
     @computed_field
     @property

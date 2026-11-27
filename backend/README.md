@@ -22,14 +22,15 @@ Vue frontend ──HTTP──▶ FastAPI (producer) ──event──▶ RabbitM
 
 ## Environments
 
-MySQL and RabbitMQ are both hosted services, so nothing needs to be installed locally apart from uv. There are separate instances for development and production.
+MySQL (Aiven) and RabbitMQ (CloudAMQP) are both hosted services, so nothing needs to be installed locally apart from uv.
 
-| Environment  | MySQL                                  | RabbitMQ                         |
-| ------------ | -------------------------------------- | -------------------------------- |
-| Development  | Hosted **dev** instance, database `defaultdb` | Hosted **dev** instance **TODO**          |
-| Production   | Hosted **prod** instance/ **TODO**                | Hosted **prod** instance  **TODO**        |
+| Environment  | MySQL                                         | RabbitMQ                |
+| ------------ | --------------------------------------------- | ----------------------- |
+| Development  | Hosted **dev** instance, database `defaultdb` | Hosted **dev** instance |
+| Tests        | Same instance, database `app_test`            | Not needed (in-memory bus) |
+| Live demo    | Same **dev** instance as development          | Same **dev** instance   |
 
-The whole team shares the dev instances. The only difference between environments is the values in `.env`. The code is the same.
+The whole team and the live demo share the dev instances. The only difference between environments is the values in `.env`. The code is the same.
 
 ## Prerequisites
 
@@ -95,60 +96,7 @@ If either check fails, the API logs the reason and exits with `Application start
 | http://localhost:8000/api/health | API is running |
 | http://localhost:8000/api/health/db | API can reach the database (returns `503` if not) |
 
-| Method | Endpoint | Description | Event published |
-| ------ | -------- | ----------- | --------------- |
-| GET | `/api/listings` | In-stock listings at active stores; optional `?storeId=1` filter | |
-| POST | `/api/listings` | Seller JWT; create a listing for an owned active store and product; returns `201` | `ListingCreated` |
-| GET | `/api/stores` | Active stores; optional `?sellerUserId=1` filter | |
-| GET | `/api/stores/mine` | Seller JWT; own stores, including inactive ones | |
-| GET | `/api/stores/{id}` | One active store | |
-| POST | `/api/stores` | Seller JWT; create a store and pickup address; returns `201` | |
-| POST | `/api/auth/register/seller` | No login; register a seller and their first store in one step; returns `201` with `user` and `store` | |
-| PATCH | `/api/stores/{id}` | Owner JWT; update a store | |
-| DELETE | `/api/stores/{id}` | Owner JWT; deactivate a store; returns `204` | |
-| GET | `/api/products` | Active products; optional `?sellerUserId=1` filter | |
-| GET | `/api/products/mine` | Seller JWT; own products, including inactive ones | |
-| GET | `/api/products/{id}` | One active product | |
-| POST | `/api/products` | Seller JWT; create a product; returns `201` | |
-| PATCH | `/api/products/{id}` | Owner JWT; update a product | |
-| DELETE | `/api/products/{id}` | Owner JWT; deactivate a product; returns `204` | |
-| GET | `/api/promotions` | Seller JWT; own promotions, including inactive ones | |
-| GET | `/api/promotions/{id}` | Owner JWT; get a promotion | |
-| POST | `/api/promotions` | Seller JWT; create a promotion for an owned product; returns `201` | |
-| PATCH | `/api/promotions/{id}` | Owner JWT; update the percentage or active status | |
-| DELETE | `/api/promotions/{id}` | Owner JWT; deactivate a promotion; returns `204` | |
-| GET | `/api/item-requests` | Seller JWT; browse open item requests | |
-| GET | `/api/item-requests/mine` | Buyer JWT; own requests in all statuses | |
-| GET | `/api/item-requests/{id}` | Owner buyer, or seller while the request is open | |
-| POST | `/api/item-requests` | Buyer JWT; create a request; returns `201` | `ItemRequestCreated` |
-| PATCH | `/api/item-requests/{id}` | Owner buyer; edit, fulfill, or reopen a request | |
-| DELETE | `/api/item-requests/{id}` | Owner buyer; cancel a request; returns `204` | |
-| POST | `/api/orders` | Place an order; returns `202` with status `placed` | `OrderPlaced` |
-| GET | `/api/orders` | Recent orders, newest first | |
-| GET | `/api/orders/{id}` | One order; poll this to see `placed` change to `reserved` or `cancelled` | |
-| POST | `/api/orders/{id}/complete` | Seller of the store; hand over a `reserved` order (`409` otherwise) | `OrderCompleted` |
-| POST | `/api/orders/{id}/cancel` | The order's buyer or the store's seller; cancel a `placed` or `reserved` order (`409` otherwise) | `OrderCancelled` |
-| GET | `/api/notifications` | Any JWT; the signed-in user's notifications, newest first | |
-| GET | `/api/events` | Admin JWT; every event recorded by the audit consumer | |
-
-Consumers also publish events: the inventory consumer publishes `OrderReserved` / `OrderRejected`, and the item request matching consumer publishes `ItemRequestMatched` when a new listing may satisfy an open request.
-
-JSON field names are camelCase (`buyerName`, `listingId`) to match the frontend's TypeScript types. Try them in the Swagger UI at `/docs`.
-
-New sellers can register and create their first store in one request: POST `/api/auth/register/seller` with the usual account fields, an optional `display_name` (defaults to the store name), and a `store` object, e.g. `{"username": "green_acres", "password": "...", "store": {"name": "Green Acres Farm Stand", "address": {"street": "1 Farm Road", "city": "Calgary"}}}`. If any part fails (e.g. the username is taken), nothing is created.
-
-Stores use a name, optional description, and a public pickup `address` with street and city (province/country default to AB/Canada). Deactivating a store hides its listings and blocks new listings and orders while existing orders continue processing.
-
-Listings group products within a seller's store. Each Product belongs to one listing and holds its name, optional description, category (`Vegetables`, `Fruit`, `Bakery`, or `Preserves`), original unit price, and unit. Available/reserved quantities are stored in Inventory. Product management uses the same seller JWT/ownership checks as Store management.
-
-New listings require `storeId`, `title`, and a `products` array. Listing responses contain nested products; additional products can be created with `listingId`. Deactivating a product hides it from public listing responses and blocks new orders for it; accepted orders continue processing. Use `PATCH {"isActive": true}` to reactivate it.
-
-Item requests require a buyer token, `itemName`, positive `quantity`, and `unit`; `description` and positive `maxUnitPrice` are optional. Owners can edit requests, PATCH `status` to `fulfilled` or `open`, and DELETE to cancel. Sellers can browse open requests. Fulfillment is manual; no matching, notifications, or orders are triggered.
-
-Reviews: public `GET /api/reviews?storeId=1` and `GET /api/reviews/{id}`; buyer-only POST, owner-only PATCH and DELETE at `/api/reviews`. Create with `storeId`, `rating` (1–5), and optional `comment`. One review per buyer per store; no purchase verification. Create the `reviews` table from `database/schema.sql` after `buyers` and `stores` exist; no existing tables need changes.
-Promotions apply to one owned Product: POST `/api/promotions` with `{"productId": 1, "discountPercent": 20}`. Each product has at most one promotion; a second POST returns `400`, so update or reactivate the existing record instead. PATCH accepts `discountPercent` (greater than 0 and less than 100, up to two decimal places) and `isActive`. DELETE deactivates it; no schedules, coupons, or additional events are used.
-
-Product responses, including products nested in listings, retain `price` as the original unit price and add `discountPercent` and `salePrice`. Without an active promotion, the discount is zero and sale price equals the original price. The backend rounds the sale unit price to cents, then calculates order line totals from that price and quantity. Orders save that sale price in `order_items.unit_price`, so later price or promotion changes do not affect existing orders. The frontend should display/use `salePrice`; checkout still sends only product IDs and quantities. Decimal values use the same JSON string format as existing prices.
+Every endpoint, with its request rules, status codes and the event it publishes, is listed in the [API reference](../Docs/API_Docs.md). JSON field names are camelCase (`buyerName`, `productId`) to match the frontend's TypeScript types.
 
 ### 4. Run the event worker
 
@@ -171,8 +119,8 @@ You can also watch the exchange and queues in the RabbitMQ management UI, linked
 With the API and worker running, open http://localhost:8000/docs and:
 
 1. Log in as a seller and authorize in Swagger. Create a store, then `POST /api/listings` with `{"storeId": <store id>, "title": "Garden produce", "products": [{"name": "Tomatoes", "category": "Vegetables", "price": 6.5, "unit": "kg", "quantity": 10}]}`. Note the returned product `id`. Optionally create a promotion using that ID.
-2. Log in as a buyer and authorize with the buyer token. `POST /api/orders` with `{"items": [{"productId": <product id>, "quantity": 4}]}`. The store is worked out from the products (all items must come from one store); `storeId` may be sent but must match. The response says `"status": "placed"` and includes saved prices and the total.
-3. `GET /api/orders/{orderId}`. The worker has reserved the stock, so the status is now `reserved`. Order more than is in stock to see `cancelled` instead.
+2. Log in as a buyer and authorize with the buyer token. `POST /api/orders` with `{"items": [{"productId": <product id>, "quantity": 4}]}` (paid at pickup), or add `"payment": {"method": "card", "cardNumber": "4242 4242 4242 4242", "expiry": "12/30", "cvc": "123"}` to pay with a test card; `4000 0000 0000 0002` is declined. The store is worked out from the products (all items must come from one store); `storeId` may be sent but must match. The response says `"status": "placed"` and includes saved prices and the total.
+3. `GET /api/orders/{orderId}`. The worker has reserved the stock, so the status is now `reserved` (and a card order shows `payment.status: "paid"`). Order more than is in stock to see `cancelled`, or use the declined test card to see `payment-failed`.
 4. `GET /api/notifications` shows the buyer's notifications. Authorize as the seller to see theirs, or as an admin to see every event at `GET /api/events`.
 5. As the seller, `POST /api/orders/{orderId}/complete`. The worker removes the reserved stock, and the buyer gets a "completed" notification. Or, as either party, `POST /api/orders/{orderId}/cancel` to see the reserved stock return to available.
 6. As a buyer, `POST /api/item-requests` with `{"itemName": "Tomatoes", "quantity": 3, "unit": "kg"}`, then as a seller create a listing containing tomatoes. The buyer is notified that the new listing may match their request.
@@ -193,11 +141,7 @@ Do not create, alter, or drop tables on the hosted databases by hand outside thi
 
 `schema.sql` must use MySQL syntax, e.g. `INT AUTO_INCREMENT PRIMARY KEY` and `DATETIME`. Tables use the InnoDB engine (the default) so foreign keys are enforced.
 
-Databases from before the merged multi-product Listing/Order changes need a coordinated migration or development reset to the current schema. Rerunning `CREATE TABLE IF NOT EXISTS` does not update existing tables. The Promotion change itself only adds the table described below.
-
-For Item Requests, create the `item_requests` table from `schema.sql` after `buyers` exists; no existing tables need changes.
-
-For Promotions, create only the new `promotions` table from `schema.sql` after `products` exists. Existing products and orders need no data or column changes. Apply this before running the updated Product queries, which join this table.
+Rerunning `CREATE TABLE IF NOT EXISTS` does not update existing tables, so changes to existing databases go in a migration (below).
 
 ### Migrations
 
@@ -208,19 +152,22 @@ For Promotions, create only the new `promotions` table from `schema.sql` after `
 | `001_order_lifecycle_and_notification_recipients.sql` | `orders.stock_reserved`; notification recipients |
 | `002_reservation_expiry.sql` | `expired` order status and reservation deadlines |
 | `003_notification_title_link_read.sql` | notification `title`, `link` and read state |
-| `add_product_best_before.sql` | `products.best_before` |
-| `004_billing.sql` | `billing` table (receipts), with a receipt for every order already completed |
-| `005_best_before_alerts.sql` | `products.best_before_alert_for` (which best-before date the seller was warned about) |
+| `004_add_product_best_before.sql` | `products.best_before` |
+| `005_billing.sql` | `billing` table (receipts), with a receipt for every order already completed |
+| `005_best_before_alerts.sql` | `products.best_before_alert_for` (which best-before date the seller was warned about); needs `004` first |
+| `006_payments.sql` | `payments` table (mock card payments) |
+
+The two `005` files are independent of each other and can run in either order.
 
 The code expects all of them: for example, every product query selects `best_before`. To check what a database already has, compare `SHOW COLUMNS FROM <table>` with `schema.sql`. Alternatively, reset a development database with `drop_all.sql`, `schema.sql` and `seed.sql` (this deletes all its data).
 
 ### Receipts
 
-Completing an order (`POST /api/orders/{id}/complete`) creates its receipt in the `billing` table. Buyers and sellers can read their own completed order receipts at `GET /api/orders/{id}/receipt`. Receipts use saved order prices and report `paymentStatus: "unrecorded"`. Orders completed before `004_billing.sql` was run get their receipt from its backfill, dated when the migration ran.
+Completing an order (`POST /api/orders/{id}/complete`) creates its receipt in the `billing` table. Buyers and sellers can read their own completed order receipts at `GET /api/orders/{id}/receipt`. Receipts use saved order prices and report how the order was paid: `paymentStatus` is `paid` (card), `paid_at_pickup`, or `unrecorded` for orders placed before `006_payments.sql`. Orders completed before `005_billing.sql` was run get their receipt from its backfill, dated when the migration ran.
 
-## Production
+## Live demo
 
-Production uses the **prod** MySQL and RabbitMQ instances. Their connection details are held by the team members responsible for deployment and are never committed. Never point a local `.env` at production, and never run the test suite against it.
+The live demo (https://market.tanwafx.com) runs the API and the worker on AWS Lightsail, connected to the dev MySQL and RabbitMQ instances. See [deploy/README.md](../deploy/README.md) for how it is deployed. Its `.env` is kept on the server and is never committed. Never run the test suite against `defaultdb`.
 
 ## Project structure
 
@@ -231,7 +178,7 @@ backend/
 │   ├── core/
 │   │   ├── config.py        # settings loaded from backend/.env
 │   │   └── db.py            # database engine and connection check
-│   ├── models/              # SQLAlchemy ORM models (map to database/schema.sql)
+│   ├── models/              # unused placeholders (the app uses SQL in repositories/)
 │   ├── schemas/             # Pydantic request/response models
 │   ├── repositories/        # database access only, no business logic
 │   ├── services/            # business logic; publishes events       ← PRODUCERS
@@ -243,12 +190,15 @@ backend/
 │       ├── bus.py           # EventBus interface + in-memory bus for tests
 │       ├── rabbitmq_bus.py  # RabbitMQ implementation                 ← CHANNEL
 │       ├── subscriptions.py # which consumer listens to which event
+│       ├── push.py          # live notification push (Server-Sent Events)
 │       └── handlers/        # event consumers, one module per concern ← CONSUMERS
-│           ├── inventory.py     # OrderPlaced → reserve stock
+│           ├── inventory.py     # reserve, remove and release stock
+│           ├── payments.py      # charge card orders, refund or cancel payments
+│           ├── item_requests.py # match new listings to open item requests
 │           ├── notifications.py # events → notification messages
 │           └── audit_log.py     # all events → event_log table
 ├── worker/
-│   └── main.py              # entry point for the consumer process
+│   └── main.py              # consumer process, plus the timed expiry and best-before checks
 ├── tests/
 │   ├── conftest.py          # test database setup and shared fixtures
 │   ├── unit/                # event bus and messages; no database needed
@@ -280,16 +230,14 @@ After a service commits a change, it publishes an event on the bus it was given.
 uv run pytest                    # all tests
 uv run pytest tests/unit         # one category
 uv run pytest tests/integration/test_db_connection.py -v   # check the database connection
-uv run pytest -v --junitxml=../docs/quality/test-results/backend.xml   # save results for the quality artifact
+uv run pytest --junitxml=../Docs/quality/test-results/backend-junit.xml   # save results for the quality artifact
 ```
 
-Database tests use the `app_test` database from `TEST_DATABASE_URL`. At the start of each test run, every table in it is dropped and recreated from `database/schema.sql`, and every table is emptied before each test. As a safety check, the tests refuse to run if the database name does not contain `test`. If `TEST_DATABASE_URL` is not set, the database tests are skipped.
+Database tests use the `app_test` database from `TEST_DATABASE_URL`. At the start of each test run, every table in it is dropped and recreated from `database/schema.sql`, and every table is emptied before each test. As a safety check, the tests refuse to clear any database other than `app_test`. If `TEST_DATABASE_URL` is not set, the database tests are skipped.
 
 Event and API tests use the in-memory event bus, so consumers run immediately and RabbitMQ is not needed. `tests/integration/test_rabbitmq_bus.py` sends one event through the real broker, using a temporary exchange and queue that it deletes afterwards. It is skipped if `RABBITMQ_URL` is not set.
 
 Because `app_test` is shared, two people running the database tests at the same moment can interfere with each other's results. If tests fail unexpectedly, check with the team and run them again.
-
-Listing API tests need a seller login, an owned store/product, and a bearer token with `storeId` and `productId` in the request. The testing developer should update the older API test setup and cover Product ownership, validation, deactivation/reactivation, and reuse across stores.
 
 ## Managing dependencies
 

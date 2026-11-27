@@ -8,6 +8,7 @@ import { money } from '@/utils/format'
 import ListingCard from '@/components/ListingCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { addToCartWithFeedback } from '@/utils/addToCart'
+import { locationKey, locationOptions, nearness } from '@/utils/location'
 
 const store = useMarketStore()
 const { products, cartCount, cartTotal } = storeToRefs(store)
@@ -46,10 +47,10 @@ watch(cartCount, (count, previous) => {
 
 const search = ref('')
 const category = ref<Category | 'All'>('All')
-const sort = ref<'expiring' | 'price' | 'discount'>('expiring')
+const sort = ref<'expiring' | 'price' | 'discount' | 'nearest'>('expiring')
 const onSaleOnly = ref(false)
-const location = ref('All')
-const LOCATIONS = ['<5km', '<20km>', '<100km>']
+// '' shows every location; otherwise a locationKey() such as "calgary, ab".
+const location = ref('')
 // Filtering based on seller below
 const authStore = useAuthStore()
 const { user } = storeToRefs(authStore)
@@ -57,6 +58,22 @@ const buyingDisabled = computed(() =>
   user.value?.role === 'seller' ||
   user.value?.role === 'admin'
 )
+
+const storePlace = (p: { storeCity?: string | null; storeProvince?: string | null }) => ({
+  city: p.storeCity,
+  province: p.storeProvince,
+})
+
+// Locations that currently have products in stock, for the location filter.
+const locations = computed(() =>
+  locationOptions(products.value.filter((p) => Number(p.quantityAvailable) > 0).map(storePlace)),
+)
+
+// The buyer's saved address, used to sort the nearest products first.
+const home = computed(() => {
+  const address = store.buyerProfile?.address
+  return address?.city ? { city: address.city, province: address.province } : null
+})
 
 function discountOf(p: { discountPercent: string }) {
   return parseFloat(p.discountPercent) || 0
@@ -71,17 +88,28 @@ const dealCount = computed(
 const visible = computed(() => {
   const term = search.value.trim().toLowerCase()
 
+  const byExpiry = (a: (typeof products.value)[number], b: (typeof products.value)[number]) =>
+    (a.bestBefore ?? '9999-99-99').localeCompare(b.bestBefore ?? '9999-99-99') || a.id - b.id
+
   return products.value
-    // filter based on description
-    .filter((l) => !term || l.name.toLowerCase().includes(term))
-    // filter based on price
+    // search the product name, its store and the store's city
+    .filter(
+      (l) =>
+        !term ||
+        [l.name, l.storeName, l.storeCity].some((text) => text?.toLowerCase().includes(term)),
+    )
+    // only products picked up in the chosen location
+    .filter((p) => !location.value || locationKey(storePlace(p)) === location.value)
     .sort((a, b) =>
       sort.value === 'price'
         ? salePrice(a) - salePrice(b)
         : sort.value === 'discount'
           ? discountOf(b) - discountOf(a) || a.id - b.id
-          : (a.bestBefore ?? '9999-99-99').localeCompare(b.bestBefore ?? '9999-99-99') ||
-            a.id - b.id
+          : sort.value === 'nearest'
+            // buyer's city first, then their province; expiring soonest within each
+            ? nearness(storePlace(a), home.value) - nearness(storePlace(b), home.value) ||
+              byExpiry(a, b)
+            : byExpiry(a, b)
     )
     // only products with an active promotion
     .filter((p) => !onSaleOnly.value || discountOf(p) > 0)
@@ -98,6 +126,21 @@ const visible = computed(() => {
 const market = useMarketStore()
 onMounted(() => {
   market.loadListings()
+  // Buyers' saved address enables "Nearest first".
+  if (user.value?.role === 'buyer' && !store.buyerProfile) void store.loadBuyerProfile()
+})
+
+// Why "Nearest first" is unavailable; empty for sellers and admins, who don't buy.
+const nearestHint = computed(() => {
+  if (home.value || buyingDisabled.value) return ''
+  if (user.value?.role !== 'buyer') return 'Log in as a buyer to see products nearest to you first.'
+  if (store.buyerProfileLoading) return ''
+  return 'Add your address in Settings to see products nearest to you first.'
+})
+
+// If the chosen location runs out of products, show every location again.
+watch(locations, (options) => {
+  if (location.value && !options.some((o) => o.key === location.value)) location.value = ''
 })
 
 </script>
@@ -135,9 +178,11 @@ onMounted(() => {
         <option value="All">All categories</option>
         <option v-for="c in CATEGORIES" :key="c">{{ c }}</option>
       </select>
-      <select v-model="location" aria-label="Location">
-        <option value="All">All locations (DNW)</option>
-        <option v-for="loc in LOCATIONS" :key="loc">{{ loc }}</option>
+      <select v-model="location" aria-label="Pickup location">
+        <option value="">All locations</option>
+        <option v-for="loc in locations" :key="loc.key" :value="loc.key">
+          {{ loc.label }} ({{ loc.count }})
+        </option>
       </select>
       <div class="segmented" role="group" aria-label="Sort by">
         <button type="button" :aria-pressed="sort === 'expiring'" @click="sort = 'expiring'">
@@ -149,7 +194,20 @@ onMounted(() => {
         <button type="button" :aria-pressed="sort === 'discount'" @click="sort = 'discount'">
           Biggest discount
         </button>
+        <button
+          type="button"
+          :aria-pressed="sort === 'nearest'"
+          :disabled="!home"
+          :title="home ? `Products in ${home.city} first` : nearestHint"
+          @click="sort = 'nearest'"
+        >
+          Nearest first
+        </button>
       </div>
+      <p v-if="nearestHint" class="nearest-hint">
+        <RouterLink v-if="user?.role === 'buyer'" to="/settings">{{ nearestHint }}</RouterLink>
+        <RouterLink v-else :to="{ path: '/login', query: { redirect: '/' } }">{{ nearestHint }}</RouterLink>
+      </p>
       <button
         v-if="dealCount > 0"
         type="button"
@@ -240,6 +298,20 @@ onMounted(() => {
 
 .search {
   flex: 1 1 220px;
+}
+
+/* Explains how to enable "Nearest first"; shown on its own line under the filters. */
+.nearest-hint {
+  flex-basis: 100%;
+  order: 10;
+  margin: -4px 0 0;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.segmented button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* "On sale" toggle: terracotta, like the sale badges on the cards. */
