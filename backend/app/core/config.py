@@ -27,6 +27,15 @@ class Settings(BaseSettings):
     # Warn sellers when a product is this many days or fewer from its best-before date.
     best_before_alert_days: int = Field(default=1, ge=0, le=14)
 
+    # Browser origins allowed to call the API from another address, comma-separated.
+    # The local Vite dev and preview servers by default. Not needed in production when the
+    # frontend and API are served from the same address (see deploy/Caddyfile).
+    cors_origins: str = "http://localhost:5173,http://localhost:4173"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
     @field_validator("database_url", "test_database_url")
     @classmethod
     def use_pymysql_driver(cls, url: str) -> str:

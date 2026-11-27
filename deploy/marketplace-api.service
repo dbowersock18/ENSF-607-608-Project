@@ -1,0 +1,18 @@
+# FastAPI API (installed as /etc/systemd/system/marketplace-api.service).
+# Restarts automatically if it stops, and starts when the server boots.
+[Unit]
+Description=Marketplace API (FastAPI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=marketplace
+WorkingDirectory=/srv/marketplace/backend
+# One process: live notifications are pushed by the process the browser is connected to.
+ExecStart=/srv/marketplace/backend/.venv/bin/fastapi run app/main.py --host 127.0.0.1 --port 8000
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

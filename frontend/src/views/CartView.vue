@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, onMounted } from 'vue'
+import { API_BASE } from '@/api/client'
 import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
 import {useMarketStore, type CheckoutResult } from '@/stores/market'
@@ -27,7 +28,7 @@ async function increase(listingId: number) {
 
 onMounted(async () => {
   const response = await fetch(
-    'http://127.0.0.1:8000/api/stores'
+    `${API_BASE}/api/stores`
   )
 
   const stores = await response.json()
@@ -115,7 +116,7 @@ async function placeOrder() {
     for (const item of cartItems.value) {
       // Find seller's store
       const storeResponse = await fetch(
-        `http://127.0.0.1:8000/api/stores?sellerUserId=${item.listing.sellerUserId}`,
+        `${API_BASE}/api/stores?sellerUserId=${item.listing.sellerUserId}`,
         {
           headers: {
             Authorization: `Bearer ${auth.token}`,
@@ -142,7 +143,7 @@ async function placeOrder() {
       }
 
       const response = await fetch(
-        'http://127.0.0.1:8000/api/orders',
+        `${API_BASE}/api/orders`,
         {
           method: 'POST',
           headers: {

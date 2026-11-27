@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, reactive } from 'vue'
+import { API_BASE } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 import { storeToRefs } from 'pinia'
 import { useMarketStore } from '@/stores/market'
@@ -89,7 +90,7 @@ onMounted(async () => {
   ])
 
   const response = await fetch(
-    'http://127.0.0.1:8000/api/stores/mine',
+    `${API_BASE}/api/stores/mine`,
     {
       headers: {
         Accept: 'application/json',
