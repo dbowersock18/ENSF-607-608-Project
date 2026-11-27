@@ -8,6 +8,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import { RouterLink } from 'vue-router'
 import { money, formatDate } from '@/utils/format'
 import { bestBeforeLabel } from '@/utils/bestBefore'
+import { paymentLabel } from '@/utils/payments'
 
 const authStore = useAuthStore()
 const marketStore = useMarketStore()
@@ -933,6 +934,7 @@ product,
                       Number(order.totalAmount)
                     )
                   }}
+                  <div v-if="order.payment" class="payment-note">{{ paymentLabel(order.payment) }}</div>
                 </td>
 
                 <td>
@@ -975,6 +977,13 @@ product,
 
 
 <style scoped>
+.payment-note {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
 .tiles {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-bottom: 16px;

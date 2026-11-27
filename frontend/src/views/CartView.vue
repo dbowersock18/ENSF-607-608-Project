@@ -10,6 +10,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePreferencesStore } from '@/stores/preferences'
 import { addToCartWithFeedback } from '@/utils/addToCart'
+import { cardNumberError, expiryError } from '@/utils/payments'
 
 const store = useMarketStore()
 const auth = useAuthStore()
@@ -50,7 +51,6 @@ const form = reactive({
   cardNumber: '',
   expiry: '',
   cvc: '',
-  simulateFailure: false,
 })
 const submitted = ref(false)
 const result = ref<CheckoutResult | null>(null)
@@ -73,8 +73,10 @@ const errors = computed(() => {
   if (form.delivery === 'Delivery' && !form.address.trim()) e.address = 'Enter a delivery address.'
   if (form.payment === 'card') {
     if (!form.cardName.trim()) e.cardName = 'Enter the name on the card.'
-    if (form.cardNumber.replace(/\s/g, '').length < 12) e.cardNumber = 'Enter a card number.'
-    if (!/^\d{2}\/\d{2}$/.test(form.expiry)) e.expiry = 'Use MM/YY.'
+    const numberError = cardNumberError(form.cardNumber)
+    if (numberError) e.cardNumber = numberError
+    const dateError = expiryError(form.expiry)
+    if (dateError) e.expiry = dateError
     if (!/^\d{3,4}$/.test(form.cvc)) e.cvc = '3 or 4 digits.'
   }
   return e
@@ -91,7 +93,6 @@ function resetCheckout() {
     cardNumber: '',
     expiry: '',
     cvc: '',
-    simulateFailure: false,
   })
 
   // Reset page state
@@ -109,6 +110,12 @@ async function placeOrder() {
   store.cartCheckingOut = true
   successMessage.value = ''
   const accepted: number[] = []
+  // Card details go to the API, which checks them and keeps only the brand and last four
+  // digits. The payment consumer charges the card once the stock is reserved.
+  const payment = form.payment === 'card'
+    ? { method: 'card', cardNumber: form.cardNumber, expiry: form.expiry, cvc: form.cvc }
+    : { method: 'pickup' }
+  const byCard = form.payment === 'card'
   try {
     await store.finishCartSaves()
     if (store.unavailableCartItems.length) throw new Error('Remove unavailable products before checkout.')
@@ -132,7 +139,7 @@ async function placeOrder() {
       const response = await fetch(`${API_BASE}/api/orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ storeId, items }),
+        body: JSON.stringify({ storeId, items, payment }),
       })
       const order = await response.json()
       if (!response.ok) throw new Error(typeof order.detail === 'string' ? order.detail : 'Could not place order.')
@@ -140,7 +147,8 @@ async function placeOrder() {
       accepted.push(order.orderId)
       store.removeOrderedItems(items.map((item) => item.productId))
     }
-    successMessage.value = `Orders ${accepted.map((id) => '#' + id).join(', ')} submitted successfully.`
+    successMessage.value = `Orders ${accepted.map((id) => '#' + id).join(', ')} submitted successfully.` +
+      (byCard ? " We'll let you know as soon as your card payment goes through." : '')
     resetCheckout()
   } catch (cause) {
     const reason = cause instanceof Error ? cause.message : 'Could not place order.'
@@ -160,7 +168,6 @@ const succeeded = computed(() => result.value?.events.every((e) => e.ok) ?? fals
 
 function tryAgain() {
   result.value = null
-  form.simulateFailure = false
 }
 </script>
 
@@ -329,9 +336,15 @@ function tryAgain() {
         </fieldset>
 
         <template v-if="form.payment === 'card'">
-          <p class="demo-note">
-            Demo only: no payment is processed. Don't enter real card details.
-          </p>
+          <div class="demo-note">
+            <p>Demo payments: no real card is charged. Don't enter real card details.</p>
+            <p>
+              Test cards (any future expiry, any CVC):
+              <code>4242 4242 4242 4242</code> is approved,
+              <code>4000 0000 0000 0002</code> is declined, and
+              <code>4000 0000 0000 9995</code> is declined for insufficient funds.
+            </p>
+          </div>
           <label>
             Name on card
             <input v-model="form.cardName" type="text" autocomplete="off" />
@@ -380,11 +393,6 @@ function tryAgain() {
             <dd>{{ money(total) }}</dd>
           </div>
         </dl>
-
-        <!-- <label class="choice simulate">
-          <input v-model="form.simulateFailure" type="checkbox" />
-          Demo: simulate a failed payment
-        </label> -->
 
         <button v-if="auth.user?.role === 'buyer'" type="submit" class="btn btn-primary place" :disabled="submitting || store.cartLoading || store.cartSaving || !store.cartReady || !!store.cartError || !!store.unavailableCartItems.length">
           {{ submitting ? 'Submitting…' : 'Place order' }}
@@ -597,6 +605,18 @@ legend {
   background: var(--surface-hover);
   border-radius: var(--radius-sm);
   padding: 6px 10px;
+}
+
+.demo-note p {
+  margin: 0;
+}
+
+.demo-note p + p {
+  margin-top: 4px;
+}
+
+.demo-note code {
+  white-space: nowrap;
 }
 
 .error {

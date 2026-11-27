@@ -32,6 +32,7 @@ flowchart LR
         UC17(["UC-17 View sustainability reports"])
         UC18(["UC-18 Moderate users, listings, reviews, orders"])
         UC19(["UC-19 View event log"])
+        UC20(["UC-20 Pay by card<br/>(mock gateway)"])
     end
 
     Buyer --- UC01
@@ -42,6 +43,7 @@ flowchart LR
     Buyer --- UC13
     Buyer --- UC15
     Buyer --- UC16
+    Buyer --- UC20
     Buyer --- UC17
 
     Seller --- UC01
@@ -63,11 +65,13 @@ flowchart LR
     UC10 --- Worker
     UC12 --- Worker
     UC14 --- Worker
+    UC20 --- Worker
 
     UC06 -. "«include»" .-> UC07
     UC03 -. "«include»" .-> UC14
     UC11 -. "«extend»" .-> UC12
     UC06 -. "«include»" .-> UC15
+    UC20 -. "«extend»" .-> UC06
 ```
 
 ## Use cases
@@ -93,10 +97,12 @@ flowchart LR
 | UC-17 | View sustainability reports | Buyer, Seller, Admin | FR-15 | |
 | UC-18 | Moderate users, listings, reviews, orders | Admin | FR-16 | |
 | UC-19 | View event log | Admin | FR-16, FR-17 | |
+| UC-20 | Pay by card | Buyer; charged by the Worker (payment consumer) | FR-18 | `PaymentSucceeded` / `PaymentFailed` |
 
 Relationships:
 - **Place order «include» Reserve stock:** every order is reserved (or rejected) by the inventory consumer.
 - **List products «include» Match requests:** every new listing is checked against open item requests.
+- **Pay by card «extend» Place order:** paying by card is optional (buyers can pay at pickup), so it extends placing an order. The worker's payment consumer charges the card after the stock is reserved.
 - **Create promotion «extend» Warn seller near best-before:** after a warning, the seller may go on to create a promotion (optional, so it extends the warning).
 - **Place order «include» Receive notifications:** most use cases notify the people involved; this one is shown as the example.
 
@@ -132,6 +138,7 @@ rectangle "Virtual Farmers Market" {
   usecase "View sustainability reports" as UC17
   usecase "Moderate users, listings,\nreviews, orders" as UC18
   usecase "View event log" as UC19
+  usecase "Pay by card" as UC20
 }
 
 Buyer -- UC01
@@ -142,6 +149,7 @@ Buyer -- UC09
 Buyer -- UC13
 Buyer -- UC15
 Buyer -- UC16
+Buyer -- UC20
 Buyer -- UC17
 Seller -- UC01
 Seller -- UC02
@@ -160,10 +168,12 @@ UC07 -- Worker
 UC10 -- Worker
 UC12 -- Worker
 UC14 -- Worker
+UC20 -- Worker
 
 UC06 ..> UC07 : <<include>>
 UC03 ..> UC14 : <<include>>
 UC11 ..> UC12 : <<extend>>
+UC20 ..> UC06 : <<extend>>
 UC06 ..> UC15 : <<include>>
 @enduml
 ```

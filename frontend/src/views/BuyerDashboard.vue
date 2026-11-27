@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
+import { paymentLabel } from '@/utils/payments'
 
 import { useMarketStore } from '@/stores/market'
 import { useAuthStore } from '@/stores/auth'
@@ -416,11 +417,15 @@ async function submitReview() {
 
               <td class="num">
                 {{ money(Number(order.totalAmount)) }}
+                <div v-if="order.payment" class="payment-note">{{ paymentLabel(order.payment) }}</div>
               </td>
               <td>
                 <span class="status-badge" :class="`status-${order.status}`">
                   {{ order.status }}
                 </span>
+                <div v-if="order.status === 'payment-failed' && order.statusReason" class="payment-note">
+                  {{ order.statusReason }}
+                </div>
               </td>
               <td>
                 <span v-if="order.status === 'reserved'">
@@ -805,6 +810,13 @@ h2 {
 }
 
 .status-cancelled,
+.payment-note {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
 .status-payment-failed,
 .status-expired,
 .request-status-cancelled,

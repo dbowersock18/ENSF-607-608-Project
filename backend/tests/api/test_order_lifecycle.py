@@ -200,7 +200,8 @@ def test_completing_an_order_creates_its_receipt(client, buyer_client):
     receipt = response.json()
     assert receipt["orderId"] == order_id
     assert receipt["totalAmount"] == "26.00"  # 4 kg x 6.50
-    assert receipt["paymentStatus"] == "unrecorded"
+    # Orders placed without a card are paid at pickup.
+    assert receipt["paymentStatus"] == "paid_at_pickup"
     assert receipt["items"][0]["productName"] == "Tomatoes"
 
 

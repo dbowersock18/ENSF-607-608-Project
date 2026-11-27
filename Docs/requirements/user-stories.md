@@ -105,3 +105,13 @@ As an **admin**, I want to manage users, listings, reviews and orders and see ev
 As a **user**, I want to be logged out with a clear message when my session expires, so that the app does not break and my account stays secure.
 - When my login expires, I see a "Session expired" message once and am logged out.
 - If I was on a page that needs a login, I log in again and return to the same page.
+
+## Payments
+
+**US-18 (FR-18): Pay by card**
+As a **buyer**, I want to pay for my order by card when I check out, so that pickup is quick.
+- I can choose card or pay at pickup. Invalid card details are explained before the order is placed.
+- I am only charged once the food is reserved for me, and I am told when the payment goes through.
+- If my card is declined, I am told why, the order is cancelled and the food goes back on sale.
+- If a paid order is cancelled or not picked up, I am refunded.
+- (Demo: test cards are listed in the README; no real card is charged.)

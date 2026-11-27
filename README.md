@@ -149,7 +149,16 @@ You can also register new buyer or seller accounts.
 4. As the seller, complete the order: `OrderCompleted` removes the reserved stock and the buyer is notified.
 
 Other flows to try:
-- **Cancel an order** (`OrderCancelled` returns the stock).
+- **Pay by card with a test card** (no real card is charged; use any future expiry date and any CVC):
+
+  | Card number | Result |
+  | --- | --- |
+  | `4242 4242 4242 4242` | Approved: `PaymentSucceeded`, the order is paid and ready for pickup |
+  | `4000 0000 0000 0002` | Declined: `PaymentFailed`, the order becomes **payment-failed** and the stock goes back on sale |
+  | `4000 0000 0000 9995` | Declined for insufficient funds |
+
+  Choose **Pay at pickup** to skip the card step.
+- **Cancel an order** (`OrderCancelled` returns the stock, and refunds a paid card order).
 - **Leave a reservation for an hour** (`OrderExpired`).
 - **Set a product's best-before date to tomorrow** (`ProductNearBestBefore`, within 5 minutes).
 - **Request an item, then list it** (`ItemRequestMatched`).
