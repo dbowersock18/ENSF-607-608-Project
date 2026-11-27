@@ -1,6 +1,6 @@
 
 from decimal import Decimal
-
+from datetime import date
 from pydantic import BaseModel
 
 
@@ -82,6 +82,7 @@ class InventoryUtilizationItem(BaseModel):
     quantity_available: Decimal
     quantity_reserved: Decimal
     unit: str
+    best_before: date | None = None
 
 # ---------------------------------------------------------
 # REGIONAL IMPACT REPORT

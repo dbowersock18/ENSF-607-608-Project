@@ -5,6 +5,7 @@ import { RouterLink } from 'vue-router'
 import { useMarketStore} from '@/stores/market'
 import { useAuthStore } from '@/stores/auth'
 import { CATEGORIES } from '@/data/Data'
+import { API_BASE } from '@/api/client'
 
 const store = useMarketStore()
 const authStore = useAuthStore()

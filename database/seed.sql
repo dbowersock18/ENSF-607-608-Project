@@ -11,6 +11,7 @@
 -- Buyers: demo_alex, demo_jordan, demo_sam
 -- Sellers: demo_garden, demo_orchard, demo_bakery
 -- Admin: demo_admin
+-- other Admin: test_admin, admin. Password: 12345678
 -- The Argon2id hash below is compatible with app/core/security.py.
 -- Event logs and notifications are intentionally left for the real event consumers.
 -- Inserting orders here does not publish RabbitMQ events; use the app to demo that flow.
