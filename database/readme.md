@@ -5,7 +5,7 @@ SQL for the MySQL 8 database (ENSF 608). The backend connects to it with SQLAlch
 | File | Purpose |
 | --- | --- |
 | [schema.sql](schema.sql) | Creates every table. The source of truth for the database design; the backend tests rebuild the `app_test` database from it on every run |
-| [seed.sql](seed.sql) | Demo data: the buyer, seller and admin demo accounts listed in the root README, with their stores, listings, products, promotions, orders, reviews and item requests |
+| [seed.sql](seed.sql) | Demo data: the accounts listed in the root README, 8 Alberta farms and bakeries with about 50 products, 40 orders from the last six weeks (with receipts, payments and pickups), promotions, reviews and item requests. Dates are relative to the day it is loaded. Checked by `backend/tests/integration/test_seed.py` |
 | [drop_all.sql](drop_all.sql) | Drops every table, to reset a development database. **Deletes all data** |
 | [migrations/](migrations/) | Changes for databases created before a feature was added, run once each in number order (see [backend/README.md](../backend/README.md#migrations)) |
 | [queries/](queries/) | SQL queries |

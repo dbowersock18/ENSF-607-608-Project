@@ -125,15 +125,15 @@ Use the live demo at https://market.tanwafx.com, or run it locally as above (htt
 
 ### Demo accounts
 
-From `database/seed.sql` (all use the password `MarketDemo2026!`):
+From `database/seed.sql`. Every account uses the password `MarketDemo2026!`.
 
 | Role | Usernames |
 | --- | --- |
-| Buyer | `demo_alex`, `demo_jordan`, `demo_sam` |
-| Seller | `demo_garden`, `demo_orchard`, `demo_bakery` |
+| Buyer | `demo_alex` (Calgary), `demo_jordan` (Calgary), `demo_sam` (Airdrie), `priya_s`, `marcus_l`, `aisha_k`, `liam_t`, `emily_c`, `noah_b`, `sofia_m`, `daniel_w`, `hannah_g` (no saved address) |
+| Seller | `demo_garden` (Prairie Garden Stand, Cochrane), `demo_orchard` (Foothills Fruit and Preserves, Okotoks), `demo_bakery` (Neighbourhood Bread Basket, Calgary), `bow_valley_greens`, `red_deer_roots`, `strathcona_bakehouse`, `nose_creek_honey`, `three_sisters_berries` |
 | Admin | `demo_admin` |
 
-You can also register new buyer or seller accounts.
+The seed has 8 farms and bakeries in 7 Alberta towns, about 50 products (some discounted or best before tomorrow), 40 orders from the last six weeks in every status, reviews and item requests. You can also register new buyer or seller accounts.
 
 ### Main workflows
 
