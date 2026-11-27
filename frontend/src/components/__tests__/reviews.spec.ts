@@ -13,14 +13,19 @@ const REVIEW = {
   updatedAt: '2026-11-18T10:00:00',
 }
 
-// Each call to fetch returns the next response in the list.
+// Each review call to fetch returns the next response in the list. The buyer's saved
+// cart (loaded when a buyer logs in) gets an empty cart and is left out of the calls.
 function mockResponses(...responses: { status: number; body: unknown }[]) {
-  const fetchMock = vi.fn(async () => {
+  const reviewCalls = vi.fn()
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/api/cart')) return Response.json({ items: [] })
+    if (url.endsWith('/api/products')) return Response.json([])
+    reviewCalls(url, init)
     const next = responses.shift() ?? { status: 500, body: null }
     return new Response(JSON.stringify(next.body), { status: next.status })
   })
   vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
+  return reviewCalls
 }
 
 function sent(fetchMock: ReturnType<typeof mockResponses>, call = 0) {
