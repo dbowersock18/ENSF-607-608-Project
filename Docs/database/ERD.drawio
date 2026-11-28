@@ -203,16 +203,16 @@
           <mxGeometry height="48.6" width="72.9" x="1475.0200000000002" y="847.8299999999998" as="geometry" />
         </mxCell>
         <mxCell id="M6nNM_b3_pOk0sx6VwAu-70" parent="1" style="shape=ellipse;perimeter=ellipsePerimeter;html=1;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#000000;strokeColor=#000000;strokeWidth=2;fillColor=#ffffff;fontSize=19;" value="&lt;u&gt;Order ID&lt;/u&gt;" vertex="1">
-          <mxGeometry height="50.69" width="110.24" x="1737.54" y="674.0199999999999" as="geometry" />
+          <mxGeometry height="50.69" width="110.24" x="1700" y="672" as="geometry" />
         </mxCell>
         <mxCell id="M6nNM_b3_pOk0sx6VwAu-71" parent="1" style="shape=ellipse;perimeter=ellipsePerimeter;html=1;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#000000;strokeColor=#000000;strokeWidth=2;fillColor=#ffffff;fontSize=19;" value="Order Date" vertex="1">
-          <mxGeometry height="50.69" width="111.26" x="1823.53" y="837.7299999999999" as="geometry" />
+          <mxGeometry height="50.69" width="111.26" x="1824" y="846" as="geometry" />
         </mxCell>
         <mxCell id="M6nNM_b3_pOk0sx6VwAu-72" parent="1" style="shape=ellipse;perimeter=ellipsePerimeter;html=1;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#000000;strokeColor=#000000;strokeWidth=2;fillColor=#ffffff;fontSize=19;" value="Status" vertex="1">
-          <mxGeometry height="50.69" width="111.52" x="1823.9699999999998" y="783" as="geometry" />
+          <mxGeometry height="50.69" width="111.52" x="1840" y="766" as="geometry" />
         </mxCell>
         <mxCell id="M6nNM_b3_pOk0sx6VwAu-73" parent="1" style="shape=ellipse;perimeter=ellipsePerimeter;html=1;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#000000;strokeColor=#000000;strokeWidth=2;fillColor=#ffffff;dashed=1;dashPattern=5 4;fontSize=19;" value="Total Amount" vertex="1">
-          <mxGeometry height="50.69" width="132.51" x="1798.6000000000001" y="724.7099999999999" as="geometry" />
+          <mxGeometry height="50.69" width="132.51" x="1830" y="700" as="geometry" />
         </mxCell>
         <mxCell id="M6nNM_b3_pOk0sx6VwAu-74" parent="1" style="shape=rhombus;perimeter=rhombusPerimeter;html=1;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#000000;strokeColor=#000000;strokeWidth=2;fillColor=#ffffff;fontSize=19;" value="CONTAINS" vertex="1">
           <mxGeometry height="48.6" width="196.93" x="1194.04" y="1050.9099999999999" as="geometry" />
@@ -773,7 +773,69 @@
             <mxPoint x="1463.87" y="807.55" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-      </root>
+      <mxCell id="pay-rel" parent="1" style="shape=rhombus;perimeter=rhombusPerimeter;html=1;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#000000;strokeColor=#000000;strokeWidth=2;fillColor=#ffffff;fontSize=19;" value="PAID BY" vertex="1">
+          <mxGeometry height="49" width="130" x="1985" y="802" as="geometry" />
+        </mxCell>
+        <mxCell id="pay-ent" parent="1" style="shape=rectangle;rounded=0;html=1;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#000000;strokeColor=#000000;strokeWidth=2;fillColor=#ffffff;fontSize=22;" value="PAYMENT" vertex="1">
+          <mxGeometry height="49" width="116" x="2150" y="802" as="geometry" />
+        </mxCell>
+        <mxCell id="pay-a1" parent="1" style="shape=ellipse;perimeter=ellipsePerimeter;html=1;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#000000;strokeColor=#000000;strokeWidth=2;fillColor=#ffffff;fontSize=19;" value="&lt;u&gt;Order ID&lt;/u&gt;" vertex="1">
+          <mxGeometry height="45" width="100" x="2100" y="878" as="geometry" />
+        </mxCell>
+        <mxCell id="pay-a2" parent="1" style="shape=ellipse;perimeter=ellipsePerimeter;html=1;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#000000;strokeColor=#000000;strokeWidth=2;fillColor=#ffffff;fontSize=19;" value="Method" vertex="1">
+          <mxGeometry height="45" width="100" x="2215" y="885" as="geometry" />
+        </mxCell>
+        <mxCell id="pay-a3" parent="1" style="shape=ellipse;perimeter=ellipsePerimeter;html=1;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#000000;strokeColor=#000000;strokeWidth=2;fillColor=#ffffff;fontSize=19;" value="Status" vertex="1">
+          <mxGeometry height="45" width="120" x="2300" y="790" as="geometry" />
+        </mxCell>
+        <mxCell id="pay-a4" parent="1" style="shape=ellipse;perimeter=ellipsePerimeter;html=1;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#000000;strokeColor=#000000;strokeWidth=2;fillColor=#ffffff;fontSize=19;" value="Card Last 4" vertex="1">
+          <mxGeometry height="45" width="120" x="2330" y="850" as="geometry" />
+        </mxCell>
+        <mxCell id="pay-a5" parent="1" style="shape=ellipse;perimeter=ellipsePerimeter;html=1;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#000000;strokeColor=#000000;strokeWidth=2;fillColor=#ffffff;fontSize=19;" value="Card Brand" vertex="1">
+          <mxGeometry height="45" width="110" x="2370" y="905" as="geometry" />
+        </mxCell>
+        <mxCell id="pay-a6" parent="1" style="shape=ellipse;perimeter=ellipsePerimeter;html=1;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#000000;strokeColor=#000000;strokeWidth=2;fillColor=#ffffff;fontSize=19;" value="Failure Reason" vertex="1">
+          <mxGeometry height="45" width="134" x="1958" y="868" as="geometry" />
+        </mxCell>
+        <mxCell id="pay-e1" edge="1" parent="1" source="M6nNM_b3_pOk0sx6VwAu-63" style="edgeStyle=none;startArrow=none;endArrow=none;strokeColor=#000000;strokeWidth=1.7;html=1;exitX=1;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="pay-rel">
+          <mxGeometry relative="1" as="geometry">
+            </mxGeometry>
+        </mxCell>
+        <mxCell id="pay-e2" edge="1" parent="1" source="pay-rel" style="edgeStyle=none;startArrow=none;endArrow=none;strokeColor=#000000;strokeWidth=1.7;html=1;" target="pay-ent">
+          <mxGeometry relative="1" as="geometry">
+            </mxGeometry>
+        </mxCell>
+        <mxCell id="pay-e3" edge="1" parent="1" source="pay-ent" style="edgeStyle=none;startArrow=none;endArrow=none;strokeColor=#000000;strokeWidth=1.7;html=1;" target="pay-a1">
+          <mxGeometry relative="1" as="geometry">
+            </mxGeometry>
+        </mxCell>
+        <mxCell id="pay-e4" edge="1" parent="1" source="pay-ent" style="edgeStyle=none;startArrow=none;endArrow=none;strokeColor=#000000;strokeWidth=1.7;html=1;" target="pay-a2">
+          <mxGeometry relative="1" as="geometry">
+            </mxGeometry>
+        </mxCell>
+        <mxCell id="pay-e5" edge="1" parent="1" source="pay-ent" style="edgeStyle=none;startArrow=none;endArrow=none;strokeColor=#000000;strokeWidth=1.7;html=1;" target="pay-a3">
+          <mxGeometry relative="1" as="geometry">
+            </mxGeometry>
+        </mxCell>
+        <mxCell id="pay-e6" edge="1" parent="1" source="pay-ent" style="edgeStyle=none;startArrow=none;endArrow=none;strokeColor=#000000;strokeWidth=1.7;html=1;" target="pay-a4">
+          <mxGeometry relative="1" as="geometry">
+            </mxGeometry>
+        </mxCell>
+        <mxCell id="pay-e7" edge="1" parent="1" source="pay-ent" style="edgeStyle=none;startArrow=none;endArrow=none;strokeColor=#000000;strokeWidth=1.7;html=1;" target="pay-a5">
+          <mxGeometry relative="1" as="geometry">
+            </mxGeometry>
+        </mxCell>
+        <mxCell id="pay-e8" edge="1" parent="1" source="pay-ent" style="edgeStyle=none;startArrow=none;endArrow=none;strokeColor=#000000;strokeWidth=1.7;html=1;" target="pay-a6">
+          <mxGeometry relative="1" as="geometry">
+            </mxGeometry>
+        </mxCell>
+        <mxCell id="pay-c1" parent="1" style="text;strokeColor=none;fillColor=none;html=1;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#000000;fontSize=16;" value="0..1" vertex="1">
+          <mxGeometry height="48.6" width="72.9" x="1764" y="826" as="geometry" />
+        </mxCell>
+        <mxCell id="pay-c2" parent="1" style="text;strokeColor=none;fillColor=none;html=1;whiteSpace=nowrap;align=center;verticalAlign=middle;fontFamily=Arial;fontColor=#000000;fontSize=16;" value="1..1" vertex="1">
+          <mxGeometry height="48.6" width="72.9" x="2100" y="780" as="geometry" />
+        </mxCell>
+        </root>
     </mxGraphModel>
   </diagram>
 </mxfile>
