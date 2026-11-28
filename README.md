@@ -198,9 +198,9 @@ The [test plan](Docs/quality/TestPlan.md) and [test strategy](Docs/quality/TestS
 | Member                | UCalgary ID | Primary responsibilities |
 | --------------------- | ----------- | ------------------------ |
 | Dylan Bowersock       | 10106164    | Project Manager          |
-| Zainulabdeen Jelani   | 30090642    | Software Architect       |
+| Zainulabdeen Jelani   | 30090642    | Database & FrontEnd Developer |
 | Xingxu Liu            | 30321312    | Backend & Database Developer |
-| Moshood Awari-Yusuf   | 30305178    | Database & FrontEnd Engineer   |
+| Moshood Awari-Yusuf   | 30305178    | Software Architect       |
 | Oluwatosin Okuwobi    | 30324874    | Testing Engineer         |
 | Zohara Kamal          | 30302367    | FrontEnd Designer        |
 
@@ -219,7 +219,10 @@ As required by the course's academic integrity policy, this section lists the ge
 | Claude Code (Anthropic) | Moshood Awari-Yusuf | Event-driven backend (event bus, RabbitMQ consumers, worker timers); notifications with live push; marketplace catalog and admin order endpoints; add-to-cart feedback and session expiry in the frontend; AWS Lightsail deployment; drafts of the requirements, use case diagram and architecture documents | Every change was reviewed, tested (automated tests added for each feature), discussed in pull requests and adapted before merging. Documentation drafts were reviewed and edited by the team |
 | Microsoft Co Pilot| Dylan Bowersock | Understanding GUI implementation, Vue/TypeScript and FastAPI syntax, API integration, debugging, and identifying opportunities to refactor frontend code | I reviewed, tested, and adapted suggestions to the project's existing architecture and requirements. AI supported implementation and learning, while the team's core architecture, database design, event flow, business logic, integration, and testing remained team-developed |
 | ChatGPT | Oluwatosin Okuwobi | Concept clarification, brainstorming test scenarios, reviewing test plans and strategies, suggesting test implementations, troubleshooting test failures, reviewing sustainability reporting logic, evaluating test results, and improving documentation structure and formatting. | AI-generated suggestions, code and documentation drafts were manually reviewed and adapted to project requirements. Test implementations were validated through execution, and documented results were checked against actual test evidence. |
-| _Each team member: add a row for any AI tools you used_ | | | |
+| OpenAI Codex | Zain Jelani | Used to assist with implementing backend entities, integrating some frontend features, troubleshooting issues, and drafting documentation. I also used it to compare requirements and database documentation with the implementations to ensure we didn’t forget to include any important functionalities. | I remained responsible for the main design decisions and used AI to assist with boilerplate code, troubleshooting, and learning how to implement unfamiliar functionality. I reviewed suggestions against our proposal, existing code and implemented simpler approaches when they introduced unnecessary complexity. |
+| ChatGPT, Copilot | Zohara Kamal | Exploratory testing of the order and review workflow (placing an order, posting and editing reviews, edge cases, GUI implementation and permission checks) and summarising the issues found | Findings were checked by the team in the app then confirmed issues were logged and fixed; test data created during testing was cleaned up |
+| ChatGPT | Xingxu Liu | Concept clarification for Python, FastAPI, authentication, database transactions and event-driven architecture; reviewing backend logic and SQL queries; troubleshooting API and database errors; drafting API documentation. | Suggestions and drafts were manually reviewed and understood to our project’s requirements. Changes were revised and documentation was checked. |
+
 
 Commits and pull requests made with AI assistance are marked with a `Co-Authored-By` line or an "AI use" note in the pull request description.
 

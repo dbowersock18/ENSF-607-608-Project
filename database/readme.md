@@ -14,7 +14,7 @@ The tables, columns, relationships and constraints are documented in [Docs/datab
 
 - [Conceptual_Model_ERD.pdf](../Docs/database/Conceptual_Model_ERD.pdf): conceptual model (ER diagram)
 - [Logical_Model.md](../Docs/database/Logical_Model.md) and [conceptual-to-logical-mapping.md](../Docs/database/conceptual-to-logical-mapping.md): logical model and mapping
-- [normalization.md](../Docs/database/normalization.md): normalization to 3NF
+- [Normalization.md](../Docs/database/Normalization.md): normalization to 3NF
 - [database-tests.md](../Docs/database/database-tests.md): database test cases and results (`backend/tests/integration/test_database.py` and `test_seed.py`)
 
 ## Resetting a development database
