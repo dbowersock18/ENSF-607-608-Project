@@ -198,9 +198,9 @@ The [test plan](Docs/quality/TestPlan.md) and [test strategy](Docs/quality/TestS
 | Member                | UCalgary ID | Primary responsibilities |
 | --------------------- | ----------- | ------------------------ |
 | Dylan Bowersock       | 10106164    | Project Manager          |
-| Zainulabdeen Jelani   | 30090642    | Software Architect       |
+| Zainulabdeen Jelani   | 30090642    | Database & FrontEnd Developer |
 | Xingxu Liu            | 30321312    | Backend & Database Developer |
-| Moshood Awari-Yusuf   | 30305178    | Database & FrontEnd Engineer   |
+| Moshood Awari-Yusuf   | 30305178    | Software Architect       |
 | Oluwatosin Okuwobi    | 30324874    | Testing Engineer         |
 | Zohara Kamal          | 30302367    | FrontEnd Designer        |
 
