@@ -218,7 +218,10 @@ def test_best_before_dates_are_relative_to_today(seeded):
         JOIN listings l ON l.id = p.listing_id JOIN stores s ON s.id = l.store_id
         WHERE p.is_active AND l.is_active AND s.is_active AND p.best_before IS NOT NULL
     """)
-    upcoming = [p for p in active if p["best_before"] >= today - timedelta(days=1)]
+    # The seed's dates are relative to the UTC date; today is the market's (Edmonton) date,
+    # which can be a day behind in the evening. Either way the past-dated product is
+    # before today and the rest are today or later.
+    upcoming = [p for p in active if p["best_before"] >= today]
     # All but the one deliberately past-dated product are still sellable...
     assert len(upcoming) == len(active) - 1
     # ...and a few are best before about tomorrow, so the worker warns their sellers.

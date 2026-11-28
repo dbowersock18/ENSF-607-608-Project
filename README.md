@@ -186,7 +186,7 @@ The [test plan](Docs/quality/TestPlan.md) and [test strategy](Docs/quality/TestS
 | -------------------------------- | ---------------------------------------------- |
 | Functional and non-functional requirements, user stories, use case diagram | [Docs/requirements/](Docs/requirements/) |
 | Event flow diagrams and event catalogue | [Docs/architecture/](Docs/architecture/) |
-| ER diagram and database documentation | [Docs/database/](Docs/database/) |
+| Database (ENSF 608): ER diagram, logical model, normalization, data dictionary, SQL operations and results, database tests | [Docs/database/](Docs/database/), [database/](database/) |
 | Test plan, test strategy and test results | [Docs/quality/](Docs/quality/) (test plan, test strategy, test results) |
 | API reference | [Docs/API_Docs.md](Docs/API_Docs.md) |
 | Sustainability reports | [Docs/Sustainability_Reports.md](Docs/Sustainability_Reports.md) |
