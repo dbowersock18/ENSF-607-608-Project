@@ -196,7 +196,7 @@ The [test plan](Docs/quality/TestPlan.md) and [test strategy](Docs/quality/TestS
 ## Team
 
 | Member                | Primary responsibilities        |
-| --------------------- | | ----------------------------- |
+| --------------------- | ----------------------------- |
 | Dylan Bowersock       | Project Manager                 |
 | Zainulabdeen Jelani   | Database & FrontEnd Developer   |
 | Xingxu Liu            | Backend & Database Developer    |
